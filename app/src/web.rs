@@ -5,6 +5,7 @@
 
 use crate::system;
 use anyhow::{Context as _, Result};
+use deskpulse_kern::t;
 use deskpulse_kern::{farbe::Farbe, html};
 use futures::channel::mpsc::UnboundedSender;
 use std::{
@@ -90,6 +91,7 @@ fn menue(
     unsafe {
         let mut dazu = vec![umgebung.CreateContextMenuItem(w!(""), None, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR)?];
         for (text, taste) in MENUE_DAZU {
+            let text = t!(text);
             let punkt =
                 umgebung.CreateContextMenuItem(&HSTRING::from(text), None, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND)?;
             let m = melden.clone();
@@ -306,7 +308,7 @@ impl Innen {
 }
 
 fn starten(innen: &Rc<Innen>, hwnd: HWND, melden: UnboundedSender<Meldung>) -> Result<()> {
-    let ordner = system::ordner().context("Kein Platz für die Dateien von WebView2")?.join("webview");
+    let ordner = system::ordner().context(t!("Kein Platz für die Dateien von WebView2"))?.join("webview");
     let innen = Rc::downgrade(innen);
     let fehler = melden.clone();
     let umgebung = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |ergebnis, umgebung| {
@@ -315,14 +317,14 @@ fn starten(innen: &Rc<Innen>, hwnd: HWND, melden: UnboundedSender<Meldung>) -> R
             return Ok(());
         }
         let Some(umgebung) = ergebnis.ok().and(umgebung) else {
-            let _ = fehler.unbounded_send(Meldung::Fehler("WebView2 startet nicht.".into()));
+            let _ = fehler.unbounded_send(Meldung::Fehler(t!("WebView2 startet nicht.").into()));
             return Ok(());
         };
         let fertig = CreateCoreWebView2ControllerCompletedHandler::create(Box::new({
             let umgebung = umgebung.clone();
             move |ergebnis, steuerung| {
                 let Some(steuerung) = ergebnis.ok().and(steuerung) else {
-                    let _ = fehler.unbounded_send(Meldung::Fehler("WebView2 startet nicht.".into()));
+                    let _ = fehler.unbounded_send(Meldung::Fehler(t!("WebView2 startet nicht.").into()));
                     return Ok(());
                 };
                 let Some(innen) = innen.upgrade() else {
@@ -352,7 +354,7 @@ fn starten(innen: &Rc<Innen>, hwnd: HWND, melden: UnboundedSender<Meldung>) -> R
             &umgebung,
         )
     }
-    .context("WebView2 ist nicht installiert")
+    .context(t!("WebView2 ist nicht installiert"))
 }
 
 thread_local! {

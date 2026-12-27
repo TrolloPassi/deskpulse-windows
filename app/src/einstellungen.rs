@@ -12,6 +12,7 @@ use deskpulse_kern::{
     mail::{Lesen, Sortierung},
     protokoll::bericht,
 };
+use deskpulse_kern::{sprache::Wahl as Sprache, t, tf};
 use deskpulse_konto::{
     Erg, Fehler, Geteilt, jmap,
     lager::Zustand,
@@ -186,7 +187,7 @@ const REITER: [(Reiter, &str); 4] =
 
 fn name_von(d: Dienst) -> &'static str {
     match d {
-        Dienst::Mailserver => "Mailserver",
+        Dienst::Mailserver => t!("Mailserver"),
         Dienst::Zammad => "Zammad",
         Dienst::Proxmox => "Proxmox",
     }
@@ -195,9 +196,9 @@ fn name_von(d: Dienst) -> &'static str {
 /// So heißen Adresse, Name und Geheimnis im Formular.
 fn felder_von(d: Dienst) -> [&'static str; 3] {
     match d {
-        Dienst::Mailserver => ["Server", "Name", "Passwort"],
-        Dienst::Zammad => ["Adresse", "", "Token"],
-        Dienst::Proxmox => ["Adresse", "Name des Tokens", "Geheimnis"],
+        Dienst::Mailserver => ["Server", t!("Name"), t!("Passwort")],
+        Dienst::Zammad => [t!("Adresse"), "", "Token"],
+        Dienst::Proxmox => [t!("Adresse"), t!("Name des Tokens"), t!("Geheimnis")],
     }
 }
 
@@ -216,7 +217,7 @@ fn pruefen(z: &Zugang, echt: bool) -> Erg<String> {
     if !echt {
         std::thread::sleep(Duration::from_millis(700));
         // Damit sich in der Demo auch ansehen lässt, was bei einem Fehler passiert.
-        return if z.adresse.contains("falsch") { Err(Fehler::Anmeldung) } else { Ok("Pascal Beispiel".into()) };
+        return if z.adresse.contains("falsch") { Err(Fehler::Anmeldung) } else { Ok(t!("Pascal Beispiel").into()) };
     }
     match z.dienst {
         Dienst::Mailserver => jmap::anmelden(z, windows_zone).map(|(_, ich)| ich.name),
@@ -257,16 +258,17 @@ impl EinstellungsSeite {
             }
         };
         let signatur = cx.new(|cx| {
-            let mut t = TextareaState::new(window, cx).placeholder("Viele Grüße\nDein Name").default_value(wahl.signatur.clone());
-            t.set_accessibility(InputAccessibility::new(Some(Role::MultilineTextInput)).with_label(Some("Signatur".into())));
+            let mut t =
+                TextareaState::new(window, cx).placeholder(t!("Viele Grüße\nDein Name")).default_value(wahl.signatur.clone());
+            t.set_accessibility(InputAccessibility::new(Some(Role::MultilineTextInput)).with_label(Some(t!("Signatur").into())));
             feld::mit_menue(&mut t, cx);
             t
         });
         feld::pruefen(&signatur, cx);
         let was = cx.new(|cx| {
-            let mut t = TextareaState::new(window, cx).placeholder("Was wolltest du tun, und was ist passiert?");
+            let mut t = TextareaState::new(window, cx).placeholder(t!("Was wolltest du tun, und was ist passiert?"));
             t.set_accessibility(
-                InputAccessibility::new(Some(Role::MultilineTextInput)).with_label(Some("Was ging schief?".into())),
+                InputAccessibility::new(Some(Role::MultilineTextInput)).with_label(Some(t!("Was ging schief?").into())),
             );
             feld::mit_menue(&mut t, cx);
             t
@@ -288,7 +290,7 @@ impl EinstellungsSeite {
                 }));
             }
         });
-        let neues_postfach = eingabe("Geteiltes Postfach", "", "info@firma.example", window, cx);
+        let neues_postfach = eingabe(t!("Geteiltes Postfach"), "", "info@firma.example", window, cx);
         let abo_postfach = cx.subscribe_in(&neues_postfach, window, |this, _, e: &InputEvent, window, cx| match e {
             InputEvent::Change => {
                 this.postfach_fehler = None;
@@ -349,7 +351,7 @@ impl EinstellungsSeite {
             .datei
             .as_ref()
             .and_then(|d| self.wahl.sichern(d).err())
-            .map(|_| "Das ließ sich nicht speichern. Beim nächsten Start gilt wieder das Alte.".into());
+            .map(|_| t!("Das ließ sich nicht speichern. Beim nächsten Start gilt wieder das Alte.").into());
         cx.emit(Geaendert);
         cx.notify();
     }
@@ -401,7 +403,7 @@ impl EinstellungsSeite {
             .flex()
             .flex_col()
             .gap(px(ABSTAND_S))
-            .child(satz("woerter", "Gemerkte Wörter", SCHRIFT_SECONDARY, s.soft))
+            .child(satz("woerter", t!("Gemerkte Wörter"), SCHRIFT_SECONDARY, s.soft))
             .children(alle.iter().rev().take(WOERTER_GEZEIGT).enumerate().map(|(i, wort)| {
                 let w = wort.clone();
                 div()
@@ -409,23 +411,25 @@ impl EinstellungsSeite {
                     .items_center()
                     .gap(px(ABSTAND_S))
                     .child(div().flex_1().min_w_0().schrift(SCHRIFT_BODY).truncate().child(wort.clone()))
-                    .child(knopf(("wort-weg", i), "Entfernen", Art::Ruhig, cx).tasten_bleiben().h(px(32.)).px(px(12.)).on_click(
-                        cx.listener(move |this, _, _, cx| {
-                            this.aendern(|e| e.woerter.retain(|x| *x != w), cx);
-                        }),
-                    ))
+                    .child(
+                        knopf(("wort-weg", i), t!("Entfernen"), Art::Ruhig, cx).tasten_bleiben().h(px(32.)).px(px(12.)).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                this.aendern(|e| e.woerter.retain(|x| *x != w), cx);
+                            }),
+                        ),
+                    )
             }))
-            .children((mehr > 0).then(|| satz("woerter-mehr", format!("Und {mehr} ältere."), SCHRIFT_SMALL, s.soft)))
+            .children((mehr > 0).then(|| satz("woerter-mehr", tf!("Und {mehr} ältere."; mehr), SCHRIFT_SMALL, s.soft)))
     }
 
     fn postfach_dazu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.neues_postfach.read(cx).value().to_string();
         let neu = match mailadresse(&text) {
-            None => Err("Schreib die ganze Mailadresse des Postfachs."),
+            None => Err(t!("Schreib die ganze Mailadresse des Postfachs.")),
             Some(a) if self.wahl.postfaecher.contains(&a) || self.geteilt.iter().any(|g| g.adresse.eq_ignore_ascii_case(&a)) => {
-                Err("Das ist schon da.")
+                Err(t!("Das ist schon da."))
             }
-            Some(_) if self.wahl.postfaecher.len() >= POSTFAECHER => Err("Mehr als 20 gehen nicht."),
+            Some(_) if self.wahl.postfaecher.len() >= POSTFAECHER => Err(t!("Mehr als 20 gehen nicht.")),
             Some(a) => Ok(a),
         };
         match neu {
@@ -448,11 +452,11 @@ impl EinstellungsSeite {
             .flex()
             .flex_col()
             .gap(px(ABSTAND_S))
-            .child(satz("geteilt", "Geteilte Postfächer", SCHRIFT_SECONDARY, s.soft))
+            .child(satz("geteilt", t!("Geteilte Postfächer"), SCHRIFT_SECONDARY, s.soft))
             .children(zeilen.into_iter().enumerate().map(|(i, (adresse, fehler))| {
                 let weg = von_hand(&adresse).then(|| {
                     let a = adresse.clone();
-                    knopf(("postfach-weg", i), "Entfernen", Art::Ruhig, cx).tasten_bleiben().h(px(32.)).px(px(12.)).on_click(
+                    knopf(("postfach-weg", i), t!("Entfernen"), Art::Ruhig, cx).tasten_bleiben().h(px(32.)).px(px(12.)).on_click(
                         cx.listener(move |this, _, _, cx| {
                             this.aendern(|w| w.postfaecher.retain(|p| !p.eq_ignore_ascii_case(&a)), cx);
                             cx.emit(NeuVerbinden);
@@ -479,7 +483,7 @@ impl EinstellungsSeite {
                     .gap(px(ABSTAND_S))
                     .child(eingabefeld(&self.neues_postfach, window, cx).bg(s.ground).flex_1().min_w_0())
                     .child(
-                        knopf("postfach-dazu", "Hinzufügen", Art::Ruhig, cx)
+                        knopf("postfach-dazu", t!("Hinzufügen"), Art::Ruhig, cx)
                             .on_click(cx.listener(|this, _, window, cx| this.postfach_dazu(window, cx))),
                     ),
             )
@@ -525,18 +529,18 @@ impl EinstellungsSeite {
         let mut technik = vec![
             ("DeskPulse", env!("CARGO_PKG_VERSION").to_string()),
             ("Windows", system::windows_bau()),
-            ("Größe in DeskPulse", prozent(massstab())),
-            ("Fernsitzung", if system::fernsitzung() { "ja" } else { "nein" }.into()),
-            ("Hoher Kontrast", if system::hoher_kontrast() { "ja" } else { "nein" }.into()),
+            (t!("Größe in DeskPulse"), prozent(massstab())),
+            (t!("Fernsitzung"), if system::fernsitzung() { t!("ja") } else { t!("nein") }.into()),
+            (t!("Hoher Kontrast"), if system::hoher_kontrast() { t!("ja") } else { t!("nein") }.into()),
         ];
         technik.push((
-            "Postfach",
+            t!("Postfach"),
             match &self.post {
                 Post::Demo => "Demo",
-                Post::Verbindet => "verbindet gerade",
-                Post::Da if self.ohne.is_some() => "ohne Verbindung",
-                Post::Da => "verbunden",
-                Post::Getrennt(_) => "getrennt",
+                Post::Verbindet => t!("verbindet gerade"),
+                Post::Da if self.ohne.is_some() => t!("ohne Verbindung"),
+                Post::Da => t!("verbunden"),
+                Post::Getrennt(_) => t!("getrennt"),
             }
             .into(),
         ));
@@ -547,14 +551,14 @@ impl EinstellungsSeite {
     fn melden(&self, s: Stil, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let mail_geht = matches!(self.post, Post::Demo | Post::Da);
         let aktiv = self.was.focus_handle(cx).is_focused(window);
-        karte("melden", "Fehler melden", cx)
+        karte("melden", t!("Fehler melden"), cx)
             .child(textfeld(&self.was, 96., aktiv, s))
             .when(self.wahl.protokoll, |d| {
                 d.child(
                     Self::haken(
                         "mit-protokoll",
-                        "Protokoll mitschicken",
-                        "Welche Funktionen du benutzt hast und welche Fehler kamen. Nie Namen, Betreffe oder Texte",
+                        t!("Protokoll mitschicken"),
+                        t!("Welche Funktionen du benutzt hast und welche Fehler kamen. Nie Namen, Betreffe oder Texte"),
                         self.mit_protokoll,
                         s,
                     )
@@ -572,24 +576,32 @@ impl EinstellungsSeite {
                     .flex_wrap()
                     .gap(px(ABSTAND_S))
                     .when(mail_geht, |d| {
-                        d.child(knopf("melden-mail", "Als Mail öffnen", Art::Voll, cx).on_click(cx.listener(|this, _, _, cx| {
-                            cx.emit(AlsMail(this.meldung(cx)));
-                        })))
+                        d.child(knopf("melden-mail", t!("Als Mail öffnen"), Art::Voll, cx).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                cx.emit(AlsMail(this.meldung(cx)));
+                            },
+                        )))
                     })
-                    .child(knopf("melden-kopieren", if self.kopiert { "Kopiert" } else { "Kopieren" }, Art::Ruhig, cx).on_click(
-                        cx.listener(|this, _, _, cx| {
-                            draussen::kopieren(this.meldung(cx), cx);
-                            this.kopiert = true;
-                            cx.notify();
-                        }),
-                    ))
                     .child(
-                        knopf("melden-ansehen", "Ansehen", if self.vorschau.is_some() { Art::Gewaehlt } else { Art::Ruhig }, cx)
-                            .aria_expanded(self.vorschau.is_some())
+                        knopf("melden-kopieren", if self.kopiert { t!("Kopiert") } else { t!("Kopieren") }, Art::Ruhig, cx)
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.vorschau = if this.vorschau.is_some() { None } else { Some(this.meldung(cx)) };
+                                draussen::kopieren(this.meldung(cx), cx);
+                                this.kopiert = true;
                                 cx.notify();
                             })),
+                    )
+                    .child(
+                        knopf(
+                            "melden-ansehen",
+                            t!("Ansehen"),
+                            if self.vorschau.is_some() { Art::Gewaehlt } else { Art::Ruhig },
+                            cx,
+                        )
+                        .aria_expanded(self.vorschau.is_some())
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.vorschau = if this.vorschau.is_some() { None } else { Some(this.meldung(cx)) };
+                            cx.notify();
+                        })),
                     ),
             )
             .children(self.vorschau.clone().map(|t| {
@@ -609,15 +621,15 @@ impl EinstellungsSeite {
             }))
             .child(satz(
                 "melden-hinweis",
-                "Es geht nichts von allein hinaus. Den Empfänger trägst du selbst ein.",
+                t!("Es geht nichts von allein hinaus. Den Empfänger trägst du selbst ein."),
                 SCHRIFT_SMALL,
                 s.soft,
             ))
             .child(
                 Self::haken(
                     "protokoll",
-                    "Protokoll führen",
-                    "Bleibt auf diesem PC und wird nach 7 Tagen gelöscht",
+                    t!("Protokoll führen"),
+                    t!("Bleibt auf diesem PC und wird nach 7 Tagen gelöscht"),
                     self.wahl.protokoll,
                     s,
                 )
@@ -635,23 +647,24 @@ impl EinstellungsSeite {
     /// Wie Mails sich in der Liste und beim Schreiben verhalten.
     fn umgang(&self, s: Stil, cx: &mut Context<Self>) -> AnyElement {
         let w = &self.wahl;
-        let gelesen = [(Lesen::Sofort, "Sofort"), (Lesen::Weiter, "Beim Weitergehen"), (Lesen::Selbst, "Nur von Hand")];
-        karte("umgang", "Mails", cx)
+        let gelesen =
+            [(Lesen::Sofort, t!("Sofort")), (Lesen::Weiter, t!("Beim Weitergehen")), (Lesen::Selbst, t!("Nur von Hand"))];
+        karte("umgang", t!("Mails"), cx)
             .child(self.auswahl(
                 "dichte",
-                "Liste",
+                t!("Liste"),
                 w.kompakt,
-                &[(false, "Mit Vorschau"), (true, "Kompakt")],
+                &[(false, t!("Mit Vorschau")), (true, t!("Kompakt"))],
                 |e, x| e.kompakt = x,
                 s,
                 cx,
             ))
-            .child(self.auswahl("gelesen-wann", "Als gelesen markieren", w.lesen, &gelesen, |e, x| e.lesen = x, s, cx))
+            .child(self.auswahl("gelesen-wann", t!("Als gelesen markieren"), w.lesen, &gelesen, |e, x| e.lesen = x, s, cx))
             .child(self.auswahl(
                 "danach",
-                "Nach dem Löschen oder Verschieben",
+                t!("Nach dem Löschen oder Verschieben"),
                 w.weiter,
-                &[(true, "Nächste Mail öffnen"), (false, "Keine öffnen")],
+                &[(true, t!("Nächste Mail öffnen")), (false, t!("Keine öffnen"))],
                 |e, x| e.weiter = x,
                 s,
                 cx,
@@ -659,8 +672,8 @@ impl EinstellungsSeite {
             .child(
                 Self::haken(
                     "anhang-pruefen",
-                    "An vergessene Anhänge erinnern",
-                    "Wenn du von einem Anhang schreibst und keiner dranhängt",
+                    t!("An vergessene Anhänge erinnern"),
+                    t!("Wenn du von einem Anhang schreibst und keiner dranhängt"),
                     w.anhang_pruefen,
                     s,
                 )
@@ -669,8 +682,8 @@ impl EinstellungsSeite {
             .child(
                 Self::haken(
                     "rechtschreibung",
-                    "Rechtschreibung prüfen",
-                    "Auch falsche Wochentage und Anreden. Alles bleibt auf diesem PC.",
+                    t!("Rechtschreibung prüfen"),
+                    t!("Auch falsche Wochentage und Anreden. Alles bleibt auf diesem PC."),
                     w.rechtschreibung,
                     s,
                 )
@@ -680,8 +693,10 @@ impl EinstellungsSeite {
                 d.child(
                     Self::haken(
                         "lokal",
-                        "Auch ohne Verbindung lesen",
-                        "Mails der letzten 6 Monate liegen verschlüsselt auf diesem PC, ohne Anhänge. Ausschalten löscht sie.",
+                        t!("Auch ohne Verbindung lesen"),
+                        t!(
+                            "Mails der letzten 6 Monate liegen verschlüsselt auf diesem PC, ohne Anhänge. Ausschalten löscht sie."
+                        ),
                         w.lokal,
                         s,
                     )
@@ -721,7 +736,7 @@ impl EinstellungsSeite {
             Dienst::Proxmox => ("proxmox.firma.example:8006", Some("name@pam!deskpulse")),
         };
         let [_, name_heisst, was] = felder_von(dienst);
-        let adresse = eingabe("Adresse", "", beispiel, window, cx);
+        let adresse = eingabe(t!("Adresse"), "", beispiel, window, cx);
         let name = name.map(|n| eingabe(name_heisst, "", n, window, cx));
         let geheim = cx.new(|cx| {
             let mut e = InputState::new(window, cx).masked(true);
@@ -765,23 +780,23 @@ impl EinstellungsSeite {
         let f = self.karten[k].formular.as_ref().ok_or("")?;
         let text = |e: &Entity<InputState>| e.read(cx).value().trim().to_string();
         if text(&f.adresse).is_empty() {
-            return Err("Trag die Adresse ein.".into());
+            return Err(t!("Trag die Adresse ein.").into());
         }
         let adresse = adresse_ordnen(&text(&f.adresse), (dienst == Dienst::Proxmox).then_some(8006));
         Adresse::lesen(&adresse).map_err(|e| match e {
-            Fehler::Unsicher(_) => "Die Adresse muss mit https beginnen, sonst ginge der Zugang offen durchs Netz.".into(),
-            _ => "Die Adresse stimmt nicht. Schreib sie so wie oben im Browser.".to_string(),
+            Fehler::Unsicher(_) => t!("Die Adresse muss mit https beginnen, sonst ginge der Zugang offen durchs Netz.").into(),
+            _ => t!("Die Adresse stimmt nicht. Schreib sie so wie oben im Browser.").to_string(),
         })?;
         let name = f.name.as_ref().map(text).unwrap_or_default();
         if dienst == Dienst::Mailserver && name.is_empty() {
-            return Err("Trag deinen Namen auf dem Server ein, meist ist das deine Mailadresse.".into());
+            return Err(t!("Trag deinen Namen auf dem Server ein, meist ist das deine Mailadresse.").into());
         }
         if dienst == Dienst::Proxmox
             && !name.split_once('@').is_some_and(|(vorn, rest)| {
                 !vorn.is_empty() && rest.split_once('!').is_some_and(|(a, b)| !a.is_empty() && !b.is_empty())
             })
         {
-            return Err("Der Name des Tokens sieht so aus: name@pam!deskpulse".into());
+            return Err(t!("Der Name des Tokens sieht so aus: name@pam!deskpulse").into());
         }
         // In einem Passwort zählt auch ein Leerzeichen am Rand, ein kopiertes Token hat nie eins.
         let geheim = match dienst {
@@ -790,7 +805,7 @@ impl EinstellungsSeite {
         };
         let geheim = Geheim::neu(geheim);
         if geheim.leer() {
-            return Err(format!("Trag das {} ein.", felder_von(dienst)[2]));
+            return Err(tf!("Trag das {} ein.", felder_von(dienst)[2]));
         }
         Ok(Zugang { dienst, adresse, name, geheim })
     }
@@ -895,7 +910,7 @@ impl EinstellungsSeite {
             } else {
                 Some(Zugang { dienst, adresse, name: String::new(), geheim: Geheim::neu(vec![]) })
             };
-            pruefen(&z.ok_or_else(|| Fehler::Fehlt("Der Zugang ist nicht mehr in Windows gespeichert.".into()))?, echt)
+            pruefen(&z.ok_or_else(|| Fehler::Fehlt(t!("Der Zugang ist nicht mehr in Windows gespeichert.").into()))?, echt)
         });
         let adresse = e.adresse.clone();
         e.prueft = Some(cx.spawn(async move |this, cx| {
@@ -973,10 +988,10 @@ impl EinstellungsSeite {
         let (id, zweck) = match karte_.dienst {
             Dienst::Mailserver => (
                 "mailserver",
-                "Dein Postfach ohne Exchange, zum Beispiel auf Stalwart. Mit Kalender, Räumen, Aufgaben und Kontakten.",
+                t!("Dein Postfach ohne Exchange, zum Beispiel auf Stalwart. Mit Kalender, Räumen, Aufgaben und Kontakten."),
             ),
-            Dienst::Zammad => ("zammad", "Deine Tickets, hier und auf der Startseite."),
-            Dienst::Proxmox => ("proxmox", "Deine Server, VMs und Backups."),
+            Dienst::Zammad => ("zammad", t!("Deine Tickets, hier und auf der Startseite.")),
+            Dienst::Proxmox => ("proxmox", t!("Deine Server, VMs und Backups.")),
         };
         let neustart = self.neustart && karte_.dienst == Dienst::Mailserver && karte_.formular.is_none();
         karte(id, name_von(karte_.dienst), cx)
@@ -984,28 +999,27 @@ impl EinstellungsSeite {
             .children(karte_.eintraege.iter().enumerate().map(|(i, e)| self.eintrag(k, i, e, s, cx)))
             .children(karte_.formular.as_ref().map(|f| self.formular(k, f, s, window, cx)))
             .when(neustart, |d| {
-                let text = if leer { "Nach dem Neustart gilt wieder Exchange." } else { "Gilt, sobald DeskPulse neu startet." };
-                d.child(satz("neustart-warum", text, SCHRIFT_BODY, s.soft)).child(div().flex().child(
-                    knopf("neustart", "Neu starten", Art::Voll, cx).accessibility_label("DeskPulse neu starten").on_click(
-                        cx.listener(|this, _, _, cx| {
-                            if this.echt {
-                                cx.emit(NeuStarten)
-                            }
-                        }),
+                let text =
+                    if leer { t!("Nach dem Neustart gilt wieder Exchange.") } else { t!("Gilt, sobald DeskPulse neu startet.") };
+                d.child(satz("neustart-warum", text, SCHRIFT_BODY, s.soft)).child(
+                    div().flex().child(
+                        knopf("neustart", t!("Neu starten"), Art::Voll, cx)
+                            .accessibility_label(t!("DeskPulse neu starten"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if this.echt {
+                                    cx.emit(NeuStarten)
+                                }
+                            })),
                     ),
-                ))
+                )
             })
             // Mails und Tickets kommen von einer Stelle, Proxmox kann an mehreren Orten stehen.
             .when(karte_.formular.is_none() && (leer || karte_.dienst == Dienst::Proxmox), |d| {
-                let text = if leer { "Verbinden" } else { "Weiteren Server verbinden" };
+                let text = if leer { t!("Verbinden") } else { t!("Weiteren Server verbinden") };
                 d.child(
                     div().flex().child(
                         knopf(("verbinden", k), text, Art::Ruhig, cx)
-                            .accessibility_label(if leer {
-                                format!("{} verbinden", name_von(karte_.dienst))
-                            } else {
-                                text.into()
-                            })
+                            .accessibility_label(if leer { tf!("{} verbinden", name_von(karte_.dienst)) } else { text.into() })
                             .track_focus(&karte_.knopf)
                             .on_click(cx.listener(move |this, _, window, cx| this.formular_auf(k, window, cx))),
                     ),
@@ -1018,9 +1032,9 @@ impl EinstellungsSeite {
         let id = |was: &'static str| (was, k * 100 + i);
         let host = e.adresse.trim_start_matches("https://").to_string();
         let (text, farbe) = match (&e.prueft, &e.stand) {
-            (Some(_), _) => ("Ich prüfe den Zugang.".to_string(), s.soft),
-            (_, None) => ("Zugang gespeichert.".into(), s.soft),
-            (_, Some(Ok(wer))) => (format!("Angemeldet als {wer}."), s.good),
+            (Some(_), _) => (t!("Ich prüfe den Zugang.").to_string(), s.soft),
+            (_, None) => (t!("Zugang gespeichert.").into(), s.soft),
+            (_, Some(Ok(wer))) => (tf!("Angemeldet als {wer}."; wer), s.good),
             (_, Some(Err(f))) => (f.clone(), s.alert),
         };
         let zeile = div()
@@ -1035,11 +1049,11 @@ impl EinstellungsSeite {
             .child(satz(id("zugangstand"), text, SCHRIFT_SECONDARY, farbe));
         if e.trennt {
             let folge = match self.karten[k].dienst {
-                Dienst::Mailserver => "Der Zugang wird aus Windows gelöscht. Deine Mails bleiben auf dem Server.",
-                _ => "Der Zugang wird aus Windows gelöscht. Auf dem Server bleibt das Token, bis du es dort löschst.",
+                Dienst::Mailserver => t!("Der Zugang wird aus Windows gelöscht. Deine Mails bleiben auf dem Server."),
+                _ => t!("Der Zugang wird aus Windows gelöscht. Auf dem Server bleibt das Token, bis du es dort löschst."),
             };
             return zeile
-                .child(ueberschrift(id("trennfrage"), "Trennen?", SCHRIFT_HEADLINE, 3).pt(px(ABSTAND_S)))
+                .child(ueberschrift(id("trennfrage"), t!("Trennen?"), SCHRIFT_HEADLINE, 3).pt(px(ABSTAND_S)))
                 .child(satz(id("trennfolge"), folge, SCHRIFT_BODY, s.soft))
                 .child(
                     div()
@@ -1048,12 +1062,12 @@ impl EinstellungsSeite {
                         .gap(px(10.))
                         .pt(px(ABSTAND_S))
                         .child(
-                            knopf(id("trenn-ab"), "Abbrechen", Art::Ruhig, cx)
+                            knopf(id("trenn-ab"), t!("Abbrechen"), Art::Ruhig, cx)
                                 .track_focus(&self.karten[k].abbrechen)
                                 .on_click(cx.listener(|this, _, window, cx| this.schliessen(window, cx))),
                         )
                         .child(
-                            knopf(id("trenn-ja"), "Trennen", Art::Riskant, cx)
+                            knopf(id("trenn-ja"), t!("Trennen"), Art::Riskant, cx)
                                 .on_click(cx.listener(move |this, _, window, cx| this.trennen(k, i, window, cx))),
                         ),
                 )
@@ -1067,13 +1081,13 @@ impl EinstellungsSeite {
                     .gap(px(10.))
                     .pt(px(ABSTAND_S))
                     .child(
-                        knopf(id("pruefen"), "Prüfen", Art::Ruhig, cx)
-                            .accessibility_label(format!("{host} prüfen"))
+                        knopf(id("pruefen"), t!("Prüfen"), Art::Ruhig, cx)
+                            .accessibility_label(tf!("{host} prüfen"; host))
                             .on_click(cx.listener(move |this, _, _, cx| this.nachpruefen(k, i, cx))),
                     )
                     .child(
-                        knopf(id("trennen"), "Trennen", Art::Ruhig, cx)
-                            .accessibility_label(format!("{host} trennen"))
+                        knopf(id("trennen"), t!("Trennen"), Art::Ruhig, cx)
+                            .accessibility_label(tf!("{host} trennen"; host))
                             .on_click(cx.listener(move |this, _, window, cx| this.trennen_fragen(k, i, window, cx))),
                     ),
             )
@@ -1095,15 +1109,15 @@ impl EinstellungsSeite {
         if let Schritt::Bestaetigen { abdruck, geaendert, .. } = &f.schritt {
             let (titel, warum) = if *geaendert {
                 (
-                    "Vorsicht, anderes Zertifikat",
-                    "Dieser Server zeigt ein anderes Zertifikat als beim letzten Mal. Hat es niemand erneuert, gibt sich \
-                     vielleicht jemand für ihn aus. Vergleich den Fingerabdruck, bevor du weitermachst.",
+                    t!("Vorsicht, anderes Zertifikat"),
+                    t!("Dieser Server zeigt ein anderes Zertifikat als beim letzten Mal. Hat es niemand erneuert, gibt sich \
+                     vielleicht jemand für ihn aus. Vergleich den Fingerabdruck, bevor du weitermachst."),
                 )
             } else {
                 (
-                    "Ist das dein Server?",
-                    "Windows kennt das Zertifikat dieses Servers nicht. Das ist bei Proxmox im eigenen Haus normal. \
-                         Vergleich den Fingerabdruck mit dem in Proxmox: Server anklicken, dann „System“ und „Zertifikate“.",
+                    t!("Ist das dein Server?"),
+                    t!("Windows kennt das Zertifikat dieses Servers nicht. Das ist bei Proxmox im eigenen Haus normal. \
+                         Vergleich den Fingerabdruck mit dem in Proxmox: Server anklicken, dann „System“ und „Zertifikate“."),
                 )
             };
             return div()
@@ -1114,7 +1128,7 @@ impl EinstellungsSeite {
                 .child(satz("abdruck-warum", warum, SCHRIFT_BODY, s.soft))
                 .child(
                     satz("abdruck", abdruck.clone(), SCHRIFT_SECONDARY, s.ink)
-                        .aria_label("Fingerabdruck")
+                        .aria_label(t!("Fingerabdruck"))
                         .font_family("Consolas")
                         .p(px(ABSTAND_M))
                         .rounded(px(ECKE_FIELD))
@@ -1127,12 +1141,12 @@ impl EinstellungsSeite {
                         .flex_wrap()
                         .gap(px(10.))
                         .child(
-                            knopf("abdruck-nein", "Abbrechen", Art::Ruhig, cx)
+                            knopf("abdruck-nein", t!("Abbrechen"), Art::Ruhig, cx)
                                 .track_focus(&self.karten[k].abbrechen)
                                 .on_click(cx.listener(move |this, _, window, cx| this.zurueck_zur_eingabe(k, window, cx))),
                         )
                         .child(
-                            knopf("abdruck-ja", "Stimmt überein", Art::Voll, cx)
+                            knopf("abdruck-ja", t!("Stimmt überein"), Art::Voll, cx)
                                 .on_click(cx.listener(move |this, _, window, cx| this.bestaetigt(k, window, cx))),
                         ),
                 )
@@ -1141,22 +1155,22 @@ impl EinstellungsSeite {
         let prueft = matches!(f.schritt, Schritt::Prueft(_));
         let schritte: &[&str] = match dienst {
             Dienst::Mailserver => &[
-                "Adresse: dieselbe wie im Browser, wenn du dort deine Mails liest.",
-                "Name: meist deine ganze Mailadresse.",
-                "Fragt der Server im Browser nach einem Code, leg dort ein App-Passwort an und füg es hier ein.",
-                "Der Server muss JMAP können. Weißt du es nicht, frag deine IT.",
+                t!("Adresse: dieselbe wie im Browser, wenn du dort deine Mails liest."),
+                t!("Name: meist deine ganze Mailadresse."),
+                t!("Fragt der Server im Browser nach einem Code, leg dort ein App-Passwort an und füg es hier ein."),
+                t!("Der Server muss JMAP können. Weißt du es nicht, frag deine IT."),
             ],
             Dienst::Zammad => &[
-                "In Zammad unten links auf dein Bild klicken, dann „Profil“ und „Token-Zugriff“.",
-                "Ein Token anlegen, mit dem Recht „ticket.agent“.",
-                "Zammad zeigt das Token nur einmal. Kopier es und füg es hier ein.",
-                "Fehlt „Token-Zugriff“, muss es in Zammad erst jemand unter „System“ und „API“ erlauben.",
+                t!("In Zammad unten links auf dein Bild klicken, dann „Profil“ und „Token-Zugriff“."),
+                t!("Ein Token anlegen, mit dem Recht „ticket.agent“."),
+                t!("Zammad zeigt das Token nur einmal. Kopier es und füg es hier ein."),
+                t!("Fehlt „Token-Zugriff“, muss es in Zammad erst jemand unter „System“ und „API“ erlauben."),
             ],
             Dienst::Proxmox => &[
-                "In Proxmox „Rechenzentrum“, dann „Berechtigungen“ und „API-Token“.",
-                "„Hinzufügen“ klicken, Benutzer wählen und als Token-ID zum Beispiel deskpulse eintragen.",
-                "Der Name hier ist die ganze Token-ID, etwa name@pam!deskpulse. Das Geheimnis zeigt Proxmox nur einmal.",
-                "Unter „Berechtigungen“ braucht das Token eine Rolle. Zum Ansehen reicht PVEAuditor.",
+                t!("In Proxmox „Rechenzentrum“, dann „Berechtigungen“ und „API-Token“."),
+                t!("„Hinzufügen“ klicken, Benutzer wählen und als Token-ID zum Beispiel deskpulse eintragen."),
+                t!("Der Name hier ist die ganze Token-ID, etwa name@pam!deskpulse. Das Geheimnis zeigt Proxmox nur einmal."),
+                t!("Unter „Berechtigungen“ braucht das Token eine Rolle. Zum Ansehen reicht PVEAuditor."),
             ],
         };
         let [adresse, name, geheim] = felder_von(dienst);
@@ -1170,35 +1184,37 @@ impl EinstellungsSeite {
             .child(satz(
                 "zugang-wohin",
                 if self.echt {
-                    "Gespeichert wird es in der Anmeldeinformationsverwaltung von Windows, nur für dich."
+                    t!("Gespeichert wird es in der Anmeldeinformationsverwaltung von Windows, nur für dich.")
                 } else {
-                    "In der Demo wird nichts verbunden und nichts gespeichert."
+                    t!("In der Demo wird nichts verbunden und nichts gespeichert.")
                 },
                 SCHRIFT_SMALL,
                 s.soft,
             ))
             .children(f.fehler.clone().map(|t| satz("zugang-fehler", t, SCHRIFT_SECONDARY, s.alert)))
-            .when(prueft, |d| d.child(satz("zugang-prueft", "Ich prüfe den Zugang.", SCHRIFT_SECONDARY, s.soft)))
+            .when(prueft, |d| d.child(satz("zugang-prueft", t!("Ich prüfe den Zugang."), SCHRIFT_SECONDARY, s.soft)))
             .child(
                 div()
                     .flex()
                     .flex_wrap()
                     .gap(px(10.))
-                    .child(knopf("zugang-ab", "Abbrechen", Art::Ruhig, cx).on_click(cx.listener(move |this, _, window, cx| {
-                        if prueft {
-                            this.zurueck_zur_eingabe(k, window, cx);
-                        } else {
-                            this.formular_zu(k, window, cx);
-                        }
-                    })))
+                    .child(knopf("zugang-ab", t!("Abbrechen"), Art::Ruhig, cx).on_click(cx.listener(
+                        move |this, _, window, cx| {
+                            if prueft {
+                                this.zurueck_zur_eingabe(k, window, cx);
+                            } else {
+                                this.formular_zu(k, window, cx);
+                            }
+                        },
+                    )))
                     .when(!prueft, |d| {
                         d.child(
-                            knopf("zugang-los", "Verbinden", Art::Voll, cx)
+                            knopf("zugang-los", t!("Verbinden"), Art::Voll, cx)
                                 .on_click(cx.listener(move |this, _, window, cx| this.verbinden(k, window, cx))),
                         )
                     })
                     .child(
-                        knopf("zugang-hilfe", "Wo finde ich das?", if f.hilfe { Art::Gewaehlt } else { Art::Ruhig }, cx)
+                        knopf("zugang-hilfe", t!("Wo finde ich das?"), if f.hilfe { Art::Gewaehlt } else { Art::Ruhig }, cx)
                             .aria_expanded(f.hilfe)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if let Some(f) = &mut this.karten[k].formular {
@@ -1229,22 +1245,22 @@ impl EinstellungsSeite {
 
     fn postfach(&self, s: Stil, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let (text, farbe) = match &self.post {
-            Post::Demo => ("Die Demo läuft. Alle Mails und Termine sind erfunden.".to_string(), s.soft),
-            Post::Verbindet => ("Ich suche dein Postfach.".into(), s.soft),
+            Post::Demo => (t!("Die Demo läuft. Alle Mails und Termine sind erfunden.").to_string(), s.soft),
+            Post::Verbindet => (t!("Ich suche dein Postfach.").into(), s.soft),
             Post::Da => match &self.ohne {
-                Some((stand, grund)) => (format!("{stand}. {}", grund.trim_start_matches("Keine Verbindung: ")), s.alert),
-                None => ("Verbunden".into(), s.good),
+                Some((stand, grund)) => (format!("{stand}. {}", grund.trim_start_matches(t!("Keine Verbindung: "))), s.alert),
+                None => (t!("Verbunden").into(), s.good),
             },
             Post::Getrennt(grund) => (grund.clone(), s.alert),
         };
         let demo = self.post == Post::Demo;
-        karte("postfach", "Postfach", cx)
+        karte("postfach", t!("Postfach"), cx)
             .children(self.wer.as_ref().filter(|_| self.post == Post::Da).map(|(wer, server)| {
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(ABSTAND_XS))
-                    .child(Self::angabe("wer", "Angemeldet als", wer, s))
+                    .child(Self::angabe("wer", t!("Angemeldet als"), wer, s))
                     .when(!server.is_empty(), |d| d.child(Self::angabe("server", "Server", server, s)))
             }))
             .child(satz("poststand", text, SCHRIFT_BODY, farbe))
@@ -1252,9 +1268,9 @@ impl EinstellungsSeite {
                 d.child(satz(
                     "anmeldung",
                     if self.ohne_exchange {
-                        "Die Anmeldung steht unter „Mailserver“."
+                        t!("Die Anmeldung steht unter „Mailserver“.")
                     } else {
-                        "Die Anmeldung kommt von Windows, du musst nichts eingeben."
+                        t!("Die Anmeldung kommt von Windows, du musst nichts eingeben.")
                     },
                     SCHRIFT_SECONDARY,
                     s.soft,
@@ -1264,7 +1280,7 @@ impl EinstellungsSeite {
             .when(!demo && self.post != Post::Verbindet, |d| {
                 d.child(
                     div().flex().child(
-                        knopf("neu-verbinden", "Neu verbinden", Art::Ruhig, cx)
+                        knopf("neu-verbinden", t!("Neu verbinden"), Art::Ruhig, cx)
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(NeuVerbinden))),
                     ),
                 )
@@ -1349,9 +1365,9 @@ impl EinstellungsSeite {
 
     fn aussehen(&self, s: Stil, cx: &mut Context<Self>) -> AnyElement {
         let w = &self.wahl;
-        let farben = [(Farben::Windows, "Wie Windows"), (Farben::Hell, "Hell"), (Farben::Dunkel, "Dunkel")];
+        let farben = [(Farben::Windows, t!("Wie Windows")), (Farben::Hell, t!("Hell")), (Farben::Dunkel, t!("Dunkel"))];
         let groessen = [
-            (None, "Wie Windows"),
+            (None, t!("Wie Windows")),
             (Some(90), "90 %"),
             (Some(100), "100 %"),
             (Some(110), "110 %"),
@@ -1360,52 +1376,71 @@ impl EinstellungsSeite {
             (Some(175), "175 %"),
         ];
         let soll = w.groesse.unwrap_or_else(system::textgroesse);
-        karte("aussehen", "Aussehen", cx)
-            .child(self.auswahl("groesse", "Schrift und Knöpfe", w.groesse, &groessen, |e, x| e.groesse = x, s, cx))
+        karte("aussehen", t!("Aussehen"), cx)
+            .child(self.auswahl("groesse", t!("Schrift und Knöpfe"), w.groesse, &groessen, |e, x| e.groesse = x, s, cx))
             .child(satz(
                 "groesse-tasten",
                 if self.datei.is_some() && massstab() * 100. + 0.5 < soll as f32 {
-                    "Für diese Größe ist das Fenster zu klein. Zieh es größer."
+                    t!("Für diese Größe ist das Fenster zu klein. Zieh es größer.")
                 } else {
-                    "Auch mit Strg und Plus, Minus oder 0."
+                    t!("Auch mit Strg und Plus, Minus oder 0.")
                 },
                 SCHRIFT_SMALL,
                 s.soft,
             ))
-            .child(self.auswahl("farben", "Farben", w.aussehen, &farben, |e, x| e.aussehen = x, s, cx))
+            .child(self.auswahl("farben", t!("Farben"), w.aussehen, &farben, |e, x| e.aussehen = x, s, cx))
             .child(self.auswahl(
                 "bewegung",
-                "Bewegung",
+                t!("Bewegung"),
                 w.ruhig,
-                &[(false, "Wie Windows"), (true, "Ruhig")],
+                &[(false, t!("Wie Windows")), (true, t!("Ruhig"))],
                 |e, x| e.ruhig = x,
                 s,
                 cx,
             ))
+            .child(self.auswahl(
+                "sprache",
+                t!("Sprache"),
+                w.sprache,
+                // Die Namen bleiben so, sonst findet niemand zurück.
+                &[(Sprache::Windows, t!("Wie Windows")), (Sprache::Deutsch, "Deutsch"), (Sprache::Englisch, "English")],
+                |e, x| e.sprache = x,
+                s,
+                cx,
+            ))
+            .when(w.sprache.englisch(system::deutsch()) != deskpulse_kern::sprache::englisch(), |d| {
+                d.child(satz("sprache-wann", t!("Gilt, sobald DeskPulse neu startet."), SCHRIFT_SMALL, s.soft)).child(
+                    div().flex().child(
+                        knopf("sprache-neustart", t!("Neu starten"), Art::Voll, cx)
+                            .accessibility_label(t!("DeskPulse neu starten"))
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(NeuStarten))),
+                    ),
+                )
+            })
             .when(s.kontrast, |d| {
-                d.child(satz("kontrast", "Hoher Kontrast ist an. Dann gelten die Farben von Windows.", SCHRIFT_SMALL, s.soft))
+                d.child(satz("kontrast", t!("Hoher Kontrast ist an. Dann gelten die Farben von Windows."), SCHRIFT_SMALL, s.soft))
             })
             .into_any_element()
     }
 
     fn start(&self, s: Stil, cx: &mut Context<Self>) -> AnyElement {
         let w = &self.wahl;
-        let bereiche = [(0, "Start"), (1, "Mails"), (2, "Kalender"), (3, "Tickets"), (4, "Systeme")];
+        let bereiche = [(0, "Start"), (1, t!("Mails")), (2, t!("Kalender")), (3, "Tickets"), (4, t!("Systeme"))];
         let (_, bereich) = w.beginn(false, false, None);
-        karte("starten", "Beim Start", cx)
-            .child(self.auswahl("bereich-wahl", "Zuerst öffnen", bereich, &bereiche, |e, x| e.startbereich = Some(x), s, cx))
+        karte("starten", t!("Beim Start"), cx)
+            .child(self.auswahl("bereich-wahl", t!("Zuerst öffnen"), bereich, &bereiche, |e, x| e.startbereich = Some(x), s, cx))
             .child(self.auswahl(
                 "womit",
-                "Zeigen",
+                t!("Zeigen"),
                 w.echt,
-                &[(false, "Demo"), (true, "Echtes Postfach")],
+                &[(false, "Demo"), (true, t!("Echtes Postfach"))],
                 |e, x| e.echt = x,
                 s,
                 cx,
             ))
-            .child(satz("ab-wann", "Gilt ab dem nächsten Start.", SCHRIFT_SMALL, s.soft))
+            .child(satz("ab-wann", t!("Gilt ab dem nächsten Start."), SCHRIFT_SMALL, s.soft))
             .child(
-                Self::haken("autostart", "Mit Windows starten", "", self.autostart, s)
+                Self::haken("autostart", t!("Mit Windows starten"), "", self.autostart, s)
                     .on_click(cx.listener(|this, _, _, cx| this.autostart_umschalten(cx))),
             )
             .children(self.autostart_fehler.clone().map(|t| satz("autostart-fehler", t, SCHRIFT_SECONDARY, s.alert)))
@@ -1415,18 +1450,18 @@ impl EinstellungsSeite {
     fn mails(&self, s: Stil, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let w = &self.wahl;
         let aktiv = self.signatur.focus_handle(cx).is_focused(window);
-        karte("signatur", "Signatur", cx)
+        karte("signatur", t!("Signatur"), cx)
             .child(textfeld(&self.signatur, 120., aktiv, s))
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .child(
-                        Self::haken("signatur-neu", "Unter neue Mails", "", w.signatur_neu, s)
+                        Self::haken("signatur-neu", t!("Unter neue Mails"), "", w.signatur_neu, s)
                             .on_click(cx.listener(|this, _, _, cx| this.aendern(|w| w.signatur_neu ^= true, cx))),
                     )
                     .child(
-                        Self::haken("signatur-antwort", "Unter Antworten und Weitergeleitetes", "", w.signatur_antwort, s)
+                        Self::haken("signatur-antwort", t!("Unter Antworten und Weitergeleitetes"), "", w.signatur_antwort, s)
                             .on_click(cx.listener(|this, _, _, cx| this.aendern(|w| w.signatur_antwort ^= true, cx))),
                     ),
             )
@@ -1439,31 +1474,31 @@ impl EinstellungsSeite {
         let haken = |id, name, dazu, an, um: fn(&mut Einstellungen), cx: &mut Context<Self>| {
             Self::haken(id, name, dazu, an, s).on_click(cx.listener(move |this, _, _, cx| this.aendern(um, cx)))
         };
-        karte("hinweise", "Hinweise von Windows", cx)
+        karte("hinweise", t!("Hinweise von Windows"), cx)
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .child(haken(
                         "hinweis-mail",
-                        "Bei neuen Mails",
-                        "Nur, wenn DeskPulse offen, aber nicht vorne ist",
+                        t!("Bei neuen Mails"),
+                        t!("Nur, wenn DeskPulse offen, aber nicht vorne ist"),
                         w.hinweis_mail,
                         |w| w.hinweis_mail ^= true,
                         cx,
                     ))
                     .child(haken(
                         "hinweis-termin",
-                        "Vor Terminen",
-                        "So lange vorher, wie es am Termin steht",
+                        t!("Vor Terminen"),
+                        t!("So lange vorher, wie es am Termin steht"),
                         w.hinweis_termin,
                         |w| w.hinweis_termin ^= true,
                         cx,
                     ))
                     .child(haken(
                         "hinweis-inhalt",
-                        "Inhalt zeigen",
-                        "Absender, Betreff und Titel. Andere könnten mitlesen",
+                        t!("Inhalt zeigen"),
+                        t!("Absender, Betreff und Titel. Andere könnten mitlesen"),
                         w.hinweis_inhalt,
                         |w| w.hinweis_inhalt ^= true,
                         cx,
@@ -1472,8 +1507,8 @@ impl EinstellungsSeite {
                     .children((!system::aus_store()).then(|| {
                         haken(
                             "hinweis-fassung",
-                            "Neue Fassung von DeskPulse",
-                            "Sieht einmal am Tag bei GitHub nach. Geladen wird nichts",
+                            t!("Neue Fassung von DeskPulse"),
+                            t!("Sieht einmal am Tag bei GitHub nach. Geladen wird nichts"),
                             w.hinweis_fassung,
                             |w| w.hinweis_fassung ^= true,
                             cx,
@@ -1491,26 +1526,27 @@ impl EinstellungsSeite {
             "Schrift: Archivo Expanded (SIL Open Font License 1.1).",
         ];
         let ordner = system::ordner();
-        let wo = ordner.as_ref().map_or("Nirgends, Windows nennt keinen Ordner.".into(), |o| o.display().to_string());
-        karte("ueber", "Über DeskPulse", cx)
+        let wo = ordner.as_ref().map_or(t!("Nirgends, Windows nennt keinen Ordner.").into(), |o| o.display().to_string());
+        karte("ueber", t!("Über DeskPulse"), cx)
             .child(Self::angabe("version", "Version", env!("CARGO_PKG_VERSION"), s))
-            .child(Self::angabe("ordner", "Einstellungen und Fensterplatz", &wo, s))
-            .child(Self::angabe("tresor", "Zugänge", "Windows, Anmeldeinformationsverwaltung, unter „DeskPulse“", s))
+            .child(Self::angabe("ordner", t!("Einstellungen und Fensterplatz"), &wo, s))
+            .child(Self::angabe("tresor", t!("Zugänge"), t!("Windows, Anmeldeinformationsverwaltung, unter „DeskPulse“"), s))
             .child(
                 div()
                     .flex()
                     .flex_wrap()
                     .gap(px(10.))
                     .children(ordner.filter(|o| o.is_dir()).map(|o| {
-                        knopf("ordner-auf", "Ordner öffnen", Art::Ruhig, cx).on_click(move |_, _, cx| draussen::oeffnen(&o, cx))
+                        knopf("ordner-auf", t!("Ordner öffnen"), Art::Ruhig, cx)
+                            .on_click(move |_, _, cx| draussen::oeffnen(&o, cx))
                     }))
                     .child(
                         knopf("github", "GitHub", Art::Ruhig, cx)
-                            .tooltip(crate::teile::kurzhilfe("Quelltext, neue Fassungen und Fehlerliste"))
+                            .tooltip(crate::teile::kurzhilfe(t!("Quelltext, neue Fassungen und Fehlerliste")))
                             .on_click(|_, _, cx| draussen::projekt("", cx)),
                     )
                     .child(
-                        knopf("lizenzen", "Lizenzen", if self.lizenzen { Art::Gewaehlt } else { Art::Ruhig }, cx)
+                        knopf("lizenzen", t!("Lizenzen"), if self.lizenzen { Art::Gewaehlt } else { Art::Ruhig }, cx)
                             .aria_expanded(self.lizenzen)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.lizenzen ^= true;
@@ -1519,15 +1555,16 @@ impl EinstellungsSeite {
                     ),
             )
             .when(self.lizenzen, |d| {
-                d.children(LIZENZEN.iter().enumerate().map(|(i, t)| satz(("lizenz", i), *t, SCHRIFT_SECONDARY, s.soft))).child(
-                    div().flex().child(knopf("lizenztexte", "Alle Texte öffnen", Art::Ruhig, cx).on_click(|_, _, cx| {
-                        let datei = std::env::temp_dir().join("DeskPulse-Lizenzen.txt");
-                        // Die Texte müssen mit in die exe, das verlangen MIT, BSD und Apache.
-                        if std::fs::write(&datei, include_str!("../lizenzen.txt")).is_ok() {
-                            draussen::oeffnen(&datei, cx);
-                        }
-                    })),
-                )
+                d.children(LIZENZEN.iter().enumerate().map(|(i, t)| satz(("lizenz", i), t!(*t), SCHRIFT_SECONDARY, s.soft)))
+                    .child(div().flex().child(knopf("lizenztexte", t!("Alle Texte öffnen"), Art::Ruhig, cx).on_click(
+                        |_, _, cx| {
+                            let datei = std::env::temp_dir().join(t!("DeskPulse-Lizenzen.txt"));
+                            // Die Texte müssen mit in die exe, das verlangen MIT, BSD und Apache.
+                            if std::fs::write(&datei, include_str!("../lizenzen.txt")).is_ok() {
+                                draussen::oeffnen(&datei, cx);
+                            }
+                        },
+                    )))
             })
             .into_any_element()
     }
@@ -1538,7 +1575,7 @@ impl Render for EinstellungsSeite {
         let s = Stil::von(cx);
         let breit = window.viewport_size().width >= px(980.);
         let spalte = || div().flex_1().min_w_0().w_full().flex().flex_col().gap(px(ABSTAND_L));
-        let nur_jetzt = "Mit fester Größe gestartet: Was du hier änderst, gilt nur, bis du DeskPulse schließt.";
+        let nur_jetzt = t!("Mit fester Größe gestartet: Was du hier änderst, gilt nur, bis du DeskPulse schließt.");
         let (links, rechts) = match self.reiter {
             Reiter::Zugaenge => (
                 spalte().child(self.postfach(s, window, cx)).child(self.zugang(0, s, window, cx)),
@@ -1555,8 +1592,8 @@ impl Render for EinstellungsSeite {
         };
         let reiter = kopf_reiter(
             "einstellungsreiter",
-            "Teil der Einstellungen",
-            &REITER,
+            t!("Teil der Einstellungen"),
+            &deskpulse_kern::sprache::liste(&REITER),
             self.reiter,
             |this: &mut Self, r, _, cx| {
                 this.reiter = r;
@@ -1590,14 +1627,14 @@ impl Render for EinstellungsSeite {
                         div().flex().when(!breit, |d| d.flex_col()).items_start().gap(px(ABSTAND_L)).child(links).child(rechts),
                     ),
             );
-        div().size_full().flex().flex_col().child(kopf_titel("Einstellungen", "einstellungen", reiter, s)).child(seite)
+        div().size_full().flex().flex_col().child(kopf_titel(t!("Einstellungen"), "einstellungen", reiter, s)).child(seite)
     }
 }
 fn lagerstand(z: &Zustand) -> String {
     let mb = z.byte.div_ceil(1 << 20);
     match (z.da == z.mails, z.zeit) {
-        (_, None) if z.mails == 0 => "Beginnt, sobald die Verbindung steht.".into(),
-        (true, Some(_)) => format!("{} Mails, {mb} MB. Alles da.", crate::mail::punkte(z.da)),
-        _ => format!("{} von {} Mails, {mb} MB", crate::mail::punkte(z.da), crate::mail::punkte(z.mails)),
+        (_, None) if z.mails == 0 => t!("Beginnt, sobald die Verbindung steht.").into(),
+        (true, Some(_)) => tf!("{} Mails, {mb} MB. Alles da.", crate::mail::punkte(z.da); mb),
+        _ => tf!("{} von {} Mails, {mb} MB", crate::mail::punkte(z.da), crate::mail::punkte(z.mails); mb),
     }
 }

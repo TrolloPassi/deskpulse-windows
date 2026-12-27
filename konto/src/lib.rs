@@ -34,6 +34,7 @@ use deskpulse_kern::{
     mail::{Anhang, Antwort, Art, Einladung, Fahne, Inhalt, Reihe, Tat},
 };
 use deskpulse_kern::{frei::Zeitraum, mail::Wer};
+use deskpulse_kern::{t, tf};
 use zeit::Zeit;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -54,12 +55,12 @@ pub enum Fehler {
 impl Fehler {
     pub fn text(&self) -> String {
         match self {
-            Self::Netz(s) => format!("Keine Verbindung: {s}"),
-            Self::Unsicher(s) => format!("Nicht sicher: {s}"),
-            Self::Anmeldung => "Der Server nimmt diese Anmeldung nicht an.".into(),
-            Self::Fehlt(s) => format!("Geht hier nicht: {s}"),
-            Self::Antwort(s) => format!("Unerwartete Antwort: {s}"),
-            Self::Abgelehnt(k, s) => format!("Der Server lehnt ab: {k} {s}"),
+            Self::Netz(s) => tf!("Keine Verbindung: {s}"; s),
+            Self::Unsicher(s) => tf!("Nicht sicher: {s}"; s),
+            Self::Anmeldung => t!("Der Server nimmt diese Anmeldung nicht an.").into(),
+            Self::Fehlt(s) => tf!("Geht hier nicht: {s}"; s),
+            Self::Antwort(s) => tf!("Unerwartete Antwort: {s}"; s),
+            Self::Abgelehnt(k, s) => tf!("Der Server lehnt ab: {k} {s}"; k, s),
         }
     }
 }
@@ -257,7 +258,7 @@ pub enum Ende {
 /// Läuft in einem eigenen Faden, bis die Funktion `false` sagt oder es keinen Sinn mehr hat.
 pub type Wache = Box<dyn FnOnce(&mut dyn FnMut(Meldung) -> bool) -> Ende + Send>;
 
-const NUR_LESEN: fn() -> Fehler = || Fehler::Fehlt("Bei diesem Server liest DeskPulse bisher nur.".into());
+const NUR_LESEN: fn() -> Fehler = || Fehler::Fehlt(t!("Bei diesem Server liest DeskPulse bisher nur.").into());
 
 /// Eine offene Aufgabe.
 #[derive(Clone, Debug, PartialEq)]
@@ -330,7 +331,7 @@ pub trait Server {
     }
     /// Die Ordner eines geteilten Postfachs. Ihre Mails gehen danach wie die eigenen.
     fn ordner_von(&mut self, _adresse: &str) -> Erg<Vec<Ordner>> {
-        Err(Fehler::Fehlt("Dieser Server kennt keine geteilten Postfächer.".into()))
+        Err(Fehler::Fehlt(t!("Dieser Server kennt keine geteilten Postfächer.").into()))
     }
     /// Legt einen Ordner in diesen hinein. Ohne Kennung ganz oben, ohne Adresse ins eigene Postfach.
     fn ordner_anlegen(&mut self, _in: Option<&str>, _postfach: Option<&str>, _name: &str) -> Erg<()> {
@@ -371,12 +372,12 @@ pub trait Server {
         if wie == Reihe::default() {
             return self.mails(ordner, ab, anzahl);
         }
-        Err(Fehler::Fehlt("Dieser Server kann nicht sortieren und filtern.".into()))
+        Err(Fehler::Fehlt(t!("Dieser Server kann nicht sortieren und filtern.").into()))
     }
     /// Sucht alle Wörter in diesen Ordnern, auch mitten in den Mails. Je Ordner höchstens `je`, die neuesten.
     /// Ein Ordner, der sich nicht durchsuchen lässt, fehlt nur.
     fn suchen(&mut self, _text: &str, _ordner: &[String], _je: usize) -> Erg<Treffer> {
-        Err(Fehler::Fehlt("Dieser Server kann nicht suchen.".into()))
+        Err(Fehler::Fehlt(t!("Dieser Server kann nicht suchen.").into()))
     }
     fn mail(&mut self, id: &str) -> Erg<Brief>;
     /// Der eigene Kalender, `bis` gehört nicht mehr dazu. Serien kommen als einzelne Termine.
@@ -387,11 +388,11 @@ pub trait Server {
     }
     /// Alles zu einem Termin, erst wenn ihn jemand öffnet.
     fn termin(&mut self, _id: &str) -> Erg<termin::Details> {
-        Err(Fehler::Fehlt("Mehr zeigt dieser Server zu Terminen noch nicht.".into()))
+        Err(Fehler::Fehlt(t!("Mehr zeigt dieser Server zu Terminen noch nicht.").into()))
     }
     /// Anlegen, ändern, löschen, antworten. Kommt erst zurück, wenn der Server es bestätigt hat.
     fn termin_tun(&mut self, _was: &termin::Tun) -> Erg<()> {
-        Err(Fehler::Fehlt("Auf diesem Server lassen sich Termine noch nicht ändern.".into()))
+        Err(Fehler::Fehlt(t!("Auf diesem Server lassen sich Termine noch nicht ändern.").into()))
     }
     fn raeume(&mut self) -> Erg<Vec<Raum>>;
     /// Sucht im Adressbuch nach allen Wörtern. Kommt nur mit den ersten Treffern zurück.
@@ -400,7 +401,7 @@ pub trait Server {
     fn belegt(&mut self, raum: &Raum, von: Datum, bis: Datum) -> Erg<Vec<(Spanne, String)>>;
     /// Wann jemand aus der Firma beschäftigt ist. Nur die Zeiten, `bis` gehört nicht mehr dazu.
     fn zeiten(&mut self, _adresse: &str, _von: Datum, _bis: Datum) -> Erg<Vec<Zeitraum>> {
-        Err(Fehler::Fehlt("Dieser Server zeigt nicht, wer frei ist.".into()))
+        Err(Fehler::Fehlt(t!("Dieser Server zeigt nicht, wer frei ist.").into()))
     }
     /// Die ganze Mail, wie sie in einer .eml-Datei steht.
     fn mail_datei(&mut self, _id: &str) -> Erg<Vec<u8>> {
@@ -427,7 +428,7 @@ pub trait Server {
     }
     /// Die automatische Antwort des eigenen Postfachs.
     fn regeln(&mut self) -> Erg<Regeln> {
-        Err(Fehler::Fehlt("Dieser Server kennt keine Regeln.".into()))
+        Err(Fehler::Fehlt(t!("Dieser Server kennt keine Regeln.").into()))
     }
     /// Alles von dieser Adresse soll in diesen Ordner.
     fn regel_neu(&mut self, _von: &str, _ordner: &str) -> Erg<()> {
@@ -438,20 +439,20 @@ pub trait Server {
     }
     /// Alle offenen Aufgaben, die dringendste zuerst.
     fn aufgaben(&mut self) -> Erg<Vec<Aufgabe>> {
-        Err(Fehler::Fehlt("Dieser Server kennt keine Aufgaben.".into()))
+        Err(Fehler::Fehlt(t!("Dieser Server kennt keine Aufgaben.").into()))
     }
     fn aufgabe_tun(&mut self, _tat: &AufgabeTat) -> Erg<()> {
         Err(NUR_LESEN())
     }
     /// Die eigenen Kontakte nach dem Alphabet.
     fn kontakte(&mut self) -> Erg<Vec<Kontakt>> {
-        Err(Fehler::Fehlt("Dieser Server kennt keine eigenen Kontakte.".into()))
+        Err(Fehler::Fehlt(t!("Dieser Server kennt keine eigenen Kontakte.").into()))
     }
     fn kontakt_tun(&mut self, _tat: &KontaktTat) -> Erg<()> {
         Err(NUR_LESEN())
     }
     fn abwesend(&mut self) -> Erg<Abwesend> {
-        Err(Fehler::Fehlt("Dieser Server kennt keine automatischen Antworten.".into()))
+        Err(Fehler::Fehlt(t!("Dieser Server kennt keine automatischen Antworten.").into()))
     }
     fn abwesend_setzen(&mut self, _a: &Abwesend) -> Erg<()> {
         Err(NUR_LESEN())

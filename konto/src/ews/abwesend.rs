@@ -6,13 +6,15 @@ use crate::{
     xml::{Knoten, sicher},
     zeit::aus_utc,
 };
+use deskpulse_kern::t;
 
 /// Weiter kommt keine Antwort, das Limit von Exchange liegt bei 128 KB.
 const LANG: usize = 100_000;
 
 impl Ews {
     fn wessen(&self) -> Erg<String> {
-        let p = self.postfach.as_deref().ok_or_else(|| Fehler::Fehlt("Es ist nicht klar, zu wem das Postfach gehört.".into()))?;
+        let p =
+            self.postfach.as_deref().ok_or_else(|| Fehler::Fehlt(t!("Es ist nicht klar, zu wem das Postfach gehört.").into()))?;
         Ok(format!("<t:Mailbox><t:Address>{}</t:Address></t:Mailbox>", sicher(p)))
     }
 
@@ -20,7 +22,7 @@ impl Ews {
         let k = self.fragen(Befehl::GetUserOofSettings, "", &self.wessen()?)?;
         gut(&k)?;
         let alle = k.alle("OofSettings");
-        let o = alle.first().ok_or_else(|| Fehler::Antwort("nichts über die Abwesenheit".into()))?;
+        let o = alle.first().ok_or_else(|| Fehler::Antwort(t!("nichts über die Abwesenheit").into()))?;
         let zeit = |n| aus_utc(o.wert(&["Duration", n]), self.zone);
         let art = o.wert(&["OofState"]);
         Ok(Abwesend {
@@ -28,7 +30,9 @@ impl Ews {
             // Ohne lesbare Zeit lieber ein Fehler als „bis jemand sie ausschaltet“.
             zeit: match art {
                 "Scheduled" => Some(
-                    zeit("StartTime").zip(zeit("EndTime")).ok_or_else(|| Fehler::Antwort("keine Zeit zur Abwesenheit".into()))?,
+                    zeit("StartTime")
+                        .zip(zeit("EndTime"))
+                        .ok_or_else(|| Fehler::Antwort(t!("keine Zeit zur Abwesenheit").into()))?,
                 ),
                 _ => None,
             },
@@ -44,7 +48,7 @@ impl Ews {
 
     pub(super) fn abwesenheit_setzen(&mut self, a: &Abwesend) -> Erg<()> {
         if a.innen.len().max(a.aussen.len()) > LANG {
-            return Err(Fehler::Fehlt("Der Text ist zu lang.".into()));
+            return Err(Fehler::Fehlt(t!("Der Text ist zu lang.").into()));
         }
         let art = match (a.an, a.zeit) {
             (false, _) => "Disabled",
@@ -74,7 +78,7 @@ impl Ews {
 /// Nur ein ausdrückliches Ja zählt.
 fn gut(k: &Knoten) -> Erg<()> {
     let alle = k.alle("ResponseMessage");
-    let a = alle.first().ok_or_else(|| Fehler::Antwort("keine Antwort zur Abwesenheit".into()))?;
+    let a = alle.first().ok_or_else(|| Fehler::Antwort(t!("keine Antwort zur Abwesenheit").into()))?;
     pruefen(a)
 }
 

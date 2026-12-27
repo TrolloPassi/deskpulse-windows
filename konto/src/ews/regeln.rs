@@ -5,13 +5,14 @@ use crate::{
     Erg, Fehler, Regel, Regeln,
     xml::{Knoten, sicher},
 };
+use deskpulse_kern::{t, tf};
 
 fn antwort(k: &Knoten, was: Befehl) -> Erg<&Knoten> {
     let alle = k.alle(&format!("{}Response", was.name()));
-    let a = *alle.first().ok_or_else(|| Fehler::Antwort("nichts zu den Regeln".into()))?;
+    let a = *alle.first().ok_or_else(|| Fehler::Antwort(t!("nichts zu den Regeln").into()))?;
     match a.wert(&["ResponseCode"]) {
-        "ErrorOutlookRuleBlobExists" => Err(Fehler::Fehlt(AUS_OUTLOOK.into())),
-        "ErrorRulesOverQuota" => Err(Fehler::Fehlt("Mehr Regeln passen nicht in dein Postfach.".into())),
+        "ErrorOutlookRuleBlobExists" => Err(Fehler::Fehlt(t!(AUS_OUTLOOK).into())),
+        "ErrorRulesOverQuota" => Err(Fehler::Fehlt(t!("Mehr Regeln passen nicht in dein Postfach.").into())),
         _ => pruefen(a).map(|()| a),
     }
 }
@@ -29,26 +30,26 @@ fn lesen(r: &Knoten) -> Regel {
     let mut nach = None;
     for b in r.kind("Conditions").map_or(&[][..], |k| &k.kinder) {
         wenn.push(match b.name.as_str() {
-            "FromAddresses" | "ContainsSenderStrings" => format!("von {}", namen(b).join(" oder ")),
-            "SentToAddresses" | "ContainsRecipientStrings" => format!("an {}", namen(b).join(" oder ")),
-            "ContainsSubjectStrings" => format!("im Betreff „{}“", namen(b).join("“ oder „")),
-            "ContainsSubjectOrBodyStrings" => format!("im Text „{}“", namen(b).join("“ oder „")),
-            "HasAttachments" => "mit Anhang".into(),
-            _ => "weitere Bedingungen".into(),
+            "FromAddresses" | "ContainsSenderStrings" => tf!("von {}", namen(b).join(t!(" oder "))),
+            "SentToAddresses" | "ContainsRecipientStrings" => tf!("an {}", namen(b).join(t!(" oder "))),
+            "ContainsSubjectStrings" => tf!("im Betreff „{}“", namen(b).join(t!("“ oder „"))),
+            "ContainsSubjectOrBodyStrings" => tf!("im Text „{}“", namen(b).join(t!("“ oder „"))),
+            "HasAttachments" => t!("mit Anhang").into(),
+            _ => t!("weitere Bedingungen").into(),
         });
     }
     if r.kind("Exceptions").is_some_and(|k| !k.kinder.is_empty()) {
-        wenn.push("mit Ausnahmen".into());
+        wenn.push(t!("mit Ausnahmen").into());
     }
     for a in r.kind("Actions").map_or(&[][..], |k| &k.kinder) {
         match a.name.as_str() {
             "MoveToFolder" => nach = a.kind("FolderId").map(|f| f.attribut("Id").to_string()),
             "StopProcessingRules" => {}
-            "Delete" | "PermanentDelete" => tut.push("löschen".to_string()),
+            "Delete" | "PermanentDelete" => tut.push(t!("löschen").to_string()),
             "ForwardToRecipients" | "ForwardAsAttachmentToRecipients" | "RedirectToRecipients" => {
-                tut.push(format!("weiterleiten an {}", namen(a).join(", ")))
+                tut.push(tf!("weiterleiten an {}", namen(a).join(", ")))
             }
-            "MarkAsRead" => tut.push("als gelesen merken".into()),
+            "MarkAsRead" => tut.push(t!("als gelesen merken").into()),
             _ => tut.push("mehr".into()),
         }
     }
@@ -67,7 +68,7 @@ fn lesen(r: &Knoten) -> Regel {
 
 /// Bei Leuten aus dem Haus steht als Adresse manchmal nur ein langer interner Name.
 fn wer(a: &Knoten) -> String {
-    let (adresse, name) = (a.wert(&["EmailAddress"]), a.wert(&["Name"]));
+    let (adresse, name) = (a.wert(&["EmailAddress"]), a.wert(&[t!("Name")]));
     if adresse.contains('@') || name.is_empty() { adresse } else { name }.into()
 }
 
@@ -87,7 +88,7 @@ impl Ews {
     pub(super) fn regel_dazu(&mut self, von: &str, ordner: &str) -> Erg<()> {
         let da = self.regeln_holen()?;
         if da.von_outlook {
-            return Err(Fehler::Fehlt(AUS_OUTLOOK.into()));
+            return Err(Fehler::Fehlt(t!(AUS_OUTLOOK).into()));
         }
         // Die neue kommt nach allen anderen dran.
         let rang = da.liste.iter().map(|r| r.rang).max().unwrap_or(0).max(0) + 1;

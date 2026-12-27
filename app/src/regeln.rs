@@ -6,6 +6,7 @@ use crate::{
     stil::*,
     teile::*,
 };
+use deskpulse_kern::{t, tf};
 use deskpulse_konto::Fehler;
 use gpui_kit::{
     base::input::{InputEvent, InputState},
@@ -46,13 +47,13 @@ impl RegelKarte {
         match erg {
             Ok((liste, outlook)) => {
                 let zeile = |(ordner, r): (Option<usize>, deskpulse_konto::Regel)| {
-                    let wann = if r.wenn.is_empty() { "Alle Mails".into() } else { format!("Mails {}", r.wenn) };
+                    let wann = if r.wenn.is_empty() { t!("Alle Mails").into() } else { tf!("Mails {}", r.wenn) };
                     let ziel = r.nach.as_ref().map(|_| match ordner.and_then(namen) {
-                        Some(n) => format!("nach „{n}“"),
-                        None => "in einen Ordner, den es hier nicht gibt".into(),
+                        Some(n) => tf!("nach „{n}“"; n),
+                        None => t!("in einen Ordner, den es hier nicht gibt").into(),
                     });
                     let tut = ziel.into_iter().chain((!r.tut.is_empty()).then_some(r.tut)).collect::<Vec<_>>().join(", ");
-                    let aus = if r.an { "" } else { " (aus)" };
+                    let aus = if r.an { "" } else { t!(" (aus)") };
                     Zeile { id: r.id, name: format!("{}{aus}", r.name).into(), text: format!("{wann}: {tut}").into() }
                 };
                 self.da = Some((liste.into_iter().map(zeile).collect(), outlook));
@@ -68,15 +69,17 @@ impl Render for RegelKarte {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let s = Stil::von(cx);
         let klein = |id: &'static str, t: SharedString, f: Hsla| satz(id, t, SCHRIFT_SECONDARY, f);
-        let karte = karte("regeln", "Regeln", cx).track_focus(&self.fokus);
+        let karte = karte("regeln", t!("Regeln"), cx).track_focus(&self.fokus);
         let Some((liste, outlook)) = &self.da else {
-            let text = self.fehler.clone().unwrap_or("Geht, sobald dein Postfach verbunden ist.".into());
+            let text = self.fehler.clone().unwrap_or(t!("Geht, sobald dein Postfach verbunden ist.").into());
             return karte.child(satz("regeln-leer", text, SCHRIFT_BODY, s.soft));
         };
         let hinweis = if *outlook {
-            "Diese Regeln verwaltet Outlook. Ändern kannst du sie nur dort."
+            t!("Diese Regeln verwaltet Outlook. Ändern kannst du sie nur dort.")
         } else {
-            "Eine neue legst du mit Rechtsklick auf eine Mail an: „Immer verschieben …“. Sie gilt auch, wenn DeskPulse zu ist."
+            t!(
+                "Eine neue legst du mit Rechtsklick auf eine Mail an: „Immer verschieben …“. Sie gilt auch, wenn DeskPulse zu ist."
+            )
         };
         let zeilen: Vec<_> = liste
             .iter()
@@ -99,7 +102,7 @@ impl Render for RegelKarte {
                         d.child(
                             knopf(
                                 ("regel-weg", i),
-                                if fragt { "Wirklich löschen" } else { "Löschen" },
+                                if fragt { t!("Wirklich löschen") } else { t!("Löschen") },
                                 if fragt { Art::Riskant } else { Art::Ruhig },
                                 cx,
                             )
@@ -118,8 +121,8 @@ impl Render for RegelKarte {
             .collect();
         karte
             .children(zeilen)
-            .when(liste.is_empty(), |d| d.child(satz("regeln-keine", "Noch keine Regeln.", SCHRIFT_BODY, s.ink)))
-            .when(self.laeuft, |d| d.child(klein("regeln-laeuft", "Wird geändert.".into(), s.soft)))
+            .when(liste.is_empty(), |d| d.child(satz("regeln-keine", t!("Noch keine Regeln."), SCHRIFT_BODY, s.ink)))
+            .when(self.laeuft, |d| d.child(klein("regeln-laeuft", t!("Wird geändert.").into(), s.soft)))
             .children(self.fehler.clone().map(|f| klein("regeln-fehler", f, s.alert)))
             .child(klein("regeln-hinweis", hinweis.into(), s.soft))
     }
@@ -145,7 +148,7 @@ pub struct KategorieKarte {
 
 impl KategorieKarte {
     pub fn neu(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let name = eingabe("Neue Kategorie", "", "Neue Kategorie", window, cx);
+        let name = eingabe(t!("Neue Kategorie"), "", t!("Neue Kategorie"), window, cx);
         let abo = cx.subscribe(&name, |this, _, e: &InputEvent, cx| {
             if matches!(e, InputEvent::PressEnter { .. }) {
                 this.anlegen(cx);
@@ -159,11 +162,11 @@ impl KategorieKarte {
         let name = self.name.read(cx).value().trim().to_string();
         // An einer Mail trennt das Komma mehrere Kategorien.
         self.fehler = if name.is_empty() {
-            Some("Schreib erst einen Namen.".into())
+            Some(t!("Schreib erst einen Namen.").into())
         } else if name.contains([',', ';']) {
-            Some("Komma und Strichpunkt gehen im Namen nicht.".into())
+            Some(t!("Komma und Strichpunkt gehen im Namen nicht.").into())
         } else if name.chars().count() > 100 {
-            Some("Der Name ist zu lang.".into())
+            Some(t!("Der Name ist zu lang.").into())
         } else {
             None
         };
@@ -195,9 +198,9 @@ impl Render for KategorieKarte {
         if std::mem::take(&mut self.leeren) {
             self.name.update(cx, |n, cx| n.set_value("", window, cx));
         }
-        let karte = karte("kategorien", "Kategorien", cx);
+        let karte = karte("kategorien", t!("Kategorien"), cx);
         let Some(liste) = &self.liste else {
-            return karte.child(satz("kategorien-leer", "Geht, sobald dein Postfach verbunden ist.", SCHRIFT_BODY, s.soft));
+            return karte.child(satz("kategorien-leer", t!("Geht, sobald dein Postfach verbunden ist."), SCHRIFT_BODY, s.soft));
         };
         let punkte = liste.iter().enumerate().map(|(i, (n, f))| {
             div()
@@ -211,10 +214,11 @@ impl Render for KategorieKarte {
             .when(!liste.is_empty(), |d| d.child(div().flex().flex_wrap().gap(px(ABSTAND_M)).children(punkte)))
             .child(
                 div().flex().gap(px(ABSTAND_S)).child(eingabefeld(&self.name, window, cx).bg(s.ground).flex_1().min_w_0()).child(
-                    knopf("kategorie-neu", "Anlegen", Art::Ruhig, cx).on_click(cx.listener(|this, _, _, cx| this.anlegen(cx))),
+                    knopf("kategorie-neu", t!("Anlegen"), Art::Ruhig, cx)
+                        .on_click(cx.listener(|this, _, _, cx| this.anlegen(cx))),
                 ),
             )
-            .when(self.laeuft, |d| d.child(satz("kategorie-laeuft", "Wird angelegt.", SCHRIFT_SECONDARY, s.soft)))
+            .when(self.laeuft, |d| d.child(satz("kategorie-laeuft", t!("Wird angelegt."), SCHRIFT_SECONDARY, s.soft)))
             .children(self.fehler.clone().map(|f| satz("kategorie-fehler", f, SCHRIFT_SECONDARY, s.alert)))
     }
 }

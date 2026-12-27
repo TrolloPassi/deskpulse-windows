@@ -3,6 +3,7 @@
 use crate::stil::px;
 use crate::stil::*;
 use deskpulse_kern::linie::{self, Zug};
+use deskpulse_kern::t;
 use gpui_kit::{
     base::{
         Button,
@@ -557,7 +558,7 @@ pub trait MitMenue<A: Clone + 'static>: Sized + 'static {
         let blatt = div()
             .id("menue")
             .role(Role::Menu)
-            .aria_label("Menü")
+            .aria_label(t!("Menü"))
             .track_focus(&fokus)
             .on_key_down(cx.listener(Self::menue_taste))
             .on_mouse_down_out(cx.listener(|this, _, window, cx| {

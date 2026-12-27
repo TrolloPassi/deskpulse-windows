@@ -3,6 +3,7 @@
 use crate::system;
 use anyhow::{Context as _, Result, bail};
 use deskpulse_kern::datei;
+use deskpulse_kern::t;
 use gpui_kit::{App, ClipboardEntry, RenderImage};
 use std::{
     cell::RefCell,
@@ -27,7 +28,7 @@ use windows::{
 };
 
 fn wurzel() -> Result<PathBuf> {
-    Ok(system::ordner().context("Kein Platz für Anhänge.")?.join("anhaenge"))
+    Ok(system::ordner().context(t!("Kein Platz für Anhänge."))?.join("anhaenge"))
 }
 
 /// Ein neuer leerer Ordner. Die Zählung trennt, was im selben Augenblick kommt.
@@ -60,7 +61,7 @@ pub fn schreiben(pfad: &Path, daten: &[u8]) -> Result<()> {
 /// etwa wenn sie aus einem Zip-Ordner kam.
 pub fn mitnehmen(quelle: &Path) -> Result<PathBuf> {
     let daten = std::fs::read(quelle)?;
-    let name = quelle.file_name().context("Die Datei hat keinen Namen.")?;
+    let name = quelle.file_name().context(t!("Die Datei hat keinen Namen."))?;
     let pfad = eigener_ordner()?.join(name);
     std::fs::write(&pfad, daten)?;
     Ok(pfad)
@@ -116,7 +117,7 @@ pub fn kopie_weg(pfad: &Path) {
 /// Öffnet die Datei mit dem Programm, das Windows dafür kennt.
 pub fn oeffnen(pfad: &Path) -> Result<()> {
     if datei::ausfuehrbar(&pfad.to_string_lossy()) {
-        bail!("Diese Art Datei kann deinem PC schaden. Speichere sie, wenn du dem Absender vertraust.");
+        bail!(t!("Diese Art Datei kann deinem PC schaden. Speichere sie, wenn du dem Absender vertraust."));
     }
     if crate::draussen::gesperrt() {
         return Ok(());
@@ -125,7 +126,7 @@ pub fn oeffnen(pfad: &Path) -> Result<()> {
     // SAFETY: Beide Texte enden mit 0 und leben bis nach dem Aufruf.
     let r = unsafe { ShellExecuteW(None, w!("open"), &p, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
     match r.0 as usize {
-        0..=32 => bail!("Windows kennt kein Programm für diese Datei."),
+        0..=32 => bail!(t!("Windows kennt kein Programm für diese Datei.")),
         _ => Ok(()),
     }
 }

@@ -11,12 +11,13 @@ use crate::{
 };
 use deskpulse_kern::{
     brauche,
-    datum::{Datum, MONATE, Minute, WOCHENTAGE, uhr},
+    datum::{Datum, Minute, monat, uhr, wochentag, wochentag_kurz},
     demo,
     einstellungen::{POSTFAECHER, mailadresse},
     kalender::{self, Buch, Kalender, Stand, Termin, anordnen},
     mail::Wer,
 };
+use deskpulse_kern::{t, tf};
 use deskpulse_konto::{
     Fehler, anzeige,
     speicher::Speicher,
@@ -181,12 +182,12 @@ pub struct KalenderSeite {
 
 /// Der Name des Tages, in schmalen Spalten mit zwei Buchstaben.
 fn tagname(tag: usize, kurz: bool) -> &'static str {
-    if kurz { &WOCHENTAGE[tag][..2] } else { WOCHENTAGE[tag] }
+    if kurz { wochentag_kurz(tag) } else { wochentag(tag) }
 }
 
 impl KalenderSeite {
     pub fn neu(draht: Option<Draht>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let kollege = eingabe("Kalender von Kollegen, Mailadresse", "", "Mailadresse", window, cx);
+        let kollege = eingabe(t!("Kalender von Kollegen, Mailadresse"), "", t!("Mailadresse"), window, cx);
         let abo = cx.subscribe_in(&kollege, window, |this, _, e: &InputEvent, window, cx| match e {
             InputEvent::PressEnter { .. } => this.kollege_dazu(window, cx),
             InputEvent::Change if this.kollege_fehler.is_some() => {
@@ -326,10 +327,10 @@ impl KalenderSeite {
         let text = self.kollege.read(cx).value().to_string();
         let voll = self.buch.kalender.iter().filter(|k| k.von_hand).count() >= POSTFAECHER;
         self.kollege_fehler = match mailadresse(&text) {
-            None => Some("Schreib die ganze Mailadresse.".into()),
-            Some(_) if self.buch.kalender.is_empty() => Some("Dein Kalender ist noch nicht verbunden.".into()),
-            Some(a) if a.eq_ignore_ascii_case(&self.eigene) => Some("Dein eigener Kalender steht schon da.".into()),
-            Some(_) if voll => Some("Mehr als 20 gehen nicht.".into()),
+            None => Some(t!("Schreib die ganze Mailadresse.").into()),
+            Some(_) if self.buch.kalender.is_empty() => Some(t!("Dein Kalender ist noch nicht verbunden.").into()),
+            Some(a) if a.eq_ignore_ascii_case(&self.eigene) => Some(t!("Dein eigener Kalender steht schon da.").into()),
+            Some(_) if voll => Some(t!("Mehr als 20 gehen nicht.").into()),
             Some(a) => {
                 self.buch.kalender_dazu(Kalender::fremd(a.clone(), a, true));
                 self.kollege.update(cx, |e, cx| e.set_value("", window, cx));
@@ -469,7 +470,7 @@ impl KalenderSeite {
         } else {
             let tag = |i| {
                 let t = tage.0 + i;
-                (format!("{}, {}", WOCHENTAGE[t.wochentag()], t.lang()), self.buch.am(t).into_iter().cloned().collect())
+                (format!("{}, {}", wochentag(t.wochentag()), t.lang()), self.buch.am(t).into_iter().cloned().collect())
             };
             (0..tage.1).map(tag).collect()
         };
@@ -479,7 +480,7 @@ impl KalenderSeite {
     /// Öffnet die Suche oder holt die Tastatur wieder hinein.
     pub fn suchen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.suche.is_none() {
-            let feld = eingabe("Im Kalender suchen", "", "Titel oder Ort", window, cx);
+            let feld = eingabe(t!("Im Kalender suchen"), "", t!("Titel oder Ort"), window, cx);
             let abo = cx.subscribe_in(&feld, window, |this, _, e: &InputEvent, _, cx| {
                 if matches!(e, InputEvent::Change) {
                     this.gesucht_wird(cx);
@@ -527,19 +528,19 @@ impl KalenderSeite {
     fn suche_zeigen(&self, x: &Suche, s: Stil, window: &Window, cx: &mut Context<Self>) -> Div {
         let heute = self.heute();
         let hinweis = match &x.treffer {
-            None if x.text.chars().count() < 2 => "Sucht ein halbes Jahr zurück und ein Jahr voraus.".to_string(),
-            None => "Suche läuft.".into(),
+            None if x.text.chars().count() < 2 => t!("Sucht ein halbes Jahr zurück und ein Jahr voraus.").to_string(),
+            None => t!("Suche läuft.").into(),
             Some(Err(f)) => f.clone(),
-            Some(Ok(t)) if t.is_empty() => "Nichts gefunden, ein halbes Jahr zurück und ein Jahr voraus.".into(),
-            Some(Ok(t)) if t.len() > TREFFER => format!("{} Treffer, hier die ersten {TREFFER}.", t.len()),
-            Some(Ok(t)) if t.len() == 1 => "Ein Treffer".into(),
-            Some(Ok(t)) => format!("{} Treffer", t.len()),
+            Some(Ok(t)) if t.is_empty() => t!("Nichts gefunden, ein halbes Jahr zurück und ein Jahr voraus.").into(),
+            Some(Ok(t)) if t.len() > TREFFER => tf!("{} Treffer, hier die ersten {TREFFER}.", t.len(); TREFFER),
+            Some(Ok(t)) if t.len() == 1 => t!("Ein Treffer").into(),
+            Some(Ok(t)) => tf!("{} Treffer", t.len()),
         };
         // Was kommt, steht oben. Vergangenes danach, das jüngste zuerst.
         let alle = x.treffer.as_ref().and_then(|t| t.as_ref().ok()).map_or(&[][..], |t| t.as_slice());
         let (alt, neu) = alle.split_at(alle.partition_point(|t| t.tag < heute));
         let zeile = |(i, t): (usize, &Termin), cx: &mut Context<Self>| {
-            let wann = format!("{} {}, {}", &WOCHENTAGE[t.tag.wochentag()][..2], t.tag, t.spanne());
+            let wann = format!("{} {}, {}", wochentag_kurz(t.tag.wochentag()), t.tag, t.spanne());
             let termin = t.clone();
             Button::new(("treffer", i))
                 .accessibility_label(format!("{}, {wann}, {}", t.titel, t.ort))
@@ -569,7 +570,7 @@ impl KalenderSeite {
             .gap(px(ABSTAND_S))
             .px(px(ABSTAND_L))
             .child(div().flex().flex_none().gap(px(ABSTAND_S)).child(eingabefeld(&x.feld, window, cx).flex_1()).child(
-                knopf("suche-zu", "Schließen", Art::Ruhig, cx).on_click(cx.listener(|this, _, window, cx| {
+                knopf("suche-zu", t!("Schließen"), Art::Ruhig, cx).on_click(cx.listener(|this, _, window, cx| {
                     this.suche = None;
                     this.fokus.focus(window, cx);
                     cx.notify();
@@ -624,7 +625,7 @@ impl KalenderSeite {
     fn titel(&self) -> String {
         let (von, bis) = match self.ansicht {
             Ansicht::Tag | Ansicht::Raeume => {
-                return format!("{}, {}", WOCHENTAGE[self.tag.wochentag()], self.tag.lang());
+                return format!("{}, {}", wochentag(self.tag.wochentag()), self.tag.lang());
             }
             Ansicht::Monat => return self.tag.monat_name(),
             Ansicht::Arbeitswoche => (self.tag.montag(), self.tag.montag() + 4),
@@ -632,11 +633,11 @@ impl KalenderSeite {
         };
         let ((j, m, t), (j2, m2, _)) = (von.teile(), bis.teile());
         if (j, m) == (j2, m2) {
-            format!("{t}. bis {}", bis.lang())
+            tf!("{t}. bis {}", bis.lang(); t)
         } else if j == j2 {
-            format!("{t}. {} bis {}", MONATE[m as usize - 1], bis.lang())
+            tf!("{t}. {} bis {}", monat(m), bis.lang(); t)
         } else {
-            format!("{} bis {}", von.lang(), bis.lang())
+            tf!("{} bis {}", von.lang(), bis.lang())
         }
     }
 
@@ -655,7 +656,7 @@ impl KalenderSeite {
         div()
             .id("band")
             .role(Role::Toolbar)
-            .aria_label("Kalender")
+            .aria_label(t!("Kalender"))
             .flex()
             .flex_none()
             .flex_wrap()
@@ -664,7 +665,7 @@ impl KalenderSeite {
             .min_h(px(52.))
             .px(px(ABSTAND_M))
             .child(
-                kopf_knopf("neu", zeichen::NEU, "Neuer Termin", "Strg+N", breite >= px(620.), cx)
+                kopf_knopf("neu", zeichen::NEU, t!("Neuer Termin"), t!("Strg+N"), breite >= px(620.), cx)
                     .when(!schreibt, |b| {
                         let (grund, schrift) = if s.kontrast { (s.solid, s.on_solid) } else { (s.hero_ink, s.hero) };
                         b.bg(grund).text_color(schrift).drueber(s, move |b| b.bg(grund.opacity(0.88)))
@@ -673,23 +674,23 @@ impl KalenderSeite {
             )
             .child(trenner(s).bg(s.hero_line.opacity(0.5)))
             .child(
-                auf_kopf(knopf("heute", "Heute", Art::Ruhig, cx).tasten_bleiben())
+                auf_kopf(knopf("heute", t!("Heute"), Art::Ruhig, cx).tasten_bleiben())
                     .on_click(cx.listener(|this, _, _, cx| this.gehe_zu(this.heute(), cx))),
             )
             .child(
-                kopf_knopf("vorher", zeichen::LINKS, "Zurück", "Bild auf", false, cx)
+                kopf_knopf("vorher", zeichen::LINKS, t!("Zurück#blaettern"), t!("Bild auf"), false, cx)
                     .on_click(cx.listener(|this, _, _, cx| this.blaettern(-1, cx))),
             )
             .child(
-                kopf_knopf("nachher", zeichen::RECHTS, "Weiter", "Bild ab", false, cx)
+                kopf_knopf("nachher", zeichen::RECHTS, t!("Weiter"), t!("Bild ab"), false, cx)
                     .on_click(cx.listener(|this, _, _, cx| this.blaettern(1, cx))),
             )
             .child(
-                kopf_knopf("kalender-suchen", zeichen::LUPE, "Suchen", "Strg+F", false, cx)
+                kopf_knopf("kalender-suchen", zeichen::LUPE, t!("Suchen"), t!("Strg+F"), false, cx)
                     .on_click(cx.listener(|this, _, window, cx| this.suchen(window, cx))),
             )
             .child(
-                kopf_knopf("kalender-drucken", zeichen::DRUCKEN, "Drucken", "Strg+P", false, cx)
+                kopf_knopf("kalender-drucken", zeichen::DRUCKEN, t!("Drucken"), t!("Strg+P"), false, cx)
                     .on_click(cx.listener(|this, _, _, cx| this.drucken(cx))),
             )
             .when(!eng, |d| d.child(div().flex_1()))
@@ -697,13 +698,13 @@ impl KalenderSeite {
                 div()
                     .id("ansichten")
                     .role(Role::RadioGroup)
-                    .aria_label("Ansicht")
+                    .aria_label(t!("Ansicht"))
                     .flex()
                     .flex_none()
                     .p(px(3.))
                     .rounded_full()
                     .map(|d| if s.kontrast { d.border_1().border_color(s.ink) } else { d.bg(s.hero_ink.opacity(0.14)) })
-                    .children(ANSICHTEN.iter().enumerate().map(|(i, &(a, name))| {
+                    .children(deskpulse_kern::sprache::liste(&ANSICHTEN).iter().enumerate().map(|(i, &(a, name))| {
                         let an = self.ansicht == a;
                         Button::new(("ansicht", i))
                             .accessibility_label(name)
@@ -749,13 +750,13 @@ impl KalenderSeite {
                     .flex_none()
                     .items_center()
                     .child(satz("kleiner-monat", self.klein.monat_name(), SCHRIFT_HEADLINE, s.ink).flex_1())
-                    .child(band_knopf("monat-vor", zeichen::LINKS, "Voriger Monat", "", false, cx).on_click(cx.listener(
+                    .child(band_knopf("monat-vor", zeichen::LINKS, t!("Voriger Monat"), "", false, cx).on_click(cx.listener(
                         |this, _, _, cx| {
                             this.klein = this.klein.plus_monate(-1);
                             cx.notify();
                         },
                     )))
-                    .child(band_knopf("monat-nach", zeichen::RECHTS, "Nächster Monat", "", false, cx).on_click(cx.listener(
+                    .child(band_knopf("monat-nach", zeichen::RECHTS, t!("Nächster Monat"), "", false, cx).on_click(cx.listener(
                         |this, _, _, cx| {
                             this.klein = this.klein.plus_monate(1);
                             cx.notify();
@@ -768,7 +769,7 @@ impl KalenderSeite {
                     .flex_none()
                     .justify_between()
                     .schrift(SCHRIFT_SMALL)
-                    .children(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map(kopf)),
+                    .children(std::array::from_fn::<_, 7, _>(|i| kopf(&wochentag(i)[..2]))),
             )
             .children((0..6).map(|w| {
                 div().flex().flex_none().justify_between().children((0..7).map(|t| {
@@ -799,7 +800,7 @@ impl KalenderSeite {
                         .on_click(cx.listener(move |this, _, _, cx| this.gehe_zu(tag, cx)))
                 }))
             }))
-            .child(ueberschrift("kalender", "Kalender", SCHRIFT_HEADLINE, 2).mt(px(ABSTAND_L)))
+            .child(ueberschrift("kalender", t!("Kalender#mehrere"), SCHRIFT_HEADLINE, 2).mt(px(ABSTAND_L)))
             .children(self.buch.kalender.iter().enumerate().map(|(i, k)| {
                 let haken = self.haken(("kalender", i), &k.name, k.an, self.kalenderfarbe(i, s), s).on_click(cx.listener(
                     move |this, _, _, cx| {
@@ -814,7 +815,7 @@ impl KalenderSeite {
                     .flex_col()
                     .flex_none()
                     .child(div().flex().items_center().child(haken.flex_1().min_w_0()).when(k.von_hand, |d| {
-                        let name = format!("{} entfernen", k.name);
+                        let name = tf!("{} entfernen", k.name);
                         d.child(
                             knopf(("kalender-weg", i), "", Art::Ruhig, cx)
                                 .tasten_bleiben()
@@ -822,7 +823,7 @@ impl KalenderSeite {
                                 .size(px(28.))
                                 .px(px(0.))
                                 .child(kleinzeichen(zeichen::WEG, 10.))
-                                .tooltip(kurzhilfe("Entfernen"))
+                                .tooltip(kurzhilfe(t!("Entfernen")))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.buch.kalender_weg(i);
                                     this.offen = None;
@@ -848,23 +849,23 @@ impl KalenderSeite {
                                 .px(px(ABSTAND_S))
                                 .schrift(SCHRIFT_SMALL)
                                 .text_color(s.soft)
-                                .child("Kalender von Kollegen dazuholen"),
+                                .child(t!("Kalender von Kollegen dazuholen")),
                         )
                         .child(eingabefeld(&self.kollege, window, cx).bg(s.ground))
                         .children(self.kollege_fehler.clone().map(|f| satz("kollege-fehler", f, SCHRIFT_SMALL, s.alert))),
                 )
             })
-            .child(ueberschrift("raeume", "Räume gerade", SCHRIFT_HEADLINE, 2).mt(px(ABSTAND_L)))
+            .child(ueberschrift("raeume", t!("Räume gerade"), SCHRIFT_HEADLINE, 2).mt(px(ABSTAND_L)))
             .children(self.buch.raeume.iter().enumerate().map(|(i, r)| {
                 let (h, m) = (self.heute(), self.jetzt());
                 let jetzt = self.buch.belegt_bis(r, h, m);
                 let naechster = self.buch.im_raum(r, self.heute()).into_iter().find(|t| t.von > self.jetzt()).map(|t| t.von);
                 let (text, farbe) = match (jetzt, naechster) {
-                    _ if self.buch.stand(i, self.heute()) == Stand::Laedt => ("lädt".into(), s.soft),
-                    _ if self.buch.stand(i, self.heute()) == Stand::Unbekannt => ("nicht bekannt".into(), s.soft),
-                    (Some(bis), _) => (format!("belegt bis {}", uhr(bis)), s.alert),
-                    (_, Some(v)) => (format!("frei bis {}", uhr(v)), s.good),
-                    _ => ("frei".into(), s.good),
+                    _ if self.buch.stand(i, self.heute()) == Stand::Laedt => (t!("lädt").into(), s.soft),
+                    _ if self.buch.stand(i, self.heute()) == Stand::Unbekannt => (t!("nicht bekannt").into(), s.soft),
+                    (Some(bis), _) => (tf!("belegt bis {}", uhr(bis)), s.alert),
+                    (_, Some(v)) => (tf!("frei bis {}", uhr(v)), s.good),
+                    _ => (t!("frei").into(), s.good),
                 };
                 let stand = div().flex_none().text_color(farbe).child(text.clone());
                 // Mit Haken stehen seine Termine im Kalender. In der Demo stehen gebuchte Räume ohnehin im eigenen.
@@ -951,8 +952,8 @@ impl KalenderSeite {
         let offen = !t.schluessel.is_empty() && gewaehlt == Some(t.schluessel.as_str());
         let zieht = self.zug.as_ref().is_some_and(|z| z.termin.schluessel == t.schluessel);
         let mehr = match (t.offen, t.serie) {
-            (true, _) => ", noch nicht beantwortet",
-            (_, true) => ", Serie",
+            (true, _) => t!(", noch nicht beantwortet"),
+            (_, true) => t!(", Serie"),
             _ => "",
         };
         let wo = if t.ort.is_empty() { String::new() } else { format!(", {}", t.ort) };
@@ -1017,7 +1018,7 @@ impl KalenderSeite {
             div()
                 .id(("tag", i))
                 .role(Role::ColumnHeader)
-                .aria_label(format!("{}, {}", WOCHENTAGE[tag.wochentag()], tag.lang()))
+                .aria_label(format!("{}, {}", wochentag(tag.wochentag()), tag.lang()))
                 .flex_1()
                 .min_w_0()
                 .flex()
@@ -1196,7 +1197,7 @@ impl KalenderSeite {
                     div()
                         .id(("monatstag", (w * 7 + t) as usize))
                         .role(Role::Button)
-                        .aria_label(format!("{}, {} Termine", tag.lang(), liste.len()))
+                        .aria_label(tf!("{}, {} Termine", tag.lang(), liste.len()))
                         .flex_1()
                         .min_w_0()
                         .h_full()
@@ -1239,7 +1240,7 @@ impl KalenderSeite {
                                 )
                                 // Neben der Zahl ist immer Platz, unter den Terminen nicht.
                                 .when(mehr > 0, |d| {
-                                    let text = if kurz { format!("+{mehr}") } else { format!("noch {mehr}") };
+                                    let text = if kurz { format!("+{mehr}") } else { tf!("noch {mehr}"; mehr) };
                                     d.child(div().pr(px(4.)).truncate().schrift(SCHRIFT_SMALL).text_color(s.soft).child(text))
                                 }),
                         )
@@ -1284,8 +1285,8 @@ impl KalenderSeite {
                 let belegt: Vec<Termin> = self.buch.im_raum(raum, tag).into_iter().cloned().collect();
                 let info = match self.buch.stand(r, tag) {
                     Stand::Bekannt => raum.info.clone(),
-                    Stand::Laedt => "Wird geladen".into(),
-                    Stand::Unbekannt => "Belegung nicht bekannt".into(),
+                    Stand::Laedt => t!("Wird geladen").into(),
+                    Stand::Unbekannt => t!("Belegung nicht bekannt").into(),
                 };
                 div()
                     .id(("raum", r))
@@ -1327,7 +1328,7 @@ impl KalenderSeite {
                                     .when(h % 2 == 0, |d| d.border_l_1().border_color(s.hairline))
                                     .when(frei, |d| {
                                         d.role(Role::Button)
-                                            .aria_label(format!("{name}, {} frei, buchen", uhr(von)))
+                                            .aria_label(tf!("{name}, {} frei, buchen", uhr(von); name))
                                             .cursor_pointer()
                                             .drueber(s, |d| d.bg(s.hauch(0.24)))
                                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -1370,7 +1371,9 @@ impl KalenderSeite {
                             }),
                     )
             }))
-            .child(satz("raumhilfe", "Klick in eine Lücke, um den Raum zu buchen.", SCHRIFT_SECONDARY, s.soft).mt(px(ABSTAND_S)))
+            .child(
+                satz("raumhilfe", t!("Klick in eine Lücke, um den Raum zu buchen."), SCHRIFT_SECONDARY, s.soft).mt(px(ABSTAND_S)),
+            )
             .into_any_element()
     }
 }
@@ -1428,16 +1431,16 @@ impl Render for KalenderSeite {
             Ansicht::Raeume => self.raumplaner(masse(breite) - neben - 128., s, cx),
         });
         let seite = mit_seite.then(|| self.seite(s, window, cx));
-        let titel = if self.suche.is_some() { "Suche".into() } else { self.titel() };
+        let titel = if self.suche.is_some() { t!("Suche").into() } else { self.titel() };
         let woche = match self.ansicht {
             _ if self.suche.is_some() => String::new(),
             Ansicht::Monat => String::new(),
             // Sonst reicht es nicht für das ganze Datum.
             _ if breite < px(560.) => String::new(),
-            _ => format!("Woche {}", self.tag.woche()),
+            _ => tf!("Woche {}", self.tag.woche()),
         };
         let laedt = self.draht.is_some() && self.monate().iter().any(|m| self.gefragt.contains(m) && !self.da.contains(m));
-        let woche = if laedt { format!("{woche}  Termine werden geladen.").trim_start().to_string() } else { woche };
+        let woche = if laedt { tf!("{woche}  Termine werden geladen."; woche).trim_start().to_string() } else { woche };
         div()
             .size_full()
             .flex()
@@ -1495,10 +1498,10 @@ impl Render for KalenderSeite {
                     .px(px(ABSTAND_L))
                     .border_t_1()
                     .border_color(s.hairline)
-                    .child(satz("termin-verworfen", "Termin verworfen.", SCHRIFT_SMALL, s.ink))
+                    .child(satz("termin-verworfen", t!("Termin verworfen."), SCHRIFT_SMALL, s.ink))
                     .child(
                         Button::new("termin-rueck")
-                            .accessibility_label("Rückgängig")
+                            .accessibility_label(t!("Rückgängig"))
                             .flex_none()
                             .px(px(8.))
                             .py(px(2.))
@@ -1507,7 +1510,7 @@ impl Render for KalenderSeite {
                             .text_color(s.accent)
                             .drueber(s, move |b| b.bg(s.hauch(0.16)))
                             .focus_visible(move |b| ring(b, s.ground, s.accent))
-                            .child("Rückgängig")
+                            .child(t!("Rückgängig"))
                             .on_click(cx.listener(|this, _, window, cx| this.zurueckholen(window, cx))),
                     )
             }))

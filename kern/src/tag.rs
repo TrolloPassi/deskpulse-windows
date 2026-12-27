@@ -1,5 +1,6 @@
 //! Was heute ansteht.
 
+use crate::{t, tf};
 use std::time::Duration;
 
 #[derive(Clone, Debug)]
@@ -30,17 +31,17 @@ pub struct Tag {
 impl Tag {
     pub fn ueberschrift(&self) -> String {
         match self.sachen.len() {
-            0 => "Gerade braucht dich nichts".into(),
-            1 => "1 Ding braucht dich".into(),
-            n => format!("{n} Dinge brauchen dich"),
+            0 => t!("Gerade braucht dich nichts").into(),
+            1 => t!("1 Ding braucht dich").into(),
+            n => tf!("{n} Dinge brauchen dich"; n),
         }
     }
 
     pub fn unterzeile(&self) -> String {
         match self.termine.iter().filter(|t| t.bis > self.jetzt).count() {
-            0 => "Heute keine Termine mehr".into(),
-            1 => "Heute noch 1 Termin".into(),
-            n => format!("Heute noch {n} Termine"),
+            0 => t!("Heute keine Termine mehr").into(),
+            1 => t!("Heute noch 1 Termin").into(),
+            n => tf!("Heute noch {n} Termine"; n),
         }
     }
 }

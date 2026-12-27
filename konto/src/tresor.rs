@@ -2,6 +2,7 @@
 //! verschlüsselt und nur für den, der angemeldet ist. In Dateien und Meldungen stehen sie nie.
 
 use crate::{Erg, Fehler, netz::Geheim};
+use deskpulse_kern::tf;
 use windows::{
     Win32::{Foundation::ERROR_NOT_FOUND, Security::Credentials::*},
     core::{Error, PCWSTR, PWSTR},
@@ -43,7 +44,7 @@ fn ziel(wurzel: &str, dienst: Dienst, adresse: &str) -> Vec<u16> {
 }
 
 fn fehler(e: Error) -> Fehler {
-    Fehler::Netz(format!("Windows speichert den Zugang nicht, Fehler {}.", e.code().0 as u32 & 0xFFFF))
+    Fehler::Netz(tf!("Windows speichert den Zugang nicht, Fehler {}.", e.code().0 as u32 & 0xFFFF))
 }
 
 /// Speichert den Zugang. Einen alten mit derselben Adresse ersetzt er.

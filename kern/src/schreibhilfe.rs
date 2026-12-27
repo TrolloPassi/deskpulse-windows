@@ -1,7 +1,8 @@
 //! Hilfe beim Schreiben: welche Wörter das Wörterbuch prüfen soll, und Fehler, die kein Wörterbuch findet.
 //! Ein falscher Alarm stört mehr als ein übersehener Fehler, darum sind die Regeln vorsichtig.
 
-use crate::datum::{Datum, MONATE, WOCHENTAGE};
+use crate::datum::{Datum, MONATE, WOCHENTAGE, wochentag};
+use crate::{t, tf};
 use std::{collections::HashSet, ops::Range};
 
 /// Längere Texte sind fast immer hineinkopiert. Geprüft wird nur der Anfang.
@@ -284,7 +285,7 @@ fn anrede(s: &[Stueck], u: &Umfeld, aus: &mut Vec<Fund>) {
     }
     let fund = |grund, besser: &str, wichtig| Fund { ort: wer.ort.clone(), grund, besser: vec![gross(besser)], wichtig };
     if let Some(t) = teile.iter().find(|t| t.chars().count() >= 4 && name.chars().count() >= 4 && fast(t, name)) {
-        return aus.push(fund(format!("In der Adresse steht „{}“.", gross(t)), t, true));
+        return aus.push(fund(tf!("In der Adresse steht „{}“.", gross(t)), t, true));
     }
     if passt || !u.namen.contains(name) {
         return;
@@ -295,7 +296,7 @@ fn anrede(s: &[Stueck], u: &Umfeld, aus: &mut Vec<Fund>) {
         && let Some(b) = besser
     {
         let ganz = einer.iter().map(|t| gross(t)).collect::<Vec<_>>().join(" ");
-        aus.push(fund(format!("Die Mail geht an {ganz}, nicht an {}.", wer.text), b, true));
+        aus.push(fund(tf!("Die Mail geht an {ganz}, nicht an {}.", wer.text; ganz), b, true));
     }
 }
 
@@ -387,13 +388,13 @@ fn wochentage(zeile: &str, ab: usize, s: &[Stueck], heute: Datum, aus: &mut Vec<
         let gemeint = tage.iter().find(|d| j.is_some() || **d >= heute + -60);
         let Some(d) = gemeint else {
             if tage.is_empty() && (1..=12).contains(&m) && t != 29 {
-                let grund = format!("Den {t}.{m}. gibt es nicht.");
+                let grund = tf!("Den {t}.{m}. gibt es nicht."; t, m);
                 aus.push(Fund { ort: x.ort.clone(), grund, besser: vec![], wichtig: true });
             }
             continue;
         };
         if d.wochentag() != tag {
-            let grund = format!("Der {d} ist ein {}.", WOCHENTAGE[d.wochentag()]);
+            let grund = tf!("Der {d} ist ein {}.", wochentag(d.wochentag()); d);
             aus.push(Fund { ort: x.ort.clone(), grund, besser: vec![namen(d.wochentag())], wichtig: true });
         }
     }
@@ -411,7 +412,7 @@ fn doppelt(text: &str, s: &[Stueck], aus: &mut Vec<Fund>) {
         if gleich && !name && direkt(&p[1]) && p[0].klein.chars().count() > 1 && !DARF.contains(&p[0].klein.as_str()) {
             let ort = p[0].ort.start..p[1].ort.end;
             let besser = vec![text[p[0].ort.clone()].to_string()];
-            aus.push(Fund { ort, grund: format!("„{}“ steht doppelt da.", p[0].text), besser, wichtig: false });
+            aus.push(Fund { ort, grund: tf!("„{}“ steht doppelt da.", p[0].text), besser, wichtig: false });
         }
     }
 }
@@ -427,7 +428,7 @@ fn platzhalter(zeile: &str, ab: usize, aus: &mut Vec<Fund>) {
         let Some(n) = zeile[von + 1..].find(zu) else { continue };
         if WAS.contains(&zeile[von + 1..von + 1 + n].trim().to_lowercase().as_str()) {
             let ort = ab + von..ab + von + n + 2;
-            aus.push(Fund { ort, grund: "Das muss noch ausgefüllt werden.".into(), besser: vec![], wichtig: true });
+            aus.push(Fund { ort, grund: t!("Das muss noch ausgefüllt werden.").into(), besser: vec![], wichtig: true });
         }
     }
 }
@@ -549,25 +550,25 @@ fn verwechselt(s: &[Stueck], gesiezt: bool, aus: &mut Vec<Fund>) {
                     && (komma || nach != "es") =>
             {
                 // „Ich finde das ihr Büro …“ gibt es kaum, „Ich glaube, das ist“ dagegen oft. Darum nur vor einer Person.
-                neu(i, "dass", "Hier leitet es einen Nebensatz ein.");
+                neu(i, "dass", t!("Hier leitet es einen Nebensatz ein."));
             }
             "dass"
                 if (beginn || komma)
                     && nach_direkt
                     && ["ist", "war", "wird", "wäre", "hat", "geht", "klingt", "passt"].contains(&nach) =>
             {
-                neu(i, "das", "Hier ist „das“ gemeint: „das ist“.");
+                neu(i, "das", t!("Hier ist „das“ gemeint: „das ist“."));
             }
             "seit" if nach_direkt && vor == "ihr" && direkt(&s[i]) => {
                 let davor = if i > 1 { wort(i - 2) } else { "" };
                 let satz = i == 1 || s[i - 1].davor.contains(['.', '!', '?']);
                 if (satz || ["wenn", "ob", "dass", "weil", "da", "falls", "wo", "wann"].contains(&davor)) && !ZEIT.contains(&nach)
                 {
-                    neu(i, "seid", "„Ihr seid“ schreibt man mit d.");
+                    neu(i, "seid", t!("„Ihr seid“ schreibt man mit d."));
                 }
             }
             "seid" if nach_direkt && vor != "ihr" && ZEIT.contains(&nach) => {
-                neu(i, "seit", "Bei der Zeit schreibt man es mit t.")
+                neu(i, "seit", t!("Bei der Zeit schreibt man es mit t."))
             }
             "wie"
                 if nach_direkt
@@ -579,7 +580,7 @@ fn verwechselt(s: &[Stueck], gesiezt: bool, aus: &mut Vec<Fund>) {
                     ]
                     .contains(&nach) =>
             {
-                neu(i, "als", "Nach „mehr“, „besser“ und so weiter steht „als“.");
+                neu(i, "als", t!("Nach „mehr“, „besser“ und so weiter steht „als“."));
             }
             "sie"
                 if gesiezt
@@ -589,7 +590,7 @@ fn verwechselt(s: &[Stueck], gesiezt: bool, aus: &mut Vec<Fund>) {
                     && HOEFLICH.contains(&vor)
                     && DANACH.contains(&nach) =>
             {
-                neu(i, "Sie", "In der Anrede groß.");
+                neu(i, "Sie", t!("In der Anrede groß."));
             }
             "ihnen"
                 if gesiezt
@@ -597,7 +598,7 @@ fn verwechselt(s: &[Stueck], gesiezt: bool, aus: &mut Vec<Fund>) {
                     && direkt(&s[i])
                     && ["danke", "schicke", "sende", "wünsche", "teile", "biete", "wir", "ich"].contains(&vor) =>
             {
-                neu(i, "Ihnen", "In der Anrede groß.");
+                neu(i, "Ihnen", t!("In der Anrede groß."));
             }
             _ => {}
         }

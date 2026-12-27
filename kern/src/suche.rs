@@ -1,10 +1,13 @@
 //! Was im Suchfeld steht. Neben Wörtern gibt es von:, betreff:, mit:anhang, ab:, bis: und in:ordner.
+//! Auf Englisch from:, subject:, has:attachment, since:, until: und in:folder. Beides geht immer.
 //! Alles steht als Text im Feld. So ist zu sehen, wonach gesucht wird, und mit Entf ist es wieder weg.
 
 use crate::{datum::Datum, mail::Mail};
 
 pub const ANHANG: &str = "mit:anhang";
 pub const HIER: &str = "in:ordner";
+/// So beginnt, was den Zeitraum eingrenzt.
+pub const ZEIT: [&str; 5] = ["ab:", "seit:", "bis:", "since:", "until:"];
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Frage {
@@ -38,7 +41,7 @@ fn stuecke(text: &str) -> Vec<String> {
 /// Ohne Jahr ist der letzte solche Tag gemeint, nicht der nächste: Mails liegen in der Vergangenheit.
 fn tag(text: &str, heute: Datum) -> Option<Datum> {
     let d = Datum::lesen(text, heute)?;
-    if d <= heute || text.trim_end_matches('.').split('.').count() > 2 {
+    if d <= heute || text.trim_end_matches('.').split(['.', '-']).count() > 2 {
         return Some(d);
     }
     let (j, m, t) = d.teile();
@@ -51,13 +54,13 @@ impl Frage {
         for s in stuecke(&text.to_lowercase()) {
             let (was, wert) = s.split_once(':').unwrap_or(("", &s));
             match was {
-                "von" | "betreff" if wert.is_empty() => {}
-                "von" => f.von.push(wert.into()),
-                "betreff" => f.betreff.push(wert.into()),
-                "mit" if wert.starts_with("anh") => f.anhang = true,
-                "in" if wert == "ordner" => f.hier = true,
-                "ab" | "seit" => f.ab = tag(wert, heute).or(f.ab),
-                "bis" => f.bis = tag(wert, heute).or(f.bis),
+                "von" | "from" | "betreff" | "subject" if wert.is_empty() => {}
+                "von" | "from" => f.von.push(wert.into()),
+                "betreff" | "subject" => f.betreff.push(wert.into()),
+                "mit" | "has" if wert.starts_with("anh") || wert.starts_with("att") => f.anhang = true,
+                "in" if wert == "ordner" || wert == "folder" => f.hier = true,
+                "ab" | "seit" | "since" => f.ab = tag(wert, heute).or(f.ab),
+                "bis" | "until" => f.bis = tag(wert, heute).or(f.bis),
                 _ => f.worte.push(s),
             }
         }
@@ -117,6 +120,9 @@ mod tests {
         assert_eq!(l("ab:1.2.").ab, d(2026, 2, 1));
         // Halb getippt sucht nach nichts, statt alles zu zeigen.
         assert!(l("von: ").leer() && l("ab:1").leer() && l("").leer() && l("in:ordner").leer());
+        let e = l(r#"from:"Jana Weber" has:attachment since:2026-12-01 until:2026-12-24 subject:printer in:folder"#);
+        assert_eq!((e.von[0].as_str(), e.betreff[0].as_str(), e.worte.len()), ("jana weber", "printer", 0));
+        assert!(e.anhang && e.hier && (e.ab, e.bis) == (f.ab, f.bis));
         // Fremde Doppelpunkte sind einfach Wörter.
         assert_eq!(l("re:zeit http://x mit:jana").worte, ["re:zeit", "http://x", "mit:jana"]);
     }

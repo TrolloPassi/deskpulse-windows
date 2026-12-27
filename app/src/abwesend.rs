@@ -6,6 +6,7 @@ use deskpulse_kern::{
     datum::{Datum, uhr, uhr_lesen},
     demo, html,
 };
+use deskpulse_kern::{t, tf};
 use deskpulse_konto::{
     Abwesend, Aussen, Fehler,
     zeit::{self, Zeit},
@@ -64,18 +65,18 @@ fn als_html(feld: &str, vorher: &str) -> String {
 }
 
 fn zeitpunkt(tag: &str, um: &str, heute: Datum, was: &str) -> Result<Zeit, String> {
-    let tag = Datum::lesen(tag, heute).ok_or(format!("Das Datum beim {was} passt nicht. Schreib es so: 24.12.2026."))?;
-    let um = uhr_lesen(um).ok_or(format!("Die Uhrzeit beim {was} passt nicht. Schreib sie so: 14:30."))?;
+    let tag = Datum::lesen(tag, heute).ok_or(tf!("Das Datum beim {was} passt nicht. Schreib es so: 24.12.2026."; was))?;
+    let um = uhr_lesen(um).ok_or(tf!("Die Uhrzeit beim {was} passt nicht. Schreib sie so: 14:30."; was))?;
     Ok(Zeit::neu(tag, 0).plus(um.into()))
 }
 
 /// Ende nach Beginn, und das Ende noch nicht vorbei.
 fn spanne(t: [&str; 4], jetzt: Zeit) -> Result<(Zeit, Zeit), String> {
-    let von = zeitpunkt(t[0], t[1], jetzt.tag, "Beginn")?;
-    let bis = zeitpunkt(t[2], t[3], von.tag, "Ende")?;
+    let von = zeitpunkt(t[0], t[1], jetzt.tag, t!("Beginn"))?;
+    let bis = zeitpunkt(t[2], t[3], von.tag, t!("Ende"))?;
     match () {
-        () if bis <= von => Err("Das Ende liegt vor dem Beginn.".into()),
-        () if bis <= jetzt => Err("Das Ende ist schon vorbei.".into()),
+        () if bis <= von => Err(t!("Das Ende liegt vor dem Beginn.").into()),
+        () if bis <= jetzt => Err(t!("Das Ende ist schon vorbei.").into()),
         () => Ok((von, bis)),
     }
 }
@@ -83,10 +84,10 @@ fn spanne(t: [&str; 4], jetzt: Zeit) -> Result<(Zeit, Zeit), String> {
 impl AbwesendKarte {
     pub fn neu(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let zeiten = [
-            eingabe("Abwesend ab, Datum", "", "24.12.2026", window, cx),
-            eingabe("Abwesend ab, Uhrzeit", "", "14:00", window, cx),
-            eingabe("Abwesend bis, Datum", "", "4.1.2027", window, cx),
-            eingabe("Abwesend bis, Uhrzeit", "", "8:00", window, cx),
+            eingabe(t!("Abwesend ab, Datum"), "", "24.12.2026", window, cx),
+            eingabe(t!("Abwesend ab, Uhrzeit"), "", "14:00", window, cx),
+            eingabe(t!("Abwesend bis, Datum"), "", "4.1.2027", window, cx),
+            eingabe(t!("Abwesend bis, Uhrzeit"), "", "8:00", window, cx),
         ];
         let mut text = |name: &'static str, platzhalter: &'static str| {
             cx.new(|cx| {
@@ -96,8 +97,8 @@ impl AbwesendKarte {
                 t
             })
         };
-        let innen = text("Antwort an Kollegen", "Ich bin bis 4. Januar weg. In dringenden Fällen hilft …");
-        let aussen = text("Antwort an andere", "Ich bin gerade nicht da und melde mich danach.");
+        let innen = text(t!("Antwort an Kollegen"), t!("Ich bin bis 4. Januar weg. In dringenden Fällen hilft …"));
+        let aussen = text(t!("Antwort an andere"), t!("Ich bin gerade nicht da und melde mich danach."));
         for t in [&innen, &aussen] {
             feld::pruefen(t, cx);
         }
@@ -137,7 +138,8 @@ impl AbwesendKarte {
     }
 
     pub fn vor_dem_schliessen(&mut self, cx: &mut Context<Self>) {
-        let t = "Die automatische Antwort ist noch nicht gespeichert. Schließt du DeskPulse noch einmal, ist die Änderung weg.";
+        let t =
+            t!("Die automatische Antwort ist noch nicht gespeichert. Schließt du DeskPulse noch einmal, ist die Änderung weg.");
         self.fehler = Some(t.into());
         cx.notify();
     }
@@ -232,10 +234,10 @@ impl AbwesendKarte {
             None
         };
         if self.wann != Wann::Aus && innen.trim().is_empty() {
-            return Err("Schreib noch, was deine Kollegen lesen sollen.".into());
+            return Err(t!("Schreib noch, was deine Kollegen lesen sollen.").into());
         }
         if self.wann != Wann::Aus && self.wer != Aussen::Niemand && aussen.trim().is_empty() {
-            return Err("Schreib noch, was andere lesen sollen.".into());
+            return Err(t!("Schreib noch, was andere lesen sollen.").into());
         }
         Ok(Abwesend {
             an: self.wann != Wann::Aus,
@@ -277,9 +279,9 @@ impl Render for AbwesendKarte {
         }
         let s = Stil::von(cx);
         let an = self.wann != Wann::Aus;
-        let karte = karte("abwesenheit", "Automatische Antwort", cx);
+        let karte = karte("abwesenheit", t!("Automatische Antwort"), cx);
         if matches!(self.stand, Stand::Leer) {
-            let text = self.fehler.clone().unwrap_or("Geht, sobald dein Postfach verbunden ist.".into());
+            let text = self.fehler.clone().unwrap_or(t!("Geht, sobald dein Postfach verbunden ist.").into());
             return karte.child(satz("abwesend-leer", text, SCHRIFT_BODY, s.soft));
         }
         let zeile = |name: &'static str, i: usize, cx: &App| {
@@ -304,40 +306,40 @@ impl Render for AbwesendKarte {
         karte
             .child(self.reihe(
                 "abwesend-wann",
-                "Automatische Antwort",
+                t!("Automatische Antwort"),
                 self.wann,
-                &[(Wann::Aus, "Aus"), (Wann::An, "An"), (Wann::Zeitraum, "Zeitraum")],
+                &[(Wann::Aus, t!("Aus")), (Wann::An, t!("An")), (Wann::Zeitraum, t!("Zeitraum"))],
                 |k, w| k.wann = w,
                 cx,
             ))
-            .when(self.wann == Wann::Zeitraum, |d| d.child(zeile("Von", 0, cx)).child(zeile("Bis", 2, cx)))
+            .when(self.wann == Wann::Zeitraum, |d| d.child(zeile(t!("Von"), 0, cx)).child(zeile(t!("Bis"), 2, cx)))
             .when(an, |d| {
-                d.child(text("Das lesen Kollegen", &self.innen, cx))
-                    .child(div().schrift(SCHRIFT_SECONDARY).text_color(s.soft).child("Antwort auch nach außerhalb"))
+                d.child(text(t!("Das lesen Kollegen"), &self.innen, cx))
+                    .child(div().schrift(SCHRIFT_SECONDARY).text_color(s.soft).child(t!("Antwort auch nach außerhalb")))
                     .child(self.reihe(
                         "abwesend-wer",
-                        "Antwort auch nach außerhalb",
+                        t!("Antwort auch nach außerhalb"),
                         self.wer,
-                        &[(Aussen::Niemand, "Nein"), (Aussen::Bekannte, "Meine Kontakte"), (Aussen::Alle, "Alle")],
+                        &[(Aussen::Niemand, t!("Nein")), (Aussen::Bekannte, t!("Meine Kontakte")), (Aussen::Alle, t!("Alle"))],
                         |k, w| k.wer = w,
                         cx,
                     ))
-                    .when(self.wer != Aussen::Niemand, |d| d.child(text("Das lesen andere", &self.aussen, cx)))
+                    .when(self.wer != Aussen::Niemand, |d| d.child(text(t!("Das lesen andere"), &self.aussen, cx)))
             })
             .children(self.fehler.clone().map(|f| satz("abwesend-fehler", f, SCHRIFT_SECONDARY, s.alert)))
-            .when(speichert, |d| d.child(satz("abwesend-laeuft", "Wird gespeichert.", SCHRIFT_SECONDARY, s.soft)))
+            .when(speichert, |d| d.child(satz("abwesend-laeuft", t!("Wird gespeichert."), SCHRIFT_SECONDARY, s.soft)))
             .when(matches!(self.stand, Stand::Gespeichert), |d| {
                 let t = if self.da.an {
-                    "Gespeichert, die Antwort ist eingestellt."
+                    t!("Gespeichert, die Antwort ist eingestellt.")
                 } else {
-                    "Gespeichert, es geht keine Antwort hinaus."
+                    t!("Gespeichert, es geht keine Antwort hinaus.")
                 };
                 d.child(satz("abwesend-gespeichert", t, SCHRIFT_SECONDARY, s.good))
             })
             .when(self.offen && !speichert, |d| {
                 d.child(
                     div().flex().child(
-                        knopf("abwesend-speichern", "Speichern", Art::Voll, cx)
+                        knopf("abwesend-speichern", t!("Speichern"), Art::Voll, cx)
                             .on_click(cx.listener(|this, _, _, cx| this.speichern(cx))),
                     ),
                 )

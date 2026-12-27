@@ -1,5 +1,6 @@
 //! Tage und Uhrzeiten, ohne Zeitzonen. Mehr braucht die Anzeige nicht.
 
+use crate::{sprache::englisch, t, tf};
 use std::{fmt, ops::Add};
 
 /// Tage seit dem 1.1.1970.
@@ -13,6 +14,25 @@ pub const TAG_ENDE: Minute = 24 * 60;
 pub const WOCHENTAGE: [&str; 7] = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 pub const MONATE: [&str; 12] =
     ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+
+const MONATE_GANZ: [&str; 12] =
+    ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const MONATE_KURZ: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/// Der Name in der eingestellten Sprache. 0 ist Montag.
+pub fn wochentag(i: usize) -> &'static str {
+    t!(WOCHENTAGE[i])
+}
+
+/// „Mo" oder „Mon".
+pub fn wochentag_kurz(i: usize) -> &'static str {
+    &wochentag(i)[..if englisch() { 3 } else { 2 }]
+}
+
+/// Der Name in der eingestellten Sprache. 1 ist Januar.
+pub fn monat(m: u32) -> &'static str {
+    t!(MONATE[m as usize - 1])
+}
 
 impl Datum {
     /// `None`, wenn es den Tag nicht gibt.
@@ -67,17 +87,47 @@ impl Datum {
     /// „23. Dezember 2026"
     pub fn lang(self) -> String {
         let (j, m, t) = self.teile();
-        format!("{t}. {} {j}", MONATE[m as usize - 1])
+        tf!("{t}. {} {j}", monat(m); t, j)
+    }
+
+    /// „23.12." oder „23 Dec".
+    pub fn kurz(self) -> String {
+        let (_, m, t) = self.teile();
+        if englisch() { format!("{t} {}", MONATE_KURZ[m as usize - 1]) } else { format!("{t}.{m}.") }
+    }
+
+    /// „2026-12-23"
+    pub fn iso(self) -> String {
+        let (j, m, t) = self.teile();
+        format!("{j}-{m:02}-{t:02}")
     }
 
     pub fn monat_name(self) -> String {
         let (j, m, _) = self.teile();
-        format!("{} {j}", MONATE[m as usize - 1])
+        format!("{} {j}", monat(m))
     }
 
     /// Versteht „23.12.2026", „23.12.26" und „23.12.". Ohne Jahr gilt das von `heute`.
     /// Liegt der Tag darin schon länger als einen Monat zurück, ist der nächste gemeint.
     pub fn lesen(text: &str, heute: Self) -> Option<Self> {
+        let klein = text.to_lowercase();
+        let ziffern = |s: &str| !s.is_empty() && s.len() <= 4 && s.bytes().all(|b| b.is_ascii_digit());
+        if let [j, m, t] = klein.trim().split('-').collect::<Vec<_>>()[..]
+            && j.len() == 4
+            && [j, m, t].into_iter().all(ziffern)
+        {
+            return Self::neu(j.parse().ok()?, m.parse().ok()?, t.parse().ok()?);
+        }
+        // „24 Dec 2026", „December 24, 2026", „24. Dezember"
+        let worte: Vec<&str> = klein.split([' ', ',', '.']).filter(|w| !w.is_empty()).collect();
+        let name = worte.iter().take(2).position(|w| w.len() >= 3 && monat_lesen(w).is_some());
+        if let Some(i) = name.filter(|_| worte.len() <= 3) {
+            let zahlen: Vec<&str> = worte.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, w)| *w).collect();
+            if zahlen.is_empty() || !zahlen.iter().all(|z| ziffern(z)) {
+                return None;
+            }
+            return Self::lesen(&format!("{}.{}.{}", zahlen[0], monat_lesen(worte[i])?, zahlen.get(1).unwrap_or(&"")), heute);
+        }
         let teile: Vec<&str> = text.trim().trim_end_matches('.').split('.').map(str::trim).collect();
         let (t, m, j) = match teile[..] {
             [t, m] => {
@@ -90,6 +140,14 @@ impl Datum {
         };
         Self::neu(j, m.parse().ok()?, t.parse().ok()?)
     }
+}
+
+/// Deutsch oder englisch, ganz oder ab drei Buchstaben.
+fn monat_lesen(klein: &str) -> Option<usize> {
+    let passt = |m: &str| m.to_lowercase().starts_with(klein);
+    let da = MONATE.iter().position(|m| passt(m));
+    let da = da.or_else(|| MONATE_GANZ.iter().position(|m| passt(m)));
+    da.map(|i| i + 1)
 }
 
 fn tage(j: i32, m: i32, t: i32) -> i32 {
@@ -110,7 +168,7 @@ impl Add<i32> for Datum {
 impl fmt::Display for Datum {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let (j, m, t) = self.teile();
-        write!(f, "{t}.{m}.{j}")
+        if englisch() { write!(f, "{} {j}", self.kurz()) } else { write!(f, "{t}.{m}.{j}") }
     }
 }
 
@@ -120,7 +178,13 @@ pub fn uhr(m: Minute) -> String {
 
 /// Versteht „14:30", „14.30", „1430", „14" und „9". 24:00 ist das Ende des Tages.
 pub fn uhr_lesen(text: &str) -> Option<Minute> {
-    let text = text.trim().trim_end_matches("Uhr").trim();
+    let klein = text.trim().to_lowercase();
+    let (text, plus) = match (klein.strip_suffix("am"), klein.strip_suffix("pm")) {
+        (Some(t), _) => (t, Some(0)),
+        (_, Some(t)) => (t, Some(12 * 60)),
+        _ => (klein.trim_end_matches("uhr"), None),
+    };
+    let text = text.trim();
     if text.is_empty() || !text.chars().all(|c| c.is_ascii_digit() || c == ':' || c == '.') {
         return None;
     }
@@ -131,6 +195,9 @@ pub fn uhr_lesen(text: &str) -> Option<Minute> {
         None => (text, "0"),
     };
     let (h, m): (Minute, Minute) = (h.parse().ok()?, m.parse().ok()?);
+    if let Some(plus) = plus {
+        return ((1..=12).contains(&h) && m < 60).then(|| h % 12 * 60 + m + plus);
+    }
     (h < 24 && m < 60 || h == 24 && m == 0).then(|| h * 60 + m)
 }
 
@@ -172,6 +239,20 @@ mod tests {
         assert_eq!(d(2027, 1, 31).plus_monate(1), d(2027, 2, 28));
         assert_eq!(d(2026, 1, 15).plus_monate(-1), d(2025, 12, 15));
         assert_eq!(d(2026, 12, 5).plus_monate(13), d(2028, 1, 5));
+    }
+
+    #[test]
+    fn englische_eingaben() {
+        let heute = d(2026, 12, 23);
+        for t in ["24 Dec 2026", "24 Dec", "Dec 24", "December 24, 2026", "2026-12-24", "24. Dezember", "24 dez 26"] {
+            assert_eq!(Datum::lesen(t, heute), Some(d(2026, 12, 24)), "{t}");
+        }
+        for t in ["Dec", "24 Dec 2026 5", "2026-12", "12/24/2026", "24 De", "0 Dec", "24 Decx"] {
+            assert_eq!(Datum::lesen(t, heute), None, "{t}");
+        }
+        let u = |t: &str| uhr_lesen(t);
+        assert_eq!([u("2:30 pm"), u("12am"), u("12 PM"), u("9 am")], [Some(870), Some(0), Some(720), Some(540)]);
+        assert_eq!([u("13 pm"), u("0 am"), u("pm")], [None; 3]);
     }
 
     #[test]

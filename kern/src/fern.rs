@@ -1,5 +1,6 @@
 //! Andere Rechner öffnen, mit den Programmen von Windows. Passwörter kennt die App dafür nicht.
 
+use crate::t;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -12,7 +13,7 @@ pub enum Art {
 impl Art {
     pub fn name(self) -> &'static str {
         match self {
-            Self::Rdp => "Remotedesktop",
+            Self::Rdp => t!("Remotedesktop"),
             Self::Ssh => "SSH",
         }
     }
@@ -44,11 +45,11 @@ pub enum Aufruf {
 
 /// Name und Port. Erlaubt ist nur, was in einem Servernamen stehen darf.
 fn ziel(adresse: &str) -> Result<(&str, Option<u16>), &'static str> {
-    let falsch = "Die Adresse passt nicht. Schreib sie so: buero.firma.example";
+    let falsch = t!("Die Adresse passt nicht. Schreib sie so: buero.firma.example");
     let (host, port) = match adresse.split_once(':') {
         Some((h, p)) => {
             let gut = !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit());
-            (h, Some(p.parse().ok().filter(|p| gut && *p > 0).ok_or("Der Port passt nicht. Er liegt zwischen 1 und 65535.")?))
+            (h, Some(p.parse().ok().filter(|p| gut && *p > 0).ok_or(t!("Der Port passt nicht. Er liegt zwischen 1 und 65535."))?))
         }
         None => (adresse, None),
     };
@@ -64,7 +65,9 @@ fn benutzer(name: &str) -> Result<(), &'static str> {
     let gut = |c: char| c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | '@' | '\\' | '+');
     let teile = name.split(['\\', '@']).all(|t| !t.is_empty() && !t.starts_with('-'));
     if name.len() > 256 || !name.chars().all(gut) || !name.is_empty() && !teile {
-        return Err("Der Benutzer passt nicht. Leerzeichen und Anführungszeichen gehen nicht, und er darf nicht mit - beginnen.");
+        return Err(t!(
+            "Der Benutzer passt nicht. Leerzeichen und Anführungszeichen gehen nicht, und er darf nicht mit - beginnen."
+        ));
     }
     Ok(())
 }
@@ -80,7 +83,7 @@ impl Rechner {
             *t = t.trim().to_string();
         }
         if [&self.name, &self.gruppe].iter().any(|t| t.chars().any(char::is_control)) {
-            return Err("Name und Gruppe gehören in eine Zeile.".into());
+            return Err(t!("Name und Gruppe gehören in eine Zeile.").into());
         }
         self.aufruf()?;
         Ok(self)

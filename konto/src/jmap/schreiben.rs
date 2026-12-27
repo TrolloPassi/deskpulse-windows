@@ -6,6 +6,7 @@ use crate::{
     zeit::jetzt,
 };
 use deskpulse_kern::{datum::uhr, mail::Antwort};
+use deskpulse_kern::{t, tf};
 
 /// So viele Mails ändert eine Anfrage höchstens. Mehr als 500 lehnen Server ab.
 const VIELE: usize = 200;
@@ -63,11 +64,11 @@ fn vorspann(m: &Value, zone: Zone) -> String {
     };
     let wann = lokal(text(m, "receivedAt"), zone).map_or(String::new(), |z| format!("{} {}", z.tag.lang(), uhr(z.minute)));
     let zeilen = [
-        ("Von", wer(&m["from"])),
-        ("Gesendet", wann),
-        ("An", wer(&m["to"])),
-        ("Cc", wer(&m["cc"])),
-        ("Betreff", text(m, "subject").into()),
+        (t!("Von"), wer(&m["from"])),
+        (t!("Gesendet"), wann),
+        (t!("An"), wer(&m["to"])),
+        (t!("Cc"), wer(&m["cc"])),
+        (t!("Betreff"), text(m, "subject").into()),
     ];
     let je = |(was, wert): &(&str, String)| format!("<b>{was}:</b> {}<br>", crate::xml::sicher(wert));
     let zeilen: String = zeilen.iter().filter(|(_, w)| !w.is_empty()).map(je).collect();
@@ -96,21 +97,21 @@ fn zugestellt(je: &Value) -> Erg<()> {
     let Some((_, erster)) = nicht.first() else { return Ok(()) };
     let grund = text(erster, "smtpReply");
     let grund = if grund.to_lowercase().contains("rate limit") {
-        "Zu viele Mails in kurzer Zeit. Versuch es später noch einmal.".to_string()
+        t!("Zu viele Mails in kurzer Zeit. Versuch es später noch einmal.").to_string()
     } else {
-        format!("Der Server sagt: {}", grund.chars().filter(|c| !c.is_control()).take(200).collect::<String>())
+        tf!("Der Server sagt: {}", grund.chars().filter(|c| !c.is_control()).take(200).collect::<String>())
     };
     if nicht.len() == alle.len() {
         return Err(Fehler::Fehlt(grund));
     }
     let wer = nicht.iter().map(|(w, _)| w.as_str()).collect::<Vec<_>>().join(", ");
-    Err(Fehler::Antwort(format!("Nicht angekommen bei {wer}. {grund}")))
+    Err(Fehler::Antwort(tf!("Nicht angekommen bei {wer}. {grund}"; wer, grund)))
 }
 
 impl Jmap {
     /// Holt das Konto und die Kennung, unter der es sendet.
     fn absender(&mut self, postfach: Option<&str>) -> Erg<(String, Value)> {
-        let eigen = self.konto(MAIL, "Mails")?;
+        let eigen = self.konto(MAIL, t!("Mails"))?;
         let konto = match postfach {
             None => eigen.clone(),
             Some(a) => self.konto_von(a).map_or(eigen.clone(), |k| k.id.clone()),
@@ -121,7 +122,7 @@ impl Jmap {
         let passt = alle.iter().find(|i| text(i, "email").eq_ignore_ascii_case(&adresse));
         // Ohne eigene Kennung im geteilten Postfach darf niemand still im eigenen Namen senden.
         let ich = passt.or(alle.first().filter(|_| postfach.is_none()));
-        ich.map(|i| (konto, i.clone())).ok_or_else(|| Fehler::Fehlt("Mit diesem Absender darfst du nicht senden.".into()))
+        ich.map(|i| (konto, i.clone())).ok_or_else(|| Fehler::Fehlt(t!("Mit diesem Absender darfst du nicht senden.").into()))
     }
 
     fn alte(&mut self, id: &str, art: Antwort, ziel: &str) -> Erg<Alte> {
@@ -133,8 +134,9 @@ impl Jmap {
                 json!({"accountId": k, "ids": [id], "properties": ["from", "to", "cc", "subject", "receivedAt", "messageId", "references", "htmlBody", "bodyValues", "attachments"], "bodyProperties": ["partId", "blobId", "type", "name", "size", "disposition", "cid"], "fetchHTMLBodyValues": true}),
             )],
         )?;
-        let m =
-            a[0]["list"].get(0).ok_or_else(|| Fehler::Fehlt("Die Mail, auf die du antwortest, gibt es nicht mehr.".into()))?;
+        let m = a[0]["list"]
+            .get(0)
+            .ok_or_else(|| Fehler::Fehlt(t!("Die Mail, auf die du antwortest, gibt es nicht mehr.").into()))?;
         let (html, text_) = inhalt(m);
         let text_ = if html { text_ } else { html::aus_text(&text_) };
         let cids = html::cids(&text_);
@@ -232,7 +234,7 @@ impl Jmap {
         let mail = self.tun(&[MAIL], &[("Email/set", json!({"accountId": konto, "create": {"m": m}}))])?;
         let mail = text(&mail[0]["created"]["m"], "id").to_string();
         if mail.is_empty() {
-            return Err(Fehler::Antwort("keine Kennung zur Mail".into()));
+            return Err(Fehler::Antwort(t!("keine Kennung zur Mail").into()));
         }
         if senden && let Err(f) = self.abschicken(&konto, &mail, text(&ich, "id"), text(&ich, "email"), a, spaeter) {
             // Lehnt der Server ab, geht die Mail in der App wieder auf. Ein halber Entwurf daneben würde nur verwirren.
@@ -308,7 +310,7 @@ impl Jmap {
 
     /// Nur für den Testserver: eine Mail, die sonst von draußen käme.
     pub(crate) fn einlegen(&mut self, mime: &str) -> Erg<()> {
-        let konto = self.konto(MAIL, "Mails")?;
+        let konto = self.konto(MAIL, t!("Mails"))?;
         let ein = self.rolle(&konto, "inbox")?;
         let blob = self.hochladen(&konto, "message/rfc822", mime.as_bytes())?;
         let neu = json!({"blobId": blob, "mailboxIds": {ein: true}, "keywords": {}});
@@ -319,12 +321,12 @@ impl Jmap {
     pub(crate) fn lesen_lassen(&mut self, wen: &str, kalender: bool) -> Erg<()> {
         let wen = self.person_id(wen)?;
         if kalender {
-            let konto = self.konto(KALENDER, "Kalender")?;
+            let konto = self.konto(KALENDER, t!("Kalender"))?;
             let id = self.haupt(&konto)?;
             let neu = json!({"shareWith": {wen: {"mayReadItems": true, "mayReadFreeBusy": true}}});
             self.tun(&[KALENDER, PERSONEN], &[("Calendar/set", json!({"accountId": konto, "update": {id: neu}}))]).map(|_| ())
         } else {
-            let konto = self.konto(MAIL, "Mails")?;
+            let konto = self.konto(MAIL, t!("Mails"))?;
             let id = self.rolle(&konto, "inbox")?;
             let neu = json!({"shareWith": {wen: {"mayReadItems": true}}});
             self.tun(&[MAIL, TEILEN, PERSONEN], &[("Mailbox/set", json!({"accountId": konto, "update": {id: neu}}))]).map(|_| ())
@@ -469,7 +471,7 @@ impl Jmap {
                                 .for_each(|w| setzen(w, false));
                             let wort = als_wort(k.name());
                             if an && wort.len() > 255 {
-                                return Err(Fehler::Fehlt("Der Name dieser Kategorie ist zu lang.".into()));
+                                return Err(Fehler::Fehlt(t!("Der Name dieser Kategorie ist zu lang.").into()));
                             }
                             if an {
                                 setzen(&wort, true);
@@ -525,7 +527,7 @@ impl Jmap {
             (Some(n), None) => Ok(Some(self.mit_konto(nach, n))),
             (None, _) => Err(a[0]["notCreated"]
                 .get(id)
-                .map_or_else(|| Fehler::Fehlt("Das gibt es auf dem Server nicht mehr.".into()), grund)),
+                .map_or_else(|| Fehler::Fehlt(t!("Das gibt es auf dem Server nicht mehr.").into()), grund)),
         };
         Ok(ids.iter().map(je).collect())
     }
@@ -549,7 +551,7 @@ impl Jmap {
                 return Ok(());
             }
             if ids == vorher {
-                return Err(Fehler::Antwort("der Server ändert die Mails nicht".into()));
+                return Err(Fehler::Antwort(t!("der Server ändert die Mails nicht").into()));
             }
             let mut neu = was(liste(&ids));
             neu["accountId"] = json!(konto);
@@ -565,7 +567,7 @@ impl Jmap {
                 (k, json!(e))
             }
             (None, Some(k)) => (k.id.clone(), Value::Null),
-            (None, None) => (self.konto(MAIL, "Mails")?, Value::Null),
+            (None, None) => (self.konto(MAIL, t!("Mails"))?, Value::Null),
         };
         let neu = json!({"name": name.trim(), "parentId": eltern, "isSubscribed": true});
         self.tun(&[MAIL], &[("Mailbox/set", json!({"accountId": k, "create": {"o": neu}}))]).map(|_| ())
@@ -582,8 +584,8 @@ impl Jmap {
         let mut a = self.rufen(&[MAIL], &[("Mailbox/get", gefragt)])?.remove(0);
         let alle = a["list"].as_array_mut().map(std::mem::take).unwrap_or_default();
         match alle.iter().find(|o| o["id"] == id) {
-            None => Err(Fehler::Fehlt("Diesen Ordner gibt es nicht mehr.".into())),
-            Some(o) if o["role"].is_string() => Err(Fehler::Fehlt("Diesen Ordner braucht das Postfach.".into())),
+            None => Err(Fehler::Fehlt(t!("Diesen Ordner gibt es nicht mehr.").into())),
+            Some(o) if o["role"].is_string() => Err(Fehler::Fehlt(t!("Diesen Ordner braucht das Postfach.").into())),
             _ => Ok(alle),
         }
     }

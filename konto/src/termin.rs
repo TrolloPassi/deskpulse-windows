@@ -8,6 +8,7 @@ use deskpulse_kern::{
     mail::{Einladung, Wer},
     serie::Serie,
 };
+use deskpulse_kern::{t, tf};
 
 pub use deskpulse_kern::mail::Zusage;
 
@@ -73,10 +74,10 @@ impl Planung {
     /// Der Satz, was noch fehlt.
     pub fn pruefen(&self) -> Result<(), &'static str> {
         if self.titel.trim().is_empty() {
-            return Err("Worum geht es? Gib dem Termin einen Namen.");
+            return Err(t!("Worum geht es? Gib dem Termin einen Namen."));
         }
         if self.bis <= self.von {
-            return Err("Das Ende muss nach dem Beginn liegen.");
+            return Err(t!("Das Ende muss nach dem Beginn liegen."));
         }
         Ok(())
     }
@@ -140,14 +141,14 @@ impl Details {
         let p = &self.plan;
         let letzter = if p.ganztags { p.bis.tag + -1 } else { p.bis.tag };
         let wann = match (p.ganztags, letzter == p.von.tag) {
-            (true, true) => format!("{}, ganztägig", p.von.tag.lang()),
-            (true, false) => format!("{} bis {}", p.von.tag.lang(), letzter.lang()),
-            (false, true) => format!("{}, {} bis {}", p.von.tag.lang(), uhr(p.von.minute), uhr(p.bis.minute)),
+            (true, true) => tf!("{}, ganztägig", p.von.tag.lang()),
+            (true, false) => tf!("{} bis {}", p.von.tag.lang(), letzter.lang()),
+            (false, true) => tf!("{}, {} bis {}", p.von.tag.lang(), uhr(p.von.minute), uhr(p.bis.minute)),
             (false, false) => {
-                format!("{}, {} bis {}, {}", p.von.tag.lang(), uhr(p.von.minute), letzter.lang(), uhr(p.bis.minute))
+                tf!("{}, {} bis {}, {}", p.von.tag.lang(), uhr(p.von.minute), letzter.lang(), uhr(p.bis.minute))
             }
         };
-        let wann = if self.in_serie { format!("{wann}, wiederholt sich") } else { wann };
+        let wann = if self.in_serie { tf!("{wann}, wiederholt sich"; wann) } else { wann };
         Einladung {
             termin,
             wann,
@@ -235,9 +236,9 @@ impl Frage {
             Self::Zeiten(adresse, von, bis) => {
                 let hier = |f: &str| adresse.rsplit_once('@').is_some_and(|(_, d)| d.eq_ignore_ascii_case(f));
                 let r = if firma.is_none_or(hier) {
-                    s.zeiten(&adresse, von, bis).map_err(|_| "nicht bekannt".into())
+                    s.zeiten(&adresse, von, bis).map_err(|_| t!("nicht bekannt").into())
                 } else {
-                    Err("nicht aus der Firma".into())
+                    Err(t!("nicht aus der Firma").into())
                 };
                 Ergebnis::Zeiten(adresse, von, bis, r)
             }
@@ -300,30 +301,32 @@ pub(crate) fn auf_serie(alt: &mut Planung, neu: &mut Planung, dort: &Planung) ->
 }
 
 pub(crate) fn weg() -> Fehler {
-    Fehler::Fehlt("Den Termin gibt es nicht mehr.".into())
+    Fehler::Fehlt(t!("Den Termin gibt es nicht mehr.").into())
 }
 
 pub(crate) fn geaendert() -> Fehler {
-    Fehler::Fehlt("Der Termin wurde inzwischen geändert. Öffne ihn noch einmal, dann siehst du den neuen Stand.".into())
+    Fehler::Fehlt(t!("Der Termin wurde inzwischen geändert. Öffne ihn noch einmal, dann siehst du den neuen Stand.").into())
 }
 
 pub(crate) fn andere_uhrzeit() -> Fehler {
-    Fehler::Fehlt("Dieser Termin liegt anders als der Rest der Serie. Seine Uhrzeit lässt sich nur für ihn allein ändern.".into())
+    Fehler::Fehlt(
+        t!("Dieser Termin liegt anders als der Rest der Serie. Seine Uhrzeit lässt sich nur für ihn allein ändern.").into(),
+    )
 }
 
 pub(crate) fn anderer_takt() -> Fehler {
     Fehler::Fehlt(
-        "Dieser Termin liegt anders als der Rest der Serie. Öffne einen anderen daraus und ändere die Serie dort.".into(),
+        t!("Dieser Termin liegt anders als der Rest der Serie. Öffne einen anderen daraus und ändere die Serie dort.").into(),
     )
 }
 
 /// Statt der Worte des Servers, wenn der Kalender eines anderen den Termin nicht nimmt.
 pub(crate) fn nicht_dort() -> Fehler {
-    Fehler::Fehlt("In diesen Kalender darfst du nichts eintragen. Das kann ändern, wem er gehört.".into())
+    Fehler::Fehlt(t!("In diesen Kalender darfst du nichts eintragen. Das kann ändern, wem er gehört.").into())
 }
 
 pub(crate) fn anderer_tag() -> Fehler {
-    Fehler::Fehlt("Auf einen anderen Tag lässt sich nur ein einzelner Termin der Serie legen.".into())
+    Fehler::Fehlt(t!("Auf einen anderen Tag lässt sich nur ein einzelner Termin der Serie legen.").into())
 }
 
 #[cfg(test)]

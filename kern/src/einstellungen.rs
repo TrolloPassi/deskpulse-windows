@@ -3,6 +3,7 @@
 use crate::{
     ablage,
     mail::{Lesen, Sortierung},
+    sprache::Wahl as Sprache,
 };
 use serde_json::{Value, json};
 #[cfg(test)]
@@ -76,6 +77,7 @@ pub const BAUSTEINE: usize = 30;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Einstellungen {
     pub aussehen: Aussehen,
+    pub sprache: Sprache,
     /// Keine Bewegung, auch wenn Windows sie erlaubt.
     pub ruhig: bool,
     /// Ohne Angabe beginnt die App mit echtem Postfach bei den Mails, sonst auf der Startseite.
@@ -127,6 +129,7 @@ impl Default for Einstellungen {
     fn default() -> Self {
         Self {
             aussehen: Aussehen::Windows,
+            sprache: Sprache::Windows,
             ruhig: false,
             startbereich: None,
             echt: false,
@@ -170,6 +173,7 @@ impl Einstellungen {
         };
         Self {
             aussehen: v["aussehen"].as_str().and_then(Aussehen::lesen).unwrap_or_default(),
+            sprache: v["sprache"].as_str().and_then(Sprache::lesen).unwrap_or_default(),
             ruhig: ja("ruhig", s.ruhig),
             startbereich: v["startbereich"].as_u64().map(|n| n as usize).filter(|n| *n < STARTBEREICHE),
             echt: ja("echt", s.echt),
@@ -233,6 +237,7 @@ impl Einstellungen {
     pub fn sichern(&self, datei: &Path) -> io::Result<()> {
         let v = json!({
             "aussehen": self.aussehen.name(),
+            "sprache": self.sprache.name(),
             "ruhig": self.ruhig,
             "startbereich": self.startbereich,
             "echt": self.echt,
@@ -301,6 +306,7 @@ mod tests {
     fn andere() -> Einstellungen {
         Einstellungen {
             aussehen: Aussehen::Dunkel,
+            sprache: Sprache::Englisch,
             ruhig: true,
             startbereich: Some(2),
             echt: true,

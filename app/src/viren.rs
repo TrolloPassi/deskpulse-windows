@@ -2,6 +2,7 @@
 //! Frage an das weiter, das gerade zuständig ist.
 
 use crate::protokoll;
+use deskpulse_kern::t;
 use windows::{
     Win32::System::Antimalware::{
         AMSI_RESULT, AMSI_RESULT_BLOCKED_BY_ADMIN_END, AMSI_RESULT_BLOCKED_BY_ADMIN_START, AMSI_RESULT_DETECTED, AmsiInitialize,
@@ -50,7 +51,7 @@ pub fn pruefen(name: &str, daten: &[u8]) -> Result<(), String> {
         }
         Befund::Gefaehrlich => {
             protokoll::notiz("Anhang", "Vom Virenprogramm gesperrt");
-            Err("Dein Virenprogramm warnt vor dieser Datei. DeskPulse hat sie nicht gespeichert.".into())
+            Err(t!("Dein Virenprogramm warnt vor dieser Datei. DeskPulse hat sie nicht gespeichert.").into())
         }
     }
 }

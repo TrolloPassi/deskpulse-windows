@@ -2,6 +2,7 @@
 //! Windows. Zertifikate werden immer geprüft, abschalten lässt sich das nicht.
 
 use crate::{Erg, Fehler};
+use deskpulse_kern::{t, tf};
 use std::ffi::c_void;
 use windows::{
     Win32::Networking::WinHttp::*,
@@ -19,7 +20,7 @@ pub struct Adresse {
 impl Adresse {
     /// `mail.firma.example`, mit oder ohne `https://`, Port und Pfad.
     pub fn lesen(text: &str) -> Erg<Self> {
-        let falsch = || Fehler::Netz("Die Adresse stimmt nicht.".into());
+        let falsch = || Fehler::Netz(t!("Die Adresse stimmt nicht.").into());
         let text = text.trim();
         let (tls, rest) = match text.split_once("://") {
             Some((s, r)) if s.eq_ignore_ascii_case("https") => (true, r),
@@ -39,7 +40,7 @@ impl Adresse {
         }
         let host = host.to_lowercase();
         if !tls && host != "127.0.0.1" && host != "localhost" {
-            return Err(Fehler::Unsicher("Ohne https ginge das Passwort offen durchs Netz.".into()));
+            return Err(Fehler::Unsicher(t!("Ohne https ginge das Passwort offen durchs Netz.").into()));
         }
         Ok(Self { host, port, tls, pfad: pfad.into() })
     }
@@ -217,13 +218,13 @@ fn nummer(e: &Error) -> u32 {
 
 pub(crate) fn fehler(e: Error) -> Fehler {
     match nummer(&e) {
-        ERROR_WINHTTP_NAME_NOT_RESOLVED => Fehler::Netz("Diesen Server gibt es nicht.".into()),
-        ERROR_WINHTTP_CANNOT_CONNECT => Fehler::Netz("Der Server nimmt keine Verbindung an.".into()),
-        ERROR_WINHTTP_TIMEOUT => Fehler::Netz("Der Server antwortet nicht.".into()),
+        ERROR_WINHTTP_NAME_NOT_RESOLVED => Fehler::Netz(t!("Diesen Server gibt es nicht.").into()),
+        ERROR_WINHTTP_CANNOT_CONNECT => Fehler::Netz(t!("Der Server nimmt keine Verbindung an.").into()),
+        ERROR_WINHTTP_TIMEOUT => Fehler::Netz(t!("Der Server antwortet nicht.").into()),
         ERROR_WINHTTP_CONNECTION_ERROR => Fehler::Netz("Die Verbindung brach ab.".into()),
-        ERROR_WINHTTP_SECURE_FAILURE => Fehler::Unsicher("Windows vertraut dem Zertifikat des Servers nicht.".into()),
+        ERROR_WINHTTP_SECURE_FAILURE => Fehler::Unsicher(t!("Windows vertraut dem Zertifikat des Servers nicht.").into()),
         ERROR_WINHTTP_LOGIN_FAILURE => Fehler::Anmeldung,
-        n => Fehler::Netz(format!("Windows meldet Fehler {n}.")),
+        n => Fehler::Netz(tf!("Windows meldet Fehler {n}."; n)),
     }
 }
 
@@ -337,7 +338,7 @@ impl WinHttp {
         }
         let kopf = Geheim::neu(zeilen);
         let kopf = kopf.zeichen();
-        let laenge = u32::try_from(daten.len()).map_err(|_| Fehler::Netz("Die Anfrage ist zu groß.".into()))?;
+        let laenge = u32::try_from(daten.len()).map_err(|_| Fehler::Netz(t!("Die Anfrage ist zu groß.").into()))?;
         let schutz = if self.tls { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) };
         // SAFETY: Alle Texte enden mit 0 und leben bis zum Ende dieser Funktion.
         let g = Griff::neu(unsafe {
@@ -388,7 +389,7 @@ impl WinHttp {
             let status = kopfzeile(&g, WINHTTP_QUERY_STATUS_CODE, 0).and_then(|s| s.parse().ok()).unwrap_or(0);
             return Ok((g, status));
         }
-        Err(Fehler::Netz("Der Server beendet die Anmeldung nicht.".into()))
+        Err(Fehler::Netz(t!("Der Server beendet die Anmeldung nicht.").into()))
     }
 
     /// Schickt die Frage und meldet sich an, wenn der Server danach fragt.
@@ -397,7 +398,7 @@ impl WinHttp {
         if status == 401 && self.verfahren.is_none() && !matches!(self.anmeldung, Anmeldung::Kopf(_) | Anmeldung::Keine) {
             let zeilen = (0..20).map_while(|i| kopfzeile(&g, WINHTTP_QUERY_WWW_AUTHENTICATE, i));
             let Some(v) = waehlen(angebot(zeilen), matches!(self.anmeldung, Anmeldung::Windows)) else {
-                return Err(Fehler::Fehlt("Der Server bietet keine Anmeldung an, die hier passt.".into()));
+                return Err(Fehler::Fehlt(t!("Der Server bietet keine Anmeldung an, die hier passt.").into()));
             };
             (g, status) = self.einmal(frage, Some(v), strom)?;
             if status != 401 {
@@ -424,7 +425,7 @@ fn alles_lesen(g: &Griff) -> Erg<Vec<u8>> {
         }
         alles.extend_from_slice(&stueck[..n as usize]);
         if alles.len() > GRENZE {
-            return Err(Fehler::Antwort("viel zu groß".into()));
+            return Err(Fehler::Antwort(t!("viel zu groß").into()));
         }
     }
 }
@@ -460,7 +461,7 @@ impl Leitung for WinHttp {
             unsafe { WinHttpReadData(g.0, stueck.as_mut_ptr().cast(), stueck.len() as u32, &mut n) }.map_err(fehler)?;
             da.extend_from_slice(&stueck[..n as usize]);
             if da.len() > GRENZE {
-                return Err(Fehler::Antwort("viel zu groß".into()));
+                return Err(Fehler::Antwort(t!("viel zu groß").into()));
             }
             while let Some(u) = schnitt.ab(&mut da) {
                 if !je(status, &u) {
@@ -474,7 +475,7 @@ impl Leitung for WinHttp {
         match self.verfahren {
             Some(WINHTTP_AUTH_SCHEME_NEGOTIATE) => "Windows (Negotiate)",
             Some(WINHTTP_AUTH_SCHEME_NTLM) => "Windows (NTLM)",
-            Some(WINHTTP_AUTH_SCHEME_BASIC) => "Name und Passwort (Basic)",
+            Some(WINHTTP_AUTH_SCHEME_BASIC) => t!("Name und Passwort (Basic)"),
             _ => "keine",
         }
     }

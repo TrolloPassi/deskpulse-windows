@@ -21,6 +21,7 @@ use deskpulse_kern::{
     mail::{Anhang, Art, Fahne, Filter, Inhalt, Reihe, Sortierung, Tat, Wer},
     schutz, suche,
 };
+use deskpulse_kern::{t, tf};
 
 mod abwesend;
 pub(crate) mod schreiben;
@@ -164,7 +165,7 @@ fn koepfe(k: &Knoten, zone: Zone) -> Vec<Kopf> {
         .filter_map(|m| {
             Some(Kopf {
                 id: m.kind("ItemId")?.attribut("Id").into(),
-                von: m.wert(&["From", "Mailbox", "Name"]).into(),
+                von: m.wert(&["From", "Mailbox", t!("Name")]).into(),
                 betreff: m.wert(&["Subject"]).into(),
                 vorschau: m.wert(&["Preview"]).split_whitespace().collect::<Vec<_>>().join(" "),
                 // Outlook rundet auf die Minute, sonst stünde hier oft eine weniger.
@@ -237,12 +238,12 @@ fn pruefen(k: &Knoten) -> Erg<()> {
     }
     let code = k.wert(&["ResponseCode"]);
     Err(match code {
-        "ErrorAccessDenied" | "ErrorNoFreeBusyAccess" | "ErrorCannotDeleteObject" => Fehler::Fehlt(KEIN_RECHT.into()),
-        "ErrorMessageSizeExceeded" => Fehler::Fehlt("Die Mail ist größer, als euer Mailserver annimmt.".into()),
+        "ErrorAccessDenied" | "ErrorNoFreeBusyAccess" | "ErrorCannotDeleteObject" => Fehler::Fehlt(t!(KEIN_RECHT).into()),
+        "ErrorMessageSizeExceeded" => Fehler::Fehlt(t!("Die Mail ist größer, als euer Mailserver annimmt.").into()),
         "ErrorNonExistentMailbox" | "ErrorMissingEmailAddress" => {
-            Fehler::Fehlt("Zu dieser Anmeldung gibt es kein Postfach.".into())
+            Fehler::Fehlt(t!("Zu dieser Anmeldung gibt es kein Postfach.").into())
         }
-        "ErrorSendAsDenied" => Fehler::Fehlt("Du darfst nicht im Namen dieses Postfachs senden. Frag deine IT.".into()),
+        "ErrorSendAsDenied" => Fehler::Fehlt(t!("Du darfst nicht im Namen dieses Postfachs senden. Frag deine IT.").into()),
         _ if gerade_nicht(code).is_some() => return gerade_nicht(code).map_or(Ok(()), Err),
         _ => Fehler::Abgelehnt(code.into(), k.wert(&["MessageText"]).into()),
     })
@@ -251,9 +252,9 @@ fn pruefen(k: &Knoten) -> Erg<()> {
 /// Das liegt nicht an der Anfrage. Später geht dieselbe vielleicht, und eine Änderung kann trotzdem angekommen sein.
 fn gerade_nicht(code: &str) -> Option<Fehler> {
     let text = match code {
-        "ErrorServerBusy" => "Der Server ist gerade überlastet.",
+        "ErrorServerBusy" => t!("Der Server ist gerade überlastet."),
         "ErrorTimeoutExpired" | "ErrorInternalServerTransientError" | "ErrorMailboxStoreUnavailable" => {
-            "Der Server antwortet gerade nicht."
+            t!("Der Server antwortet gerade nicht.")
         }
         _ => return None,
     };
@@ -298,11 +299,11 @@ impl Ews {
             r => r?,
         }
         let daten: String = k.alle("XmlData").first().map_or("", |x| x.wert(&[])).split_ascii_whitespace().collect();
-        let daten = BASE64_STANDARD.decode(daten).map_err(|_| Fehler::Antwort("Kategorien nicht lesbar".into()))?;
+        let daten = BASE64_STANDARD.decode(daten).map_err(|_| Fehler::Antwort(t!("Kategorien nicht lesbar").into()))?;
         if daten.is_empty() {
             return Ok(None);
         }
-        String::from_utf8(daten).map(Some).map_err(|_| Fehler::Antwort("Kategorien nicht lesbar".into()))
+        String::from_utf8(daten).map(Some).map_err(|_| Fehler::Antwort(t!("Kategorien nicht lesbar").into()))
     }
 
     pub fn neu(leitung: Box<dyn Leitung>, pfad: &str, zone: Zone) -> Self {
@@ -342,10 +343,10 @@ impl Ews {
         );
         let k = self.fragen(Befehl::GetUserAvailability, "", &innen)?;
         let antworten = k.alle("FreeBusyResponse");
-        let a = antworten.first().ok_or_else(|| Fehler::Antwort("nichts über den Kalender".into()))?;
+        let a = antworten.first().ok_or_else(|| Fehler::Antwort(t!("nichts über den Kalender").into()))?;
         a.kinder.iter().try_for_each(pruefen)?;
         if matches!(a.wert(&["FreeBusyView", "FreeBusyViewType"]), "" | "None") {
-            return Err(Fehler::Fehlt("Dieser Kalender ist nicht freigegeben.".into()));
+            return Err(Fehler::Fehlt(t!("Dieser Kalender ist nicht freigegeben.").into()));
         }
         let mut aus: Vec<_> = a
             .alle("CalendarEvent")
@@ -376,9 +377,9 @@ impl Ews {
         );
         let k = self.fragen(Befehl::GetFolder, "", &innen)?;
         let a = k.alle("GetFolderResponseMessage");
-        match pruefen(a.first().ok_or_else(|| Fehler::Antwort("keine Ordner".into()))?) {
+        match pruefen(a.first().ok_or_else(|| Fehler::Antwort(t!("keine Ordner").into()))?) {
             Err(Fehler::Abgelehnt(..) | Fehler::Fehlt(_)) => Err(Fehler::Fehlt(
-                "Die Anmeldung passt nicht zu deinem Postfach. Vielleicht hat Windows für den Mailserver eine andere gespeichert."
+                t!("Die Anmeldung passt nicht zu deinem Postfach. Vielleicht hat Windows für den Mailserver eine andere gespeichert.")
                     .into(),
             )),
             r => r,
@@ -394,7 +395,7 @@ impl Ews {
         )?;
         // Eine Antwort je Ordner, in der gefragten Reihenfolge. Fehlen darf jeder außer dem Eingang.
         let antworten = k.alle("GetFolderResponseMessage");
-        pruefen(antworten.first().ok_or_else(|| Fehler::Antwort("keine Ordner".into()))?)?;
+        pruefen(antworten.first().ok_or_else(|| Fehler::Antwort(t!("keine Ordner").into()))?)?;
         let arten: Vec<(String, Art)> = antworten
             .iter()
             .zip(BEKANNT)
@@ -421,7 +422,7 @@ impl Ews {
             )?;
             k.alle("FindFolderResponseMessage").into_iter().try_for_each(pruefen)?;
             let wurzel = k.alle("RootFolder");
-            let w = wurzel.first().ok_or_else(|| Fehler::Antwort("keine Ordner".into()))?;
+            let w = wurzel.first().ok_or_else(|| Fehler::Antwort(t!("keine Ordner").into()))?;
             for f in w.kind("Folders").map_or(&[][..], |f| &f.kinder) {
                 let id = f.weg(&["FolderId"]).map_or("", |i| i.attribut("Id")).to_string();
                 let klasse = f.wert(&["FolderClass"]);
@@ -471,12 +472,12 @@ impl Ews {
         )?;
         k.alle("GetFolderResponseMessage").into_iter().try_for_each(pruefen).map_err(|f| match f {
             Fehler::Abgelehnt(..) | Fehler::Fehlt(_) => {
-                Fehler::Fehlt("Dieses Postfach gibt es nicht, oder es ist nicht für dich freigegeben.".into())
+                Fehler::Fehlt(t!("Dieses Postfach gibt es nicht, oder es ist nicht für dich freigegeben.").into())
             }
             f => f,
         })?;
         let alle = k.alle("Folder");
-        let f = alle.first().ok_or_else(|| Fehler::Antwort("keine Ordner".into()))?;
+        let f = alle.first().ok_or_else(|| Fehler::Antwort(t!("keine Ordner").into()))?;
         Ok(vec![Ordner {
             id: f.weg(&["FolderId"]).map_or("", |i| i.attribut("Id")).into(),
             name: f.wert(&["DisplayName"]).into(),
@@ -545,7 +546,7 @@ impl Ews {
         let k = self.fragen(Befehl::Subscribe, "", &innen)?;
         k.alle("SubscribeResponseMessage").into_iter().try_for_each(pruefen)?;
         let id = k.alle("SubscriptionId").first().map(|i| i.wert(&[]).to_string());
-        id.filter(|i| !i.is_empty()).ok_or_else(|| Fehler::Antwort("keine Meldungen".into()))
+        id.filter(|i| !i.is_empty()).ok_or_else(|| Fehler::Antwort(t!("keine Meldungen").into()))
     }
 }
 
@@ -587,7 +588,7 @@ impl Horcht for Ews {
             (!von(&alles) || melden(Meldung::Mails)) && (!von(&kalender) || melden(Meldung::Kalender))
         })?;
         match erg {
-            Ok(()) if !steht => Err(Fehler::Antwort("keine Meldungen".into())),
+            Ok(()) if !steht => Err(Fehler::Antwort(t!("keine Meldungen").into())),
             e => e,
         }
     }
@@ -648,10 +649,10 @@ pub(crate) fn wachen<S: Horcht>(
 fn auspacken(status: u32, text: &str) -> Erg<(Option<String>, Knoten)> {
     match status {
         200 | 500 => {}
-        301..=399 | 404 => return Err(Fehler::Fehlt("Unter dieser Adresse gibt es kein EWS.".into())),
-        403 => return Err(Fehler::Fehlt("EWS ist für dieses Konto gesperrt.".into())),
+        301..=399 | 404 => return Err(Fehler::Fehlt(t!("Unter dieser Adresse gibt es kein EWS.").into())),
+        403 => return Err(Fehler::Fehlt(t!("EWS ist für dieses Konto gesperrt.").into())),
         // Exchange startet gerade neu oder bekommt Updates. Wie ohne Netz, dann springen die gesicherten Mails ein.
-        502..=504 => return Err(Fehler::Netz(format!("Exchange ist gerade nicht erreichbar ({status})."))),
+        502..=504 => return Err(Fehler::Netz(tf!("Exchange ist gerade nicht erreichbar ({status})."; status))),
         s => return Err(Fehler::Antwort(format!("Status {s}"))),
     }
     let mut k = match Knoten::lesen(text) {
@@ -670,7 +671,7 @@ fn auspacken(status: u32, text: &str) -> Erg<(Option<String>, Knoten)> {
     umschlag
         .and_then(|u| u.kinder.iter_mut().find(|k| k.name == "Body"))
         .map(|b| (version, std::mem::take(b)))
-        .ok_or_else(|| Fehler::Antwort("kein EWS".into()))
+        .ok_or_else(|| Fehler::Antwort(t!("kein EWS").into()))
 }
 
 impl Ews {
@@ -703,7 +704,7 @@ impl Ews {
         k.alle("FindItemResponseMessage").into_iter().try_for_each(pruefen)?;
         // Lieber gar nichts zeigen als still etwas weglassen.
         if k.alle("RootFolder").iter().any(|w| !w.wahr_attribut("IncludesLastItemInRange")) {
-            return Err(Fehler::Antwort("mehr als 1000 Termine auf einmal".into()));
+            return Err(Fehler::Antwort(t!("mehr als 1000 Termine auf einmal").into()));
         }
         let mut aus: Vec<_> = k
             .alle("CalendarItem")
@@ -719,7 +720,7 @@ impl Ews {
                 Some(Eintrag {
                     // Ohne Kennung lässt er sich auch nicht öffnen.
                     id: zeigen(t.kind("ItemId")?.attribut("Id")),
-                    titel: if privat { "Privater Termin".into() } else { t.wert(&["Subject"]).into() },
+                    titel: if privat { t!("Privater Termin").into() } else { t.wert(&["Subject"]).into() },
                     ort: zeigen(t.wert(&["Location"])),
                     von: zeit("Start")?,
                     bis: zeit("End")?,
@@ -742,14 +743,14 @@ impl Ews {
     fn ordner_tun(&mut self, was: Befehl, attribute: &str, innen: &str) -> Erg<()> {
         let k = self.fragen(was, attribute, innen)?;
         let a = k.alle(&format!("{}ResponseMessage", was.name()));
-        match pruefen(a.first().ok_or_else(|| Fehler::Antwort("keine Bestätigung".into()))?) {
+        match pruefen(a.first().ok_or_else(|| Fehler::Antwort(t!("keine Bestätigung").into()))?) {
             Err(Fehler::Abgelehnt(c, t)) => Err(match c.as_str() {
                 "ErrorFolderExists" if matches!(was, Befehl::MoveFolder) => {
-                    Fehler::Fehlt("Dort liegt schon ein Ordner mit diesem Namen. Benenne diesen erst um.".into())
+                    Fehler::Fehlt(t!("Dort liegt schon ein Ordner mit diesem Namen. Benenne diesen erst um.").into())
                 }
-                "ErrorFolderExists" => Fehler::Fehlt("Einen Ordner mit diesem Namen gibt es dort schon.".into()),
+                "ErrorFolderExists" => Fehler::Fehlt(t!("Einen Ordner mit diesem Namen gibt es dort schon.").into()),
                 "ErrorDeleteDistinguishedFolder" | "ErrorMoveDistinguishedFolder" => {
-                    Fehler::Fehlt("Diesen Ordner braucht das Postfach, er bleibt.".into())
+                    Fehler::Fehlt(t!("Diesen Ordner braucht das Postfach, er bleibt.").into())
                 }
                 _ => Fehler::Abgelehnt(c, t),
             }),
@@ -760,7 +761,7 @@ impl Ews {
 
 impl Server for Ews {
     fn version(&self) -> String {
-        format!("Exchange {}, Anmeldung: {}", self.version, self.leitung.verfahren())
+        tf!("Exchange {}, Anmeldung: {}", self.version, self.leitung.verfahren())
     }
 
     fn rechner(&self) -> String {
@@ -864,10 +865,11 @@ impl Server for Ews {
         let xml = da.unwrap_or_else(|| LEERE_KATEGORIEN.into());
         let da = Knoten::lesen(xml.trim_start_matches('\u{FEFF}'))?;
         if da.alle("category").iter().any(|k| k.attribut("name").to_lowercase() == name.to_lowercase()) {
-            return Err(Fehler::Fehlt("Die Kategorie gibt es schon.".into()));
+            return Err(Fehler::Fehlt(t!("Die Kategorie gibt es schon.").into()));
         }
-        let (vorn, hinten) = xml.rsplit_once("</categories>").ok_or_else(|| Fehler::Antwort("Kategorien nicht lesbar".into()))?;
-        let nie: String = ["Notes", "Journal", "Contacts", "Tasks", "Calendar", "Mail", ""]
+        let (vorn, hinten) =
+            xml.rsplit_once("</categories>").ok_or_else(|| Fehler::Antwort(t!("Kategorien nicht lesbar").into()))?;
+        let nie: String = ["Notes", "Journal", "Contacts", "Tasks", "Calendar", t!("Mail"), ""]
             .iter()
             .map(|w| format!(r#" lastTimeUsed{w}="1601-01-01T00:00:00.000""#))
             .collect();
@@ -883,7 +885,7 @@ impl Server for Ews {
         );
         let k = self.fragen(befehl, "", &innen)?;
         let alle = k.alle(bestaetigt);
-        pruefen(alle.first().ok_or_else(|| Fehler::Antwort("nichts zur Kategorie".into()))?)
+        pruefen(alle.first().ok_or_else(|| Fehler::Antwort(t!("nichts zur Kategorie").into()))?)
     }
 
     fn mails(&mut self, ordner: &str, ab: usize, anzahl: usize) -> Erg<Stueck> {
@@ -954,7 +956,7 @@ impl Server for Ews {
         // Eine Antwort je Ordner, in der gefragten Reihenfolge.
         let antworten = k.alle("FindItemResponseMessage");
         if antworten.len() != ordner.len() {
-            return Err(Fehler::Antwort("nicht zu jedem Ordner etwas".into()));
+            return Err(Fehler::Antwort(t!("nicht zu jedem Ordner etwas").into()));
         }
         let mut aus = Treffer::default();
         let mut fehler = vec![];
@@ -996,10 +998,12 @@ impl Server for Ews {
         )?;
         k.alle("GetItemResponseMessage").into_iter().try_for_each(pruefen)?;
         let liste = k.alle("Items");
-        let m = liste.first().and_then(|i| i.kinder.first()).ok_or_else(|| Fehler::Antwort("keine Mail".into()))?;
+        let m = liste.first().and_then(|i| i.kinder.first()).ok_or_else(|| Fehler::Antwort(t!("keine Mail").into()))?;
         let leute = |feld: &str| -> Vec<Wer> {
             let alle = m.kind(feld).map_or(vec![], |r| r.alle("Mailbox"));
-            alle.into_iter().map(|b| Wer { name: b.wert(&["Name"]).into(), adresse: b.wert(&["EmailAddress"]).into() }).collect()
+            alle.into_iter()
+                .map(|b| Wer { name: b.wert(&[t!("Name")]).into(), adresse: b.wert(&["EmailAddress"]).into() })
+                .collect()
         };
         let (an, cc, bcc) = (leute("ToRecipients"), leute("CcRecipients"), leute("BccRecipients"));
         let einladung = matches!(m.name.as_str(), "MeetingRequest" | "MeetingCancellation").then(|| self.einladung(id)).flatten();
@@ -1055,7 +1059,7 @@ impl Server for Ews {
             .map(|(a, _)| Anhang {
                 id: a.kind("AttachmentId").map_or("", |i| i.attribut("Id")).into(),
                 // Eine angehängte Mail hat nur ihren Betreff als Namen.
-                name: format!("{}{}", a.wert(&["Name"]), if a.name == "ItemAttachment" { ".eml" } else { "" }),
+                name: format!("{}{}", a.wert(&[t!("Name")]), if a.name == "ItemAttachment" { ".eml" } else { "" }),
                 byte: a.wert(&["Size"]).trim().parse().unwrap_or(0),
             })
             .collect();
@@ -1173,7 +1177,7 @@ impl Server for Ews {
             pruefen(a)?;
         }
         let person = |r: &Knoten| Person {
-            name: r.wert(&["Mailbox", "Name"]).into(),
+            name: r.wert(&["Mailbox", t!("Name")]).into(),
             adresse: r.wert(&["Mailbox", "EmailAddress"]).into(),
             abteilung: r.wert(&["Contact", "Department"]).into(),
             telefon: String::new(),
@@ -1192,7 +1196,7 @@ impl Server for Ews {
         k.kinder.iter().try_for_each(pruefen)?;
         let listen: Vec<String> = k.alle("Address").iter().map(|a| a.wert(&["EmailAddress"]).to_string()).collect();
         if listen.is_empty() {
-            return Err(Fehler::Fehlt("Auf dem Server sind keine Raumlisten angelegt.".into()));
+            return Err(Fehler::Fehlt(t!("Auf dem Server sind keine Raumlisten angelegt.").into()));
         }
         let mut aus: Vec<Raum> = Vec::new();
         for l in listen {
@@ -1203,7 +1207,7 @@ impl Server for Ews {
                 let adresse = r.wert(&["EmailAddress"]).to_string();
                 // Ein Raum darf in mehreren Listen stehen.
                 if !adresse.is_empty() && !aus.iter().any(|x| x.adresse == adresse) {
-                    aus.push(Raum { id: adresse.clone(), name: r.wert(&["Name"]).into(), adresse, info: String::new() });
+                    aus.push(Raum { id: adresse.clone(), name: r.wert(&[t!("Name")]).into(), adresse, info: String::new() });
                 }
             }
         }
@@ -1573,7 +1577,7 @@ mod tests {
         assert_eq!(suchfrage("von: in:ordner"), "");
         assert_eq!(suchfrage("  Schlüssel  KELLER 7"), "schlüssel* keller* 7*");
         // Nichts davon darf Exchange als Befehl verstehen.
-        assert_eq!(suchfrage(r#"from:jana OR "x" - "" a-b"#), r#""from:jana" or* x* "a-b""#);
+        assert_eq!(suchfrage(r#"to:jana OR "x" - "" a-b"#), r#""to:jana" or* x* "a-b""#);
         assert_eq!(suchfrage(r#" "" * "#), "");
 
         let gut = |id: &str, letzte: bool| {

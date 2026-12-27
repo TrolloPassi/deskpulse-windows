@@ -7,6 +7,7 @@ use crate::{
     zeit::{Zeit, Zone},
 };
 use base64::prelude::*;
+use deskpulse_kern::t;
 use deskpulse_kern::{
     gestalt,
     kategorie::Kategorie,
@@ -19,7 +20,7 @@ type Marke = (String, String);
 
 fn marke(k: &Knoten) -> Erg<Marke> {
     let ids = k.alle("ItemId");
-    let i = ids.first().ok_or_else(|| Fehler::Antwort("keine Kennung".into()))?;
+    let i = ids.first().ok_or_else(|| Fehler::Antwort(t!("keine Kennung").into()))?;
     Ok((i.attribut("Id").into(), i.attribut("ChangeKey").into()))
 }
 
@@ -132,11 +133,11 @@ fn je_mail(k: &Knoten, anzahl: usize) -> Erg<Vec<Erg<&Knoten>>> {
         pruefen(m)?;
         // Bricht der Server mittendrin ab, ist das für den Rest nur eine Warnung. Getan ist es trotzdem nicht.
         if m.wert(&["ResponseCode"]) == "ErrorBatchProcessingStopped" {
-            return Err(Fehler::Netz("Der Server hat mittendrin aufgehört.".into()));
+            return Err(Fehler::Netz(t!("Der Server hat mittendrin aufgehört.").into()));
         }
         Ok(m)
     };
-    Ok(a.ok_or_else(|| Fehler::Antwort("keine Bestätigung".into()))?.iter().map(einzeln).collect())
+    Ok(a.ok_or_else(|| Fehler::Antwort(t!("keine Bestätigung").into()))?.iter().map(einzeln).collect())
 }
 
 /// Im Papierkorb liegen auch Termine und Aufgaben. Ohne die Angaben dazu lehnt Exchange sie ab.
@@ -226,7 +227,7 @@ impl Ews {
         );
         let k = self.fragen(Befehl::GetItem, "", &innen)?;
         let darf = |m: &Knoten| match m.alle("EffectiveRights").first() {
-            Some(r) if r.wert(&["Delete"]) == "false" => Err(Fehler::Fehlt("Dafür fehlt dem Konto das Recht.".into())),
+            Some(r) if r.wert(&["Delete"]) == "false" => Err(Fehler::Fehlt(t!("Dafür fehlt dem Konto das Recht.").into())),
             _ => Ok(()),
         };
         Ok(je_mail(&k, ids.len())?.into_iter().map(|m| m.and_then(darf)).collect())
@@ -299,8 +300,11 @@ impl Ews {
     fn aendern_mit(&mut self, kopf: &str, was: Befehl, attribute: &str, innen: &str) -> Erg<Knoten> {
         let k = self.fragen_mit(kopf, was, attribute, innen)?;
         let a = k.alle("ResponseMessages");
-        let a =
-            a.first().map(|r| &r.kinder).filter(|k| !k.is_empty()).ok_or_else(|| Fehler::Antwort("keine Bestätigung".into()))?;
+        let a = a
+            .first()
+            .map(|r| &r.kinder)
+            .filter(|k| !k.is_empty())
+            .ok_or_else(|| Fehler::Antwort(t!("keine Bestätigung").into()))?;
         a.iter().try_for_each(pruefen)?;
         Ok(k)
     }
@@ -312,7 +316,7 @@ impl Ews {
             Err(Fehler::Abgelehnt(c, _)) if c == "ErrorItemNotFound" => {
                 if senden {
                     return Err(Fehler::Fehlt(
-                        "Die alte Mail dazu wurde verschoben oder gelöscht. Schließ hier, dann liegt dein Text bei den Entwürfen und geht von dort hinaus.".into(),
+                        t!("Die alte Mail dazu wurde verschoben oder gelöscht. Schließ hier, dann liegt dein Text bei den Entwürfen und geht von dort hinaus.").into(),
                     ));
                 }
                 None
@@ -414,7 +418,7 @@ impl Ews {
         let daten: String = k.alle("MimeContent").first().map_or("", |m| m.wert(&[])).split_ascii_whitespace().collect();
         match BASE64_STANDARD.decode(daten) {
             Ok(d) if !d.is_empty() => Ok(d),
-            _ => Err(Fehler::Antwort("Mail nicht lesbar".into())),
+            _ => Err(Fehler::Antwort(t!("Mail nicht lesbar").into())),
         }
     }
 
@@ -433,9 +437,9 @@ impl Ews {
             // Eine angehängte Mail kommt als Ganzes, so wie sie auch in einer .eml-Datei steht.
             _ => a.alle("MimeContent").first().copied(),
         });
-        let daten = daten.ok_or_else(|| Fehler::Antwort("Anhang ohne Inhalt".into()))?;
+        let daten = daten.ok_or_else(|| Fehler::Antwort(t!("Anhang ohne Inhalt").into()))?;
         let daten: String = if daten.name == "FileAttachment" { "" } else { daten.wert(&[]) }.split_ascii_whitespace().collect();
-        BASE64_STANDARD.decode(daten).map_err(|_| Fehler::Antwort("Anhang nicht lesbar".into()))
+        BASE64_STANDARD.decode(daten).map_err(|_| Fehler::Antwort(t!("Anhang nicht lesbar").into()))
     }
 }
 

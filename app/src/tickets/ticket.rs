@@ -5,6 +5,7 @@ use deskpulse_kern::{
     datum::{Datum, uhr, uhr_lesen},
     html,
 };
+use deskpulse_kern::{t, tf};
 use deskpulse_konto::zammad::{Artikel, Mehr, Person, Schritt, naechste_mail_an};
 use gpui_kit::base::{
     Theme,
@@ -106,19 +107,16 @@ fn wann(z: Zeit) -> String {
     let heute = jetzt().tag;
     match z.tag {
         t if t == heute => uhr(z.minute),
-        t if t.teile().0 == heute.teile().0 => {
-            let (_, m, tag) = t.teile();
-            format!("{tag}.{m}., {}", uhr(z.minute))
-        }
+        t if t.teile().0 == heute.teile().0 => format!("{}, {}", t.kurz(), uhr(z.minute)),
         t => format!("{t}, {}", uhr(z.minute)),
     }
 }
 
 pub(super) fn groesse(n: u64) -> String {
     match n {
-        n if n < 1_000 => format!("{n} Byte"),
+        n if n < 1_000 => tf!("{n} Byte"; n),
         n if n < 1_000_000 => format!("{} KB", n.div_ceil(1_000)),
-        n => format!("{:.1} MB", n as f64 / 1e6).replace('.', ","),
+        n => deskpulse_kern::sprache::komma(format!("{:.1} MB", n as f64 / 1e6)),
     }
 }
 
@@ -155,7 +153,7 @@ impl TicketSeite {
             self.formular_weglegen(cx);
             // Es wird gerade angelegt. Danach öffnet sich das neue Ticket.
             if self.formular.is_some() {
-                return self.sagen("Das neue Ticket wird noch angelegt.", cx);
+                return self.sagen(t!("Das neue Ticket wird noch angelegt."), cx);
             }
         }
         if self.offen_id() == Some(id) {
@@ -177,7 +175,7 @@ impl TicketSeite {
         let ticket = bekannt.unwrap_or_else(|| Ticket {
             id,
             nummer: String::new(),
-            titel: "Ticket wird geladen.".into(),
+            titel: t!("Ticket wird geladen.").into(),
             firma: String::new(),
             kunde: String::new(),
             lage: Lage::Arbeit,
@@ -195,8 +193,8 @@ impl TicketSeite {
         if self.liste.iter().any(|t| t.id == id) {
             self.zeiger = Some(id);
         }
-        let tag = eingabe("Tag hinzufügen", "", "Tag hinzufügen", window, cx);
-        let punkt = eingabe("Punkt hinzufügen", "", "Punkt hinzufügen", window, cx);
+        let tag = eingabe(t!("Tag hinzufügen"), "", t!("Tag hinzufügen"), window, cx);
+        let punkt = eingabe(t!("Punkt hinzufügen"), "", t!("Punkt hinzufügen"), window, cx);
         let dazu = |e: &Entity<InputState>, tat: fn(String) -> Tat, window: &mut Window, cx: &mut Context<Self>| {
             cx.subscribe_in(e, window, move |this, e, ereignis, window, cx| {
                 if let InputEvent::PressEnter { .. } = ereignis {
@@ -226,9 +224,9 @@ impl TicketSeite {
         });
         self.meldung = None;
         if !self.liegt.is_empty() {
-            self.sagen("Das angefangene Ticket liegt noch unter „Neues Ticket“.", cx);
+            self.sagen(t!("Das angefangene Ticket liegt noch unter „Neues Ticket“."), cx);
         } else if let Some((_, weg)) = self.entwuerfe.keys().find(|(t, _)| *t == id) {
-            self.sagen(format!("Hier liegt noch ein Entwurf unter „{}“.", weg.name()), cx);
+            self.sagen(tf!("Hier liegt noch ein Entwurf unter „{}“.", weg.name()), cx);
         }
         self.draht.holen(Auftrag::Ticket(id));
         cx.notify();
@@ -285,12 +283,12 @@ impl TicketSeite {
         let (id, kunde) = (o.ticket.id, o.ticket.kunde_id);
         let blatt = match m {
             Machen::Titel => {
-                let e = eingabe("Titel", &o.ticket.titel, "Titel", window, cx);
+                let e = eingabe(t!("Titel"), &o.ticket.titel, t!("Titel"), window, cx);
                 e.update(cx, |e, cx| e.focus(window, cx));
                 Blatt::Titel(e)
             }
             Machen::Zeit => {
-                let e = eingabe("Minuten", "15", "Minuten", window, cx);
+                let e = eingabe(t!("Minuten"), "15", t!("Minuten"), window, cx);
                 e.update(cx, |e, cx| e.focus(window, cx));
                 Blatt::Zeit(e, None)
             }
@@ -303,7 +301,7 @@ impl TicketSeite {
                 Blatt::Kunde(None)
             }
             _ => {
-                let e = eingabe("Anderes Ticket suchen", "", "Nummer, Kunde oder Wort", window, cx);
+                let e = eingabe(t!("Anderes Ticket suchen"), "", t!("Nummer, Kunde oder Wort"), window, cx);
                 e.update(cx, |e, cx| e.focus(window, cx));
                 let abo = cx.subscribe_in(&e, window, |this, e, ereignis, window, cx| {
                     if let InputEvent::Change = ereignis {
@@ -357,8 +355,8 @@ impl TicketSeite {
     pub(super) fn warten_fragen(&mut self, status: u64, window: &mut Window, cx: &mut Context<Self>) {
         let Some(o) = &self.offen else { return };
         let bis = o.ticket.warten.filter(|w| *w > jetzt()).unwrap_or_else(|| zammad::morgen(jetzt()));
-        let tag = eingabe("Tag", &bis.tag.to_string(), "24.12.2026", window, cx);
-        let uhrzeit = eingabe("Uhrzeit", &uhr(bis.minute), "8:00", window, cx);
+        let tag = eingabe(t!("Tag"), &bis.tag.to_string(), "24.12.2026", window, cx);
+        let uhrzeit = eingabe(t!("Uhrzeit"), &uhr(bis.minute), "8:00", window, cx);
         tag.update(cx, |e, cx| e.focus(window, cx));
         self.blatt_setzen(Blatt::Warten { status, tag, uhrzeit, fehler: None });
     }
@@ -377,7 +375,7 @@ impl TicketSeite {
             Some(Blatt::Zeit(e, fehler)) => match lesen(e).parse::<u32>() {
                 Ok(n) if (1..=6_000).contains(&n) => Tat::Zeit(n),
                 _ => {
-                    *fehler = Some("Gib eine ganze Zahl ein.".into());
+                    *fehler = Some(t!("Gib eine ganze Zahl ein.").into());
                     return cx.notify();
                 }
             },
@@ -388,11 +386,11 @@ impl TicketSeite {
                 match bis {
                     Some(b) if b > jetzt() => Tat::Aendern(Aenderung::Status(*status, Some(b))),
                     Some(_) => {
-                        *fehler = Some("Das ist schon vorbei.".into());
+                        *fehler = Some(t!("Das ist schon vorbei.").into());
                         return cx.notify();
                     }
                     None => {
-                        *fehler = Some("Schreib den Tag wie 24.12.2026 und die Uhrzeit wie 8:00.".into());
+                        *fehler = Some(t!("Schreib den Tag wie 24.12.2026 und die Uhrzeit wie 8:00.").into());
                         return cx.notify();
                     }
                 }
@@ -413,19 +411,19 @@ impl TicketSeite {
             .makros
             .iter()
             .filter(|m| m.gruppen.is_empty() || m.gruppen.contains(&t.gruppe))
-            .map(|m| Punkt::neu(zeichen::BLITZ, format!("Makro: {}", m.deutsch()), "", Machen::Tat(t.id, Tat::Makro(m.id))))
+            .map(|m| Punkt::neu(zeichen::BLITZ, tf!("Makro: {}", m.deutsch()), "", Machen::Tat(t.id, Tat::Makro(m.id))))
             .collect();
         p.extend([
-            Punkt::neu(zeichen::STIFT, "Titel ändern", "", Machen::Titel),
-            Punkt::neu(zeichen::VERKNUEPFEN, "Mit Ticket verknüpfen", "", Machen::Verknuepfen),
-            Punkt::neu(zeichen::ZUSAMMEN, "Zusammenführen", "", Machen::Zusammen),
-            Punkt::neu(zeichen::UHR, "Zeit erfassen", "", Machen::Zeit),
-            Punkt::neu(zeichen::VERLAUF, "Änderungsverlauf", "", Machen::Verlauf),
-            Punkt::neu(zeichen::SPRECHEN, "Öffentliche Notiz", "", Machen::Schreiben(Weg::Offen)),
-            Punkt::neu(zeichen::TELEFON, "Telefonat festhalten", "", Machen::Schreiben(Weg::Telefon)),
+            Punkt::neu(zeichen::STIFT, t!("Titel ändern"), "", Machen::Titel),
+            Punkt::neu(zeichen::VERKNUEPFEN, t!("Mit Ticket verknüpfen"), "", Machen::Verknuepfen),
+            Punkt::neu(zeichen::ZUSAMMEN, t!("Zusammenführen"), "", Machen::Zusammen),
+            Punkt::neu(zeichen::UHR, t!("Zeit erfassen"), "", Machen::Zeit),
+            Punkt::neu(zeichen::VERLAUF, t!("Änderungsverlauf"), "", Machen::Verlauf),
+            Punkt::neu(zeichen::SPRECHEN, t!("Öffentliche Notiz"), "", Machen::Schreiben(Weg::Offen)),
+            Punkt::neu(zeichen::TELEFON, t!("Telefonat festhalten"), "", Machen::Schreiben(Weg::Telefon)),
         ]);
         if self.seite.is_some() {
-            p.push(Punkt::neu(zeichen::NETZ, "In Zammad öffnen", "", Machen::ImBrowser(t.id)));
+            p.push(Punkt::neu(zeichen::NETZ, t!("In Zammad öffnen"), "", Machen::ImBrowser(t.id)));
         }
         p
     }
@@ -445,19 +443,19 @@ impl TicketSeite {
             Some(i) => self.tisch.status.iter().find(|w| w.id == i).map_or(String::new(), |w| w.deutsch()),
             None => self.tisch.status_name(t),
         };
-        let gruppe_name = self.tisch.gruppe(gruppe.unwrap_or(t.gruppe)).map_or("Unbekannt".into(), |g| g.deutsch());
+        let gruppe_name = self.tisch.gruppe(gruppe.unwrap_or(t.gruppe)).map_or(t!("Unbekannt").into(), |g| g.deutsch());
         let mut zeiten = vec![];
         if t.lage != Lage::Geloest {
             if let Some(f) = t.frist {
                 let (text, spaet) = zammad::frist(jetzt(), f);
-                zeiten.push((format!("Antwort {text}"), spaet));
+                zeiten.push((tf!("Antwort {text}"; text), spaet));
             }
         }
         if let Some(w) = t.warten {
             zeiten.push(if w > jetzt() {
-                (format!("Wartet bis {}", w.text()), false)
+                (tf!("Wartet bis {}", w.text()), false)
             } else {
-                (format!("Wartezeit ist seit {} um", w.text()), true)
+                (tf!("Wartezeit ist seit {} um", w.text()), true)
             });
         }
         let von = [t.von(), t.schild()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ");
@@ -478,7 +476,7 @@ impl TicketSeite {
                     .items_center()
                     .gap(px(ABSTAND_S))
                     .when(schmal, |d| {
-                        d.child(band_knopf("zurueck", zeichen::LINKS, "Zurück zur Liste", "Esc", false, cx).on_click(
+                        d.child(band_knopf("zurueck", zeichen::LINKS, t!("Zurück zur Liste"), t!("Esc"), false, cx).on_click(
                             cx.listener(|this, _, window, cx| {
                                 this.entwurf_merken(cx);
                                 (this.schreiben, this.offen) = (None, None);
@@ -495,7 +493,7 @@ impl TicketSeite {
                             .child(satz("von", von, SCHRIFT_SECONDARY, s.soft)),
                     )
                     .child(
-                        band_knopf("details", zeichen::SEITE, "Details", "", !schmal, cx)
+                        band_knopf("details", zeichen::SEITE, t!("Details"), "", !schmal, cx)
                             .aria_expanded(self.details_an.unwrap_or(details))
                             .when(self.details_an.unwrap_or(details), |b| b.bg(s.hauch(0.16)))
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -512,7 +510,7 @@ impl TicketSeite {
                         .gap(px(ABSTAND_XS))
                         .child(self.waehler(
                             "w-status",
-                            "Status",
+                            t!("Status"),
                             status_name,
                             status.is_some(),
                             move |this| {
@@ -521,7 +519,7 @@ impl TicketSeite {
                                 this.tisch
                                     .waehlbar(da)
                                     .map(|w| {
-                                        let taste = if w.wartet() { "bis …" } else { "" };
+                                        let taste = if w.wartet() { t!("bis …") } else { "" };
                                         Punkt::neu(haken(w.id == da), w.deutsch(), taste, Machen::Status(id, w.id))
                                     })
                                     .collect()
@@ -530,7 +528,7 @@ impl TicketSeite {
                         ))
                         .child(self.waehler(
                             "w-prio",
-                            "Priorität",
+                            t!("Priorität"),
                             self.tisch.prio_name(prio.unwrap_or(t.prio)),
                             prio.is_some(),
                             move |this| {
@@ -542,7 +540,7 @@ impl TicketSeite {
                         ))
                         .child(self.waehler(
                             "w-wer",
-                            "Bearbeiter",
+                            t!("Bearbeiter"),
                             self.tisch.besitzer(wer.unwrap_or(t.besitzer)),
                             wer.is_some(),
                             move |this| {
@@ -554,7 +552,7 @@ impl TicketSeite {
                         .when(self.tisch.gruppen.len() > 1, |d| {
                             d.child(self.waehler(
                                 "w-gruppe",
-                                "Gruppe",
+                                t!("Gruppe"),
                                 gruppe_name,
                                 gruppe.is_some(),
                                 move |this| {
@@ -586,7 +584,8 @@ impl TicketSeite {
 
     fn blatt_flaeche(&self, b: &Blatt, s: Stil, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let zu = |cx: &mut Context<Self>| {
-            knopf("blatt-zu", "Schließen", Art::Ruhig, cx).on_click(cx.listener(|this, _, window, cx| this.blatt_zu(window, cx)))
+            knopf("blatt-zu", t!("Schließen"), Art::Ruhig, cx)
+                .on_click(cx.listener(|this, _, window, cx| this.blatt_zu(window, cx)))
         };
         let fertig = |text: &'static str, art: Art, cx: &mut Context<Self>| {
             knopf("blatt-fertig", text, art, cx).on_click(cx.listener(|this, _, window, cx| this.blatt_fertig(window, cx)))
@@ -621,35 +620,35 @@ impl TicketSeite {
             }));
         match b {
             Blatt::Titel(e) => d
-                .child(name("Titel ändern"))
+                .child(name(t!("Titel ändern")))
                 .child(eingabefeld(e, window, cx).bg(s.surface))
-                .child(reihe().child(zu(cx)).child(fertig("Sichern", Art::Gewaehlt, cx))),
+                .child(reihe().child(zu(cx)).child(fertig(t!("Sichern"), Art::Gewaehlt, cx))),
             Blatt::Zeit(e, f) => d
-                .child(name("Zeit erfassen"))
+                .child(name(t!("Zeit erfassen")))
                 .child(satz(
                     "zeit-text",
-                    "Zammad zählt in der Einheit, die ihr dort eingestellt habt, meist Minuten.",
+                    t!("Zammad zählt in der Einheit, die ihr dort eingestellt habt, meist Minuten."),
                     SCHRIFT_SMALL,
                     s.soft,
                 ))
                 .children(klage(f))
                 .child(reihe().child(eingabefeld(e, window, cx).bg(s.surface).w(px(110.))).child(zu(cx)).child(fertig(
-                    "Sichern",
+                    t!("Sichern"),
                     Art::Gewaehlt,
                     cx,
                 ))),
             Blatt::Warten { tag, uhrzeit, fehler, .. } => {
-                d.child(name("Bis wann soll es warten?")).children(klage(fehler)).child(
+                d.child(name(t!("Bis wann soll es warten?"))).children(klage(fehler)).child(
                     reihe()
-                        .child(feld("Tag", tag, window, cx).w(px(130.)))
-                        .child(feld("Uhrzeit", uhrzeit, window, cx).w(px(90.)))
+                        .child(feld(t!("Tag"), tag, window, cx).w(px(130.)))
+                        .child(feld(t!("Uhrzeit"), uhrzeit, window, cx).w(px(90.)))
                         .child(zu(cx))
-                        .child(fertig("Warten", Art::Gewaehlt, cx)),
+                        .child(fertig(t!("Warten"), Art::Gewaehlt, cx)),
                 )
             }
             Blatt::Verlauf(l) => d
-                .child(div().flex().items_center().child(name("Änderungsverlauf").flex_1()).child(zu(cx)))
-                .children(warten_text(l, "Noch keine Änderungen.", s))
+                .child(div().flex().items_center().child(name(t!("Änderungsverlauf")).flex_1()).child(zu(cx)))
+                .children(warten_text(l, t!("Noch keine Änderungen."), s))
                 .children(gut(l).iter().enumerate().map(|(i, x)| {
                     div()
                         .flex()
@@ -665,34 +664,34 @@ impl TicketSeite {
                 })),
             Blatt::Kunde(l) => {
                 let offen = self.offen_id();
-                d.child(div().flex().items_center().child(name("Tickets dieses Kunden").flex_1()).child(zu(cx)))
-                    .children(warten_text(l, "Keine weiteren Tickets.", s))
+                d.child(div().flex().items_center().child(name(t!("Tickets dieses Kunden")).flex_1()).child(zu(cx)))
+                    .children(warten_text(l, t!("Keine weiteren Tickets."), s))
                     .children(gut(l).iter().filter(|t| Some(t.id) != offen).take(100).map(|t| {
                         let id = t.id;
                         self.ticketknopf(("kundenticket", id), t, None, s, cx).on_click(Self::klick(Machen::Oeffnen(id), cx))
                     }))
             }
             Blatt::Suche { zusammen: true, ziel: Some(z), .. } => d
-                .child(name("Zusammenführen?"))
+                .child(name(t!("Zusammenführen?")))
                 .child(satz(
                     "zusammen-text",
-                    format!("Alle Beiträge wandern nach {} „{}“. Das lässt sich nicht rückgängig machen.", z.schild(), z.titel),
+                    tf!("Alle Beiträge wandern nach {} „{}“. Das lässt sich nicht rückgängig machen.", z.schild(), z.titel),
                     SCHRIFT_BODY,
                     s.ink,
                 ))
                 .child(
                     reihe()
-                        .child(knopf("doch-nicht", "Zurück", Art::Ruhig, cx).on_click(cx.listener(|this, _, _, cx| {
+                        .child(knopf("doch-nicht", t!("Zurück"), Art::Ruhig, cx).on_click(cx.listener(|this, _, _, cx| {
                             if let Some(Blatt::Suche { ziel, .. }) = this.blatt() {
                                 *ziel = None;
                             }
                             cx.notify();
                         })))
-                        .child(fertig("Zusammenführen", Art::Riskant, cx)),
+                        .child(fertig(t!("Zusammenführen"), Art::Riskant, cx)),
                 ),
             Blatt::Suche { zusammen, eingabe, wort, treffer, .. } => {
                 let (zusammen, ich) = (*zusammen, self.offen_id());
-                d.child(name(if zusammen { "Womit zusammenführen?" } else { "Womit verknüpfen?" }))
+                d.child(name(if zusammen { t!("Womit zusammenführen?") } else { t!("Womit verknüpfen?") }))
                     .child(
                         div()
                             .flex()
@@ -701,7 +700,9 @@ impl TicketSeite {
                             .child(eingabefeld(eingabe, window, cx).bg(s.surface).flex_1().min_w_0())
                             .child(zu(cx)),
                     )
-                    .when(!wort.is_empty(), |d| d.children(warten_text(treffer, "Nichts gefunden. Versuch ein anderes Wort.", s)))
+                    .when(!wort.is_empty(), |d| {
+                        d.children(warten_text(treffer, t!("Nichts gefunden. Versuch ein anderes Wort."), s))
+                    })
                     .children(gut(treffer).iter().filter(|t| Some(t.id) != ich).take(20).map(|t| {
                         let t2 = t.clone();
                         self.ticketknopf(("treffer", t.id), t, None, s, cx).on_click(cx.listener(move |this, _, window, cx| {
@@ -770,7 +771,7 @@ impl TicketSeite {
         let karte = div()
             .id(("artikel", id))
             .role(Role::Article)
-            .aria_label(format!("{}, {art}{}, {zeit}", a.von, if a.intern { ", der Kunde sieht das nicht" } else { "" }))
+            .aria_label(format!("{}, {art}{}, {zeit}", a.von, if a.intern { t!(", der Kunde sieht das nicht") } else { "" }))
             .flex()
             .flex_col()
             .gap(px(ABSTAND_S))
@@ -783,8 +784,8 @@ impl TicketSeite {
                 MouseButton::Right,
                 cx.listener(move |this, e: &MouseDownEvent, window, cx| {
                     let p = vec![
-                        Punkt::neu(zeichen::KOPIEREN, "Text kopieren", "", Machen::Kopieren(text.clone())),
-                        Punkt::neu(zeichen::NEU, "Als neues Ticket abspalten", "", Machen::Abspalten(text.clone(), intern)),
+                        Punkt::neu(zeichen::KOPIEREN, t!("Text kopieren"), "", Machen::Kopieren(text.clone())),
+                        Punkt::neu(zeichen::NEU, t!("Als neues Ticket abspalten"), "", Machen::Abspalten(text.clone(), intern)),
                     ];
                     this.menue_auf(e.position, p, window, cx);
                     cx.stop_propagation();
@@ -801,14 +802,12 @@ impl TicketSeite {
                     .child(kleinzeichen(glyph, 13.).text_color(if a.intern { innen } else { s.soft }))
                     .child(div().text_color(s.ink).font_weight(FontWeight(600.)).child(a.von.clone()))
                     .child(if a.intern {
-                        div().text_color(innen).font_weight(FontWeight(600.)).child(format!("{art}, nur für euch"))
+                        div().text_color(innen).font_weight(FontWeight(600.)).child(tf!("{art}, nur für euch"; art))
                     } else {
                         div().child(art)
                     })
                     .child(zeit)
-                    .when(!a.an.is_empty() && !a.vom_kunden, |d| {
-                        d.child(div().min_w_0().truncate().child(format!("An {}", a.an)))
-                    }),
+                    .when(!a.an.is_empty() && !a.vom_kunden, |d| d.child(div().min_w_0().truncate().child(tf!("An {}", a.an)))),
             )
             .when(!a.text.is_empty(), |d| {
                 d.child(
@@ -824,7 +823,7 @@ impl TicketSeite {
             .when(k.kurz.is_some(), |d| {
                 d.child(
                     div().flex().child(
-                        knopf(("ganz", id), if ganz { "Weniger zeigen" } else { "Ganz zeigen" }, Art::Ruhig, cx)
+                        knopf(("ganz", id), if ganz { t!("Weniger zeigen") } else { t!("Ganz zeigen") }, Art::Ruhig, cx)
                             .h(px(30.))
                             .px(px(14.))
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -851,10 +850,10 @@ impl TicketSeite {
     fn dateiknopf(&self, artikel: u64, f: &Datei, s: Stil, cx: &mut Context<Self>) -> Button {
         let groesse = f.groesse.map_or(String::new(), groesse);
         let nur = ticketdatei::riskant(&f.name);
-        let hilfe = if nur { "Klick speichert die Datei, öffnet sie aber nicht" } else { "Klick öffnet die Datei" };
+        let hilfe = if nur { t!("Klick speichert die Datei, öffnet sie aber nicht") } else { t!("Klick öffnet die Datei") };
         let f2 = f.clone();
         Button::new(("datei", f.id))
-            .accessibility_label(format!("Anhang {}, {groesse}. {hilfe}", f.name))
+            .accessibility_label(tf!("Anhang {}, {groesse}. {hilfe}", f.name; groesse, hilfe))
             .flex()
             .flex_none()
             .max_w_full()
@@ -872,16 +871,21 @@ impl TicketSeite {
             .child(dateischild(&f.name, s))
             .child(div().min_w_0().truncate().child(f.name.clone()))
             .child(div().flex_none().schrift(SCHRIFT_SMALL).text_color(s.soft).child(groesse))
-            .tooltip(kurzhilfe(format!("{hilfe}. Rechtsklick für mehr.")))
+            .tooltip(kurzhilfe(tf!("{hilfe}. Rechtsklick für mehr."; hilfe)))
             .on_click(Self::klick(Machen::DateiOeffnen(artikel, f.clone()), cx))
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, e: &MouseDownEvent, window, cx| {
                     let mut p = vec![];
                     if !nur {
-                        p.push(Punkt::neu(zeichen::OEFFNEN, "Öffnen", "", Machen::DateiOeffnen(artikel, f2.clone())));
+                        p.push(Punkt::neu(zeichen::OEFFNEN, t!("Öffnen"), "", Machen::DateiOeffnen(artikel, f2.clone())));
                     }
-                    p.push(Punkt::neu(zeichen::SPEICHERN, "Speichern unter …", "", Machen::DateiSpeichern(artikel, f2.clone())));
+                    p.push(Punkt::neu(
+                        zeichen::SPEICHERN,
+                        t!("Speichern unter …"),
+                        "",
+                        Machen::DateiSpeichern(artikel, f2.clone()),
+                    ));
                     this.menue_auf(e.position, p, window, cx);
                     cx.stop_propagation();
                 }),
@@ -894,7 +898,7 @@ impl TicketSeite {
         let inhalt = div()
             .id("verlauf")
             .role(Role::Group)
-            .aria_label("Verlauf")
+            .aria_label(t!("Verlauf"))
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&o.rollen)
@@ -902,7 +906,7 @@ impl TicketSeite {
             .pt(px(ABSTAND_XS))
             .pb(px(ABSTAND_M))
             .when(o.artikel.is_none() && o.fehler.is_none(), |d| {
-                d.child(satz("laedt", "Verlauf wird geladen.", SCHRIFT_BODY, s.soft).px(px(ABSTAND_L)))
+                d.child(satz("laedt", t!("Verlauf wird geladen."), SCHRIFT_BODY, s.soft).px(px(ABSTAND_L)))
             })
             .child(
                 div()
@@ -913,7 +917,7 @@ impl TicketSeite {
                     .max_w(px(820.))
                     .when(weg > 0, |d| {
                         d.child(div().flex().justify_center().child(
-                            knopf("aeltere", format!("{weg} ältere zeigen"), Art::Ruhig, cx).on_click(cx.listener(
+                            knopf("aeltere", tf!("{weg} ältere zeigen"; weg), Art::Ruhig, cx).on_click(cx.listener(
                                 |this, _, _, cx| {
                                     if let Some(o) = &mut this.offen {
                                         o.alle = true;
@@ -966,7 +970,7 @@ impl TicketSeite {
             let w = wert.to_string();
             (!wert.is_empty()).then(|| {
                 Button::new(("angabe", i))
-                    .accessibility_label(format!("{name} {wert} kopieren"))
+                    .accessibility_label(tf!("{name} {wert} kopieren"; name, wert))
                     .flex()
                     .w_full()
                     .items_center()
@@ -989,7 +993,7 @@ impl TicketSeite {
         div()
             .id("details-flaeche")
             .role(Role::Group)
-            .aria_label("Details")
+            .aria_label(t!("Details"))
             .size_full()
             .overflow_y_scroll()
             .p(px(ABSTAND_L))
@@ -999,10 +1003,10 @@ impl TicketSeite {
             .rounded(px(ECKE_ROW))
             .bg(s.surface)
             .when(s.kontrast, |d| d.border_1().border_color(s.ink))
-            .when(o.mehr.is_none(), |d| d.child(satz("details-laden", "Details werden geladen.", SCHRIFT_SECONDARY, s.soft)))
+            .when(o.mehr.is_none(), |d| d.child(satz("details-laden", t!("Details werden geladen."), SCHRIFT_SECONDARY, s.soft)))
             .when(o.mehr.is_some(), |d| {
                 d.child(
-                    teil("Kunde")
+                    teil(t!("Kunde"))
                         .child(
                             div()
                                 .flex()
@@ -1018,16 +1022,19 @@ impl TicketSeite {
                                     )
                                 }),
                         )
-                        .children(angabe(1, "E-Mail", mail, cx))
-                        .children(angabe(2, "Telefon", telefon, cx))
-                        .children(angabe(3, "Handy", handy, cx))
+                        .children(angabe(1, t!("E-Mail"), mail, cx))
+                        .children(angabe(2, t!("Telefon"), telefon, cx))
+                        .children(angabe(3, t!("Handy"), handy, cx))
                         .when(!notiz.is_empty(), |d| d.child(satz("kundennotiz", notiz.clone(), SCHRIFT_SMALL, s.soft)))
-                        .child(div().flex().pt(px(4.)).child(
-                            knopf("vom-kunden", "Tickets des Kunden", Art::Ruhig, cx).on_click(Self::klick(Machen::Kunde, cx)),
-                        )),
+                        .child(
+                            div().flex().pt(px(4.)).child(
+                                knopf("vom-kunden", t!("Tickets des Kunden"), Art::Ruhig, cx)
+                                    .on_click(Self::klick(Machen::Kunde, cx)),
+                            ),
+                        ),
                 )
                 .child(
-                    teil("Tags")
+                    teil(t!("Tags"))
                         .child(div().flex().flex_wrap().gap(px(ABSTAND_XS)).children(m.tags.iter().enumerate().map(|(i, t)| {
                             let geht = unterwegs(&|x| *x == Tat::Tag(t.clone(), false));
                             div()
@@ -1039,12 +1046,12 @@ impl TicketSeite {
                                 .when(s.kontrast, |d| d.border_1().border_color(s.ink))
                                 .when(geht, |d| d.opacity(0.5))
                                 .child(satz(("tag", i), t.clone(), SCHRIFT_SECONDARY, s.ink))
-                                .child(weg(("tag-weg", i).into(), format!("Tag {t} entfernen"), Tat::Tag(t.clone(), false), cx))
+                                .child(weg(("tag-weg", i).into(), tf!("Tag {t} entfernen"; t), Tat::Tag(t.clone(), false), cx))
                         })))
                         .child(eingabefeld(&o.tag, window, cx).bg(s.ground)),
                 )
                 .child(
-                    teil("Checkliste")
+                    teil(t!("Checkliste"))
                         .children(m.punkte.iter().map(|p| {
                             let wunsch = o.wunsch(|t| match t {
                                 Tat::PunktSetzen(i, an) if *i == p.id => Some(*an),
@@ -1078,12 +1085,12 @@ impl TicketSeite {
                                         .child(div().flex_1().min_w_0().when(an, |d| d.line_through()).child(p.text.clone()))
                                         .on_click(Self::klick(Machen::Tat(id, Tat::PunktSetzen(p.id, !an)), cx)),
                                 )
-                                .child(weg(("punkt-weg", p.id).into(), format!("{} löschen", p.text), Tat::PunktWeg(p.id), cx))
+                                .child(weg(("punkt-weg", p.id).into(), tf!("{} löschen", p.text), Tat::PunktWeg(p.id), cx))
                         }))
                         .child(eingabefeld(&o.punkt, window, cx).bg(s.ground)),
                 )
                 .child(
-                    teil("Verknüpfungen")
+                    teil(t!("Verknüpfungen"))
                         .children(m.verknuepft.iter().enumerate().map(|(i, v)| {
                             div()
                                 .flex()
@@ -1097,32 +1104,33 @@ impl TicketSeite {
                                 )
                                 .child(weg(
                                     ("loesen", i).into(),
-                                    format!("Verknüpfung mit {} lösen", v.ticket.schild()),
+                                    tf!("Verknüpfung mit {} lösen", v.ticket.schild()),
                                     Tat::Loesen(v.art.clone(), v.ticket.id),
                                     cx,
                                 ))
                         }))
                         .child(
                             div().flex().child(
-                                knopf("verknuepfen", "Ticket verknüpfen", Art::Ruhig, cx)
+                                knopf("verknuepfen", t!("Ticket verknüpfen"), Art::Ruhig, cx)
                                     .on_click(Self::klick(Machen::Verknuepfen, cx)),
                             ),
                         ),
                 )
                 .child(
-                    teil("Mitteilungen")
+                    teil(t!("Mitteilungen"))
                         .child(satz(
                             "abo-text",
                             if abo_an {
-                                "Du hörst, wenn sich hier etwas tut."
+                                t!("Du hörst, wenn sich hier etwas tut.")
                             } else {
-                                "Du hörst nur von deinen eigenen Tickets."
+                                t!("Du hörst nur von deinen eigenen Tickets.")
                             },
                             SCHRIFT_SECONDARY,
                             s.soft,
                         ))
                         .child(div().flex().child({
-                            let b = knopf("abo", if abo_an { "Nicht mehr abonnieren" } else { "Abonnieren" }, Art::Ruhig, cx);
+                            let b =
+                                knopf("abo", if abo_an { t!("Nicht mehr abonnieren") } else { t!("Abonnieren") }, Art::Ruhig, cx);
                             let tat = Tat::Abo(m.abo);
                             if abo.is_some() { b.opacity(0.6) } else { b.on_click(Self::klick(Machen::Tat(id, tat), cx)) }
                         })),
@@ -1181,7 +1189,7 @@ fn gut<T>(l: &Geholt<Vec<T>>) -> &[T] {
 /// Lädt noch, ging schief oder ist leer. Sonst nichts.
 fn warten_text<T>(l: &Geholt<Vec<T>>, leer: &'static str, s: Stil) -> Option<Stateful<Div>> {
     let (text, farbe): (SharedString, _) = match l {
-        None => ("Wird geladen.".into(), s.soft),
+        None => (t!("Wird geladen.").into(), s.soft),
         Some(Err(f)) => (f.clone().into(), s.alert),
         Some(Ok(l)) if l.is_empty() => (leer.into(), s.soft),
         _ => return None,

@@ -1,6 +1,7 @@
 //! Kontakte und das Adressbuch der Firma.
 
 use super::*;
+use deskpulse_kern::t;
 use std::time::{Duration, Instant};
 
 /// Mehr Kontakte auf einmal gibt kaum ein Server her.
@@ -87,7 +88,7 @@ impl Jmap {
                 let buch = alle.iter().find(|b| b["isDefault"] == true).or(alle.first());
                 let buch = buch
                     .map(|b| text(b, "id"))
-                    .ok_or_else(|| Fehler::Fehlt("In diesem Konto gibt es kein Adressbuch.".into()))?;
+                    .ok_or_else(|| Fehler::Fehlt(t!("In diesem Konto gibt es kein Adressbuch.").into()))?;
                 let mut c = json!({"@type": "Card", "version": "1.0", "kind": "individual", "addressBookIds": {buch: true}});
                 aendern(&Value::Null, &Kontakt::default(), n).into_iter().for_each(|(k, v)| c[k] = v);
                 json!({"accountId": k, "create": {"k": c}})
@@ -95,7 +96,7 @@ impl Jmap {
             KontaktTat::Aendern { alt, neu } => {
                 let gefragt = json!({"accountId": k, "ids": [alt.id], "properties": ["emails", "phones", "organizations"]});
                 let a = self.rufen(&[KONTAKTE], &[("ContactCard/get", gefragt)])?;
-                let da = a[0]["list"].get(0).ok_or_else(|| Fehler::Fehlt("Den Kontakt gibt es nicht mehr.".into()))?;
+                let da = a[0]["list"].get(0).ok_or_else(|| Fehler::Fehlt(t!("Den Kontakt gibt es nicht mehr.").into()))?;
                 let was = aendern(da, alt, neu);
                 if was.is_empty() {
                     return Ok(());
@@ -109,7 +110,7 @@ impl Jmap {
 
     /// Der Server findet nur ganze Wörter. „Ja“ soll aber schon Jana finden, darum sucht die App selbst.
     pub(super) fn leute_suchen(&mut self, suche: &str) -> Erg<Vec<Person>> {
-        let k = self.konto(PERSONEN, "Personen")?;
+        let k = self.konto(PERSONEN, t!("Personen"))?;
         let worte: Vec<String> = suche.split_whitespace().map(str::to_lowercase).collect();
         if self.leute.as_ref().is_none_or(|(seit, _)| seit.elapsed() > FRISCH) {
             let da = self.leute_holen(&k, json!({"type": "individual"}))?;

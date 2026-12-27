@@ -2,6 +2,7 @@
 //! Je Zugang läuft ein eigener Faden: Ein Server, der nicht antwortet, hält die anderen nicht auf.
 
 use deskpulse_kern::systeme::{Farm, Maschine, Punkt, Schnappschuss, Seite, Seitenstand, geschafft};
+use deskpulse_kern::{t, tf};
 use deskpulse_konto::{
     Erg, Fehler,
     proxmox::{self, Client, Rahmen, Rechte, Schalten, Vertrauen},
@@ -33,14 +34,14 @@ impl Tat {
     /// Was währenddessen und danach da steht.
     fn worte(&self) -> (&'static str, &'static str) {
         match self {
-            Self::Schalten(Schalten::Starten) => ("Startet", "Läuft"),
-            Self::Schalten(Schalten::Herunterfahren) => ("Fährt herunter", "Ist aus"),
-            Self::Schalten(Schalten::NeuStarten) => ("Startet neu", "Neu gestartet"),
-            Self::Schalten(Schalten::Ausschalten) => ("Wird ausgeschaltet", "Ist aus"),
-            Self::Backup(_) => ("Backup läuft", "Backup ist fertig"),
-            Self::Snapshot(_) => ("Snapshot wird erstellt", "Snapshot ist fertig"),
-            Self::Zurueck(_) => ("Wird zurückgesetzt", "Zurückgesetzt"),
-            Self::Loeschen(_) => ("Snapshot wird gelöscht", "Snapshot ist gelöscht"),
+            Self::Schalten(Schalten::Starten) => (t!("Startet"), t!("Läuft")),
+            Self::Schalten(Schalten::Herunterfahren) => (t!("Fährt herunter"), t!("Ist aus")),
+            Self::Schalten(Schalten::NeuStarten) => (t!("Startet neu"), t!("Neu gestartet")),
+            Self::Schalten(Schalten::Ausschalten) => (t!("Wird ausgeschaltet"), t!("Ist aus")),
+            Self::Backup(_) => (t!("Backup läuft"), t!("Backup ist fertig")),
+            Self::Snapshot(_) => (t!("Snapshot wird erstellt"), t!("Snapshot ist fertig")),
+            Self::Zurueck(_) => (t!("Wird zurückgesetzt"), t!("Zurückgesetzt")),
+            Self::Loeschen(_) => (t!("Snapshot wird gelöscht"), t!("Snapshot ist gelöscht")),
         }
     }
 }
@@ -204,7 +205,7 @@ impl Faden {
             self.sagen(Nachricht::Rechte(rechte));
             self.client = Some(c);
         }
-        self.client.as_mut().ok_or(Fehler::Netz("Nicht verbunden.".into()))
+        self.client.as_mut().ok_or(Fehler::Netz(t!("Nicht verbunden.").into()))
     }
 
     fn erledigen(&mut self, a: Auftrag) -> bool {
@@ -299,13 +300,13 @@ impl Faden {
             // Ein Server nennt keine Aufgabe. Mehr als „angenommen" weiß die App dann nicht.
             Ok(None) => {
                 let t = match tat {
-                    Tat::Schalten(Schalten::NeuStarten) => "Angenommen. Der Server startet jetzt neu.",
-                    _ => "Angenommen. Der Server fährt jetzt herunter.",
+                    Tat::Schalten(Schalten::NeuStarten) => t!("Angenommen. Der Server startet jetzt neu."),
+                    _ => t!("Angenommen. Der Server fährt jetzt herunter."),
                 };
                 self.lauf(&m.id, t, Ausgang::Angenommen, seit, None)
             }
             Err(f @ Fehler::Netz(_)) => {
-                self.lauf(&m.id, format!("{} Ob es geklappt hat, zeigt Proxmox.", f.text()), Ausgang::Fehler, seit, None)
+                self.lauf(&m.id, tf!("{} Ob es geklappt hat, zeigt Proxmox.", f.text()), Ausgang::Fehler, seit, None)
             }
             Err(f) => self.lauf(&m.id, f.text(), Ausgang::Fehler, seit, None),
         }
@@ -349,7 +350,7 @@ impl Faden {
         if l.aussetzer <= if matches!(l.tat, Tat::Zurueck(_)) { 60 } else { 5 } {
             return Some(l);
         }
-        let t = "Die Verbindung ist abgerissen. Ob es geklappt hat, zeigt Proxmox.";
+        let t = t!("Die Verbindung ist abgerissen. Ob es geklappt hat, zeigt Proxmox.");
         self.lauf(&l.m.id, t, Ausgang::Fehler, l.seit, None);
         None
     }
@@ -375,14 +376,14 @@ impl Faden {
             }
             match c.schalten(&l.m, Schalten::Starten) {
                 Ok(Some(id)) => {
-                    (l.id, l.text, l.startet) = (id, "Zurückgesetzt, startet wieder", true);
+                    (l.id, l.text, l.startet) = (id, t!("Zurückgesetzt, startet wieder"), true);
                     self.laeufe.push(l);
                 }
                 r => {
                     let warum = r.err().map_or(String::new(), |f| format!(" {}", f.text()));
                     self.lauf(
                         &l.m.id,
-                        format!("Zurückgesetzt, aber der Start ging nicht.{warum}"),
+                        tf!("Zurückgesetzt, aber der Start ging nicht.{warum}"; warum),
                         Ausgang::Fehler,
                         l.seit,
                         None,
@@ -398,15 +399,15 @@ impl Faden {
         self.stand();
         let fertig = l.tat.worte().1;
         if !gut {
-            let davor = if l.startet { "Zurückgesetzt, aber der Start ging nicht" } else { "Hat nicht geklappt" };
+            let davor = if l.startet { t!("Zurückgesetzt, aber der Start ging nicht") } else { t!("Hat nicht geklappt") };
             self.lauf(&l.m.id, format!("{davor}: {stand}"), Ausgang::Fehler, l.seit, None);
         } else if l.id.split(':').nth(5).is_some_and(|art| art.starts_with("ha")) {
             // Bei Hochverfügbarkeit ist damit nur der Wunsch notiert, geschaltet wird gleich danach.
-            self.lauf(&l.m.id, "An die Hochverfügbarkeit übergeben, das dauert noch kurz", Ausgang::Fertig, l.seit, Some(1.));
+            self.lauf(&l.m.id, t!("An die Hochverfügbarkeit übergeben, das dauert noch kurz"), Ausgang::Fertig, l.seit, Some(1.));
         } else if stand == "OK" {
             self.lauf(&l.m.id, fertig, Ausgang::Fertig, l.seit, Some(1.));
         } else {
-            self.lauf(&l.m.id, format!("{fertig}, mit Warnungen"), Ausgang::Fertig, l.seit, Some(1.));
+            self.lauf(&l.m.id, tf!("{fertig}, mit Warnungen"; fertig), Ausgang::Fertig, l.seit, Some(1.));
         }
     }
 }

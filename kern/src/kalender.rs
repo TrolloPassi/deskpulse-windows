@@ -7,6 +7,7 @@ use crate::{
     datum::{Datum, Minute, TAG_ENDE},
     frei::Punkt,
 };
+use crate::{t, tf};
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -87,7 +88,7 @@ pub struct Platz {
 impl Termin {
     pub fn spanne(&self) -> String {
         use crate::datum::uhr;
-        if self.ganztags { "ganztägig".into() } else { format!("{} bis {}", uhr(self.von), uhr(self.bis)) }
+        if self.ganztags { t!("ganztägig").into() } else { tf!("{} bis {}", uhr(self.von), uhr(self.bis)) }
     }
 }
 
@@ -210,7 +211,7 @@ impl Buch {
                     && self.raeume[raum].in_ort(&m.ort)
             });
             // Exchange ersetzt den Titel im Raum oft durch den Namen dessen, der gebucht hat.
-            let titel = mein.map(|m| m.titel.clone()).unwrap_or(if t.titel.is_empty() { "Belegt".into() } else { t.titel });
+            let titel = mein.map(|m| m.titel.clone()).unwrap_or(if t.titel.is_empty() { t!("Belegt").into() } else { t.titel });
             Termin { titel, ort: name.clone(), kalender: BELEGUNG, ..t }
         });
         let neue = neue.collect();

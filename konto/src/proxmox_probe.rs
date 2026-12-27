@@ -6,6 +6,7 @@ use crate::{
     netz::{Antwort, Frage, Leitung},
 };
 use deskpulse_kern::systeme::{Seite, Seitenstand};
+use deskpulse_kern::t;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -83,7 +84,7 @@ fn felder(text: &str) -> HashMap<String, String> {
 impl Probe {
     pub fn neu(uhr: Box<dyn Fn() -> f64>) -> Self {
         let start = uhr();
-        let snap = ("vor-update".into(), "Vor dem Update auf die neue Version".into(), start - 5.0 * TAG);
+        let snap = ("vor-update".into(), t!("Vor dem Update auf die neue Version").into(), start - 5.0 * TAG);
         Self { uhr, start, arbeiten: vec![], an: HashMap::new(), snaps: HashMap::from([(100, vec![snap])]) }
     }
 
@@ -255,7 +256,7 @@ impl Probe {
         let alte = alte.filter(|_| server == "nord-01").enumerate().map(|(i, beginn)| {
             let gut = i != 3;
             json!({"upid": format!("UPID:nord-01:{beginn}"), "type": "vzdump", "id": "", "starttime": beginn,
-                "endtime": beginn + if gut { 4_300.0 } else { 240.0 }, "status": if gut { "OK" } else { "kein Platz mehr" }})
+                "endtime": beginn + if gut { 4_300.0 } else { 240.0 }, "status": if gut { "OK" } else { t!("kein Platz mehr") }})
         });
         let updates = (server == "nord-02" && !nur_backups).then(|| {
             json!({"upid": "UPID:nord-02:apt", "type": "aptupdate", "id": "", "starttime": nacht + 7_000.0 - TAG,
@@ -293,7 +294,7 @@ pub fn seiten() -> Vec<Seite> {
     [("Webseite", "www.nordwind.example"), ("Kundenportal", "portal.nordwind.example"), ("Webmail", "mail.nordwind.example")]
         .into_iter()
         .zip(1..)
-        .map(|((name, adresse), nr)| Seite { nr, name: name.into(), adresse: adresse.into() })
+        .map(|((name, adresse), nr)| Seite { nr, name: t!(name).into(), adresse: adresse.into() })
         .collect()
 }
 
@@ -304,7 +305,7 @@ pub fn seitenstand(s: &Seite, jetzt: i64) -> Seitenstand {
         2 => (131, 6),
         _ => (62, 48),
     };
-    Seitenstand { ok: true, text: "Erreichbar".into(), millis, ablauf: Some(jetzt + tage * 86_400 + 3_600), fehlt: 0 }
+    Seitenstand { ok: true, text: t!("Erreichbar").into(), millis, ablauf: Some(jetzt + tage * 86_400 + 3_600), fehlt: 0 }
 }
 
 #[cfg(test)]

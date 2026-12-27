@@ -1,5 +1,6 @@
 //! Namen von Dateien, die von fremden Leuten kommen.
 
+use crate::t;
 /// Dateien, die Windows beim Öffnen ausführt, die Einstellungen ändern oder die zu einem fremden Server
 /// führen können. Dem verrät Windows sonst die Anmeldung (Outlook, November 2026). Die speichert die App nur.
 const AUSFUEHRBAR: &str = " \
@@ -37,7 +38,7 @@ pub fn sauberer_name(name: &str) -> String {
     // Punkte und Leerzeichen am Ende schneidet Windows still ab.
     let gut = gut.trim().trim_end_matches(['.', ' ']);
     if gut.is_empty() {
-        return "Datei".into();
+        return t!("Datei").into();
     }
     let (stamm, ende) = match gut.rsplit_once('.') {
         Some((s, e)) if e.chars().count() <= 24 => (s, format!(".{e}")),

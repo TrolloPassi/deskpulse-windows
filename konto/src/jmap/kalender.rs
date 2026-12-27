@@ -10,6 +10,7 @@ use deskpulse_kern::{
     mail::Einladung,
     serie::{Ende, Serie, Takt},
 };
+use deskpulse_kern::{t, tf};
 
 const TAGE: [&str; 7] = ["mo", "tu", "we", "th", "fr", "sa", "su"];
 /// Dafür hat der Standard keine eigenen Werte. Andere sehen dann „beschäftigt“.
@@ -126,7 +127,7 @@ fn eintrag(t: &Value, ich: &str, fremd: bool, zone: Zone) -> Option<Eintrag> {
     let privat = fremd && matches!(text(t, "privacy"), "private" | "secret");
     Some(Eintrag {
         id: if privat { String::new() } else { text(t, "id").into() },
-        titel: if privat { "Privater Termin".into() } else { text(t, "title").into() },
+        titel: if privat { t!("Privater Termin").into() } else { text(t, "title").into() },
         ort: if privat { String::new() } else { ort(t) },
         von,
         bis,
@@ -214,7 +215,7 @@ fn serie_json(s: &Serie) -> Erg<Value> {
             am(&mut r, *t);
             r
         }
-        Takt::MonateAm(..) | Takt::Anders => return Err(Fehler::Fehlt("So eine Serie legt die App nicht an.".into())),
+        Takt::MonateAm(..) | Takt::Anders => return Err(Fehler::Fehlt(t!("So eine Serie legt die App nicht an.").into())),
     };
     match s.ende {
         Ende::Nie => {}
@@ -311,7 +312,7 @@ fn felder(n: &Planung, vorher: Option<&Planung>, zone: Zone) -> Erg<Map<String, 
 /// Bricht es beim Schreiben ab, weiß niemand, ob es ankam. Dann nie so tun, als wäre nichts passiert.
 fn ungewiss(f: Fehler) -> Fehler {
     match f {
-        Fehler::Netz(s) | Fehler::Antwort(s) => Fehler::Netz(format!(
+        Fehler::Netz(s) | Fehler::Antwort(s) => Fehler::Netz(tf!(
             "{}. Vielleicht ist es trotzdem angekommen. Sieh nach, bevor du es noch einmal versuchst.",
             s.trim_end_matches('.')
         )),
@@ -332,7 +333,7 @@ impl Jmap {
         let hat = |k: &&Konto| k.id == konto && k.kann.iter().any(|b| b == KALENDER);
         match self.alle.iter().find(hat) {
             Some(k) => Ok(k.id.clone()),
-            None => self.konto(KALENDER, "Kalender"),
+            None => self.konto(KALENDER, t!("Kalender")),
         }
     }
 
@@ -351,7 +352,7 @@ impl Jmap {
         let a = self.rufen(&[KALENDER], &[("Calendar/get", gefragt)])?;
         let alle = liste(&a[0]["list"]);
         let k = alle.iter().find(|k| k["isDefault"] == true).or(alle.first()).map(|k| text(k, "id").to_string());
-        let k = k.ok_or_else(|| Fehler::Fehlt("In diesem Konto gibt es keinen Kalender.".into()))?;
+        let k = k.ok_or_else(|| Fehler::Fehlt(t!("In diesem Konto gibt es keinen Kalender.").into()))?;
         if eigen {
             self.kalender = Some(k.clone());
         }
@@ -399,7 +400,7 @@ impl Jmap {
     }
 
     fn details(&self, t: &Value, ich: &str, darf: (bool, bool)) -> Erg<Details> {
-        let (von, bis, ganztags) = zeiten(t, self.zone).ok_or_else(|| Fehler::Antwort("ein Termin ohne Uhrzeit".into()))?;
+        let (von, bis, ganztags) = zeiten(t, self.zone).ok_or_else(|| Fehler::Antwort(t!("ein Termin ohne Uhrzeit").into()))?;
         let leitet = leiter(t);
         let ist_leiter = |a: &str| leitet.as_ref().is_some_and(|l| l.eq_ignore_ascii_case(a));
         let gaeste = teilnehmer(t).filter(|(_, p)| !ist_leiter(&adresse(p, "calendarAddress"))).map(|(_, p)| Gast {
@@ -558,7 +559,7 @@ impl Jmap {
     pub(super) fn termin_aendern(&mut self, was: &Tun) -> Erg<()> {
         match was {
             Tun::Anlegen(p) => {
-                let konto = if p.wo.is_empty() { self.konto(KALENDER, "Kalender")? } else { self.fremder_kalender(&p.wo)? };
+                let konto = if p.wo.is_empty() { self.konto(KALENDER, t!("Kalender"))? } else { self.fremder_kalender(&p.wo)? };
                 let mut neu = felder(p, None, self.zone)?;
                 neu.insert("calendarIds".into(), json!({self.haupt(&konto)?: true}));
                 if !p.gaeste.is_empty() {
@@ -658,17 +659,17 @@ impl Jmap {
 
     fn antworten(&mut self, id: &str, umfang: Umfang, zusage: Zusage, text_: &str, vorschlag: Option<Spanne>) -> Erg<()> {
         let (wie, wort) = match zusage {
-            Zusage::Ja => ("accepted", "Zugesagt"),
-            Zusage::Vorbehalt => ("tentative", "Mit Vorbehalt"),
-            Zusage::Nein => ("declined", "Abgelehnt"),
-            Zusage::Offen => return Err(Fehler::Fehlt("Eine Antwort lässt sich nicht zurücknehmen.".into())),
+            Zusage::Ja => ("accepted", t!("Zugesagt")),
+            Zusage::Vorbehalt => ("tentative", t!("Mit Vorbehalt")),
+            Zusage::Nein => ("declined", t!("Abgelehnt")),
+            Zusage::Offen => return Err(Fehler::Fehlt(t!("Eine Antwort lässt sich nicht zurücknehmen.").into())),
         };
         let mut f = self.gemeint(id, umfang)?;
         if f.details.abgesagt {
-            return Err(Fehler::Fehlt("Der Termin wurde abgesagt.".into()));
+            return Err(Fehler::Fehlt(t!("Der Termin wurde abgesagt.").into()));
         }
         if f.details.ich_leite {
-            return Err(Fehler::Fehlt("Das ist dein eigener Termin.".into()));
+            return Err(Fehler::Fehlt(t!("Das ist dein eigener Termin.").into()));
         }
         let ich = self.wer_in(&f.konto);
         let meiner = mein_eintrag(&f.roh, &ich).map(|(k, _)| k.clone());
@@ -700,7 +701,7 @@ impl Jmap {
                 in_serie: false,
                 ..f.details.clone()
             };
-            brief = format!("Mein Vorschlag: {}\n\n{brief}", zeit.einladung(String::new()).wann).trim_end().into();
+            brief = tf!("Mein Vorschlag: {}\n\n{brief}", zeit.einladung(String::new()).wann; brief).trim_end().into();
         }
         // Der Server schickt nur die Antwort selbst. Was man dazu schreibt, geht als Mail hinterher.
         match f.details.organisator {
@@ -713,7 +714,7 @@ impl Jmap {
 
     fn dazu_schreiben(&mut self, an: Vec<String>, betreff: String, text: String) -> Erg<()> {
         let r = self.hinaus(&Ausgang { an, betreff, text, ..Ausgang::default() }, true);
-        r.map_err(|f| Fehler::Fehlt(format!("Der Termin ist erledigt, aber dein Text ging nicht hinaus. {}", f.text())))
+        r.map_err(|f| Fehler::Fehlt(tf!("Der Termin ist erledigt, aber dein Text ging nicht hinaus. {}", f.text())))
     }
 
     fn weiterleiten(&mut self, id: &str, an: &[String], text_: &str) -> Erg<()> {
@@ -743,12 +744,12 @@ impl Jmap {
         };
         let wann = f.details.einladung(String::new()).wann;
         let brief = [text_.trim(), &p.titel, &wann, &p.ort].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n");
-        let mime = dav::einladung_weiter(&self.name, an, &format!("WG: {}", p.titel), &brief, &ics);
+        let mime = dav::einladung_weiter(&self.name, an, &tf!("WG: {}", p.titel), &brief, &ics);
         self.roh_senden(an, &mime).map_err(ungewiss)
     }
 
     pub(super) fn raeume_holen(&mut self) -> Erg<Vec<Raum>> {
-        let k = self.konto(PERSONEN, "Räume")?;
+        let k = self.konto(PERSONEN, t!("Räume"))?;
         let a = self.rufen(
             &[PERSONEN],
             &[
@@ -769,23 +770,23 @@ impl Jmap {
             })
             .collect();
         if aus.is_empty() {
-            return Err(Fehler::Fehlt("Der Server zeigt diesem Konto keine Räume.".into()));
+            return Err(Fehler::Fehlt(t!("Der Server zeigt diesem Konto keine Räume.").into()));
         }
         aus.sort_by_cached_key(|r| r.name.to_lowercase());
         Ok(aus)
     }
 
     pub(super) fn person_id(&mut self, adresse: &str) -> Erg<String> {
-        let k = self.konto(PERSONEN, "Personen")?;
+        let k = self.konto(PERSONEN, t!("Personen"))?;
         let gefragt = json!({"accountId": k, "filter": {"email": adresse}, "limit": 2});
         let a = self.rufen(&[PERSONEN], &[("Principal/query", gefragt)])?;
         let id = a[0]["ids"].get(0).and_then(Value::as_str).map(String::from);
-        id.ok_or_else(|| Fehler::Fehlt("Diese Person kennt der Server nicht.".into()))
+        id.ok_or_else(|| Fehler::Fehlt(t!("Diese Person kennt der Server nicht.").into()))
     }
 
     /// Wann jemand oder ein Raum belegt ist und, wenn der Server es verrät, womit.
     pub(super) fn verfuegbar(&mut self, id: &str, von: Datum, bis: Datum) -> Erg<Vec<(Spanne, Lage, String)>> {
-        let k = self.konto(PERSONEN, "Personen")?;
+        let k = self.konto(PERSONEN, t!("Personen"))?;
         let zone = self.zone;
         let a = self.rufen(
             &[PERSONEN, KALENDER, FREI],
@@ -794,7 +795,7 @@ impl Jmap {
                 json!({"accountId": k, "id": id, "utcStart": Zeit::neu(von, 0).als_utc(zone), "utcEnd": Zeit::neu(bis, 0).als_utc(zone), "showDetails": true, "eventProperties": ["title", "privacy", "keywords"]}),
             )],
         )?;
-        let l = a[0]["list"].as_array().ok_or_else(|| Fehler::Antwort("keine Zeiten".into()))?;
+        let l = a[0]["list"].as_array().ok_or_else(|| Fehler::Antwort(t!("keine Zeiten").into()))?;
         let mut aus = l
             .iter()
             .map(|b| {
@@ -810,7 +811,7 @@ impl Jmap {
                 Some(((lokal(text(b, "utcStart"), zone)?, lokal(text(b, "utcEnd"), zone)?), lage, titel.to_string()))
             })
             .collect::<Option<Vec<_>>>()
-            .ok_or_else(|| Fehler::Antwort("Zeiten nicht lesbar".into()))?;
+            .ok_or_else(|| Fehler::Antwort(t!("Zeiten nicht lesbar").into()))?;
         aus.sort_by_key(|(s, ..)| *s);
         Ok(aus)
     }

@@ -2,6 +2,7 @@
 
 use super::*;
 use deskpulse_kern::ablage;
+use deskpulse_kern::{t, tf};
 use deskpulse_konto::seiten::adresse;
 
 struct Formular {
@@ -68,15 +69,15 @@ impl Webseiten {
             return Ok(());
         }
         let r = datei().and_then(|d| ablage::sichern(&d, &self.liste).ok());
-        r.ok_or("Die Liste ließ sich nicht speichern.".to_string()).inspect_err(|_| self.liste = alt)
+        r.ok_or(t!("Die Liste ließ sich nicht speichern.").to_string()).inspect_err(|_| self.liste = alt)
     }
 }
 
 impl SystemSeite {
     fn seiten_formular(&mut self, x: Option<Seite>, window: &mut Window, cx: &mut Context<Self>) {
         let (nr, a, n) = x.map_or((0, String::new(), String::new()), |x| (x.nr, x.adresse, x.name));
-        let adresse = eingabe("Adresse", &a, "www.firma.example", window, cx);
-        let name = eingabe("Name", &n, "Kann leer bleiben", window, cx);
+        let adresse = eingabe(t!("Adresse"), &a, "www.firma.example", window, cx);
+        let name = eingabe(t!("Name"), &n, t!("Kann leer bleiben"), window, cx);
         let abos = [&adresse, &name]
             .map(|e| {
                 cx.subscribe_in(e, window, |this, _, e, window, cx| match e {
@@ -105,7 +106,7 @@ impl SystemSeite {
         let nr = if f.nr > 0 { f.nr } else { w.liste.iter().map(|x| x.nr).max().unwrap_or(0) + 1 };
         let neu = Seite { nr, name: text(&f.name), adresse: text(&f.adresse) };
         let erg = adresse(&neu.adresse)
-            .map_err(|_| "Die Adresse passt nicht. Schreib sie so: www.firma.example".to_string())
+            .map_err(|_| t!("Die Adresse passt nicht. Schreib sie so: www.firma.example").to_string())
             .and_then(|_| {
                 self.webseiten.aendern(|l| match l.iter_mut().find(|x| x.nr == nr) {
                     Some(x) => *x = neu,
@@ -145,7 +146,7 @@ impl SystemSeite {
             .when(formular.is_none(), |d| {
                 d.child(
                     div().flex().flex_none().child(
-                        knopf("seite-neu", "Webseite hinzufügen", Art::Voll, cx)
+                        knopf("seite-neu", t!("Webseite hinzufügen"), Art::Voll, cx)
                             .on_click(cx.listener(|this, _, window, cx| this.seiten_formular(None, window, cx))),
                     ),
                 )
@@ -155,7 +156,7 @@ impl SystemSeite {
             .child(
                 satz(
                     "seiten-text",
-                    "DeskPulse prüft jede Minute, ob deine Seiten antworten, und warnt 14 Tage bevor ein Zertifikat abläuft.",
+                    t!("DeskPulse prüft jede Minute, ob deine Seiten antworten, und warnt 14 Tage bevor ein Zertifikat abläuft."),
                     SCHRIFT_SECONDARY,
                     s.soft,
                 )
@@ -167,7 +168,7 @@ impl SystemSeite {
                     div()
                         .id("seitenliste")
                         .role(Role::List)
-                        .aria_label("Webseiten")
+                        .aria_label(t!("Webseiten"))
                         .flex()
                         .flex_none()
                         .flex_col()
@@ -198,10 +199,10 @@ impl SystemSeite {
                 .gap(px(ABSTAND_S))
                 .relative()
                 .child(self.ins_bild())
-                .child(ueberschrift("seite-frage", format!("{} entfernen?", x.titel()), SCHRIFT_HEADLINE, 3))
-                .child(satz("seite-fragetext", "DeskPulse schaut dann nicht mehr nach ihr.", SCHRIFT_SECONDARY, s.soft))
+                .child(ueberschrift("seite-frage", tf!("{} entfernen?", x.titel()), SCHRIFT_HEADLINE, 3))
+                .child(satz("seite-fragetext", t!("DeskPulse schaut dann nicht mehr nach ihr."), SCHRIFT_SECONDARY, s.soft))
                 .child(div().flex().flex_wrap().gap(px(10.)).child(self.nein(cx)).child(
-                    knopf("seite-weg", "Entfernen", Art::Riskant, cx).on_click(cx.listener(move |this, _, window, cx| {
+                    knopf("seite-weg", t!("Entfernen"), Art::Riskant, cx).on_click(cx.listener(move |this, _, window, cx| {
                         let w = &mut this.webseiten;
                         w.fragt = None;
                         w.fehler = w.aendern(|l| l.retain(|x| x.nr != nr)).err();
@@ -218,9 +219,9 @@ impl SystemSeite {
         let jetzt = jetzt();
         let stand = self.webseiten.stand.get(&nr);
         let (text, schlecht) = match stand {
-            None => ("Wird geprüft".to_string(), false),
+            None => (t!("Wird geprüft").to_string(), false),
             Some(a) if !a.ok => (a.text.clone(), true),
-            Some(a) => (a.zertifikat(jetzt).unwrap_or("Erreichbar".into()), a.laeuft_ab(jetzt)),
+            Some(a) => (a.zertifikat(jetzt).unwrap_or(t!("Erreichbar").into()), a.laeuft_ab(jetzt)),
         };
         let millis = stand.filter(|a| a.ok).map(|a| format!("{} ms", a.millis));
         let voll = x.clone();
@@ -261,15 +262,17 @@ impl SystemSeite {
             )
             .children(millis.map(|t| div().flex_none().schrift(SCHRIFT_SECONDARY).child(t)))
             .child(
-                klein("seite-aendern", zeichen::STIFT, "Bearbeiten")
+                klein("seite-aendern", zeichen::STIFT, t!("Bearbeiten"))
                     .on_click(cx.listener(move |this, _, window, cx| this.seiten_formular(Some(voll.clone()), window, cx))),
             )
-            .child(klein("seite-loeschen", zeichen::LOESCHEN, "Entfernen").on_click(cx.listener(move |this, _, window, cx| {
-                this.webseiten.fragt = Some(nr);
-                this.hinrollen.set(true);
-                this.abbrechen.focus(window, cx);
-                cx.notify();
-            })))
+            .child(klein("seite-loeschen", zeichen::LOESCHEN, t!("Entfernen")).on_click(cx.listener(
+                move |this, _, window, cx| {
+                    this.webseiten.fragt = Some(nr);
+                    this.hinrollen.set(true);
+                    this.abbrechen.focus(window, cx);
+                    cx.notify();
+                },
+            )))
             .into_any_element()
     }
 
@@ -282,8 +285,8 @@ impl SystemSeite {
                 .child(div().schrift(SCHRIFT_SMALL).text_color(s.soft).child(name))
                 .child(eingabefeld(e, window, cx).bg(s.ground))
         };
-        let felder = [feld("Adresse, ohne etwas davor gilt https", &f.adresse), feld("Name", &f.name)];
-        tafel(("seiten-formular", 0), if f.nr > 0 { "Webseite bearbeiten" } else { "Neue Webseite" }, cx)
+        let felder = [feld(t!("Adresse, ohne etwas davor gilt https"), &f.adresse), feld(t!("Name"), &f.name)];
+        tafel(("seiten-formular", 0), if f.nr > 0 { t!("Webseite bearbeiten") } else { t!("Neue Webseite") }, cx)
             .role(Role::Form)
             .flex_none()
             .max_w(px(560.))
@@ -291,7 +294,7 @@ impl SystemSeite {
             .children(f.fehler.clone().map(|t| satz("seite-fehler", t, SCHRIFT_SECONDARY, s.alert)))
             .child(
                 div().flex().flex_wrap().gap(px(10.)).child(self.nein(cx)).child(
-                    knopf("seite-sichern", "Sichern", Art::Voll, cx)
+                    knopf("seite-sichern", t!("Sichern"), Art::Voll, cx)
                         .on_click(cx.listener(|this, _, window, cx| this.seiten_sichern(window, cx))),
                 ),
             )

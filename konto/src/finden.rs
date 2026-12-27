@@ -8,12 +8,13 @@ use crate::{
     xml::{Knoten, sicher},
     zeit::Zone,
 };
+use deskpulse_kern::{t, tf};
 
 /// Ohne eine einzige Eingabe: Wer bin ich, wo ist mein Postfach, und hinein.
 pub fn exchange(zone: Zone) -> Erg<(Ews, Ich)> {
     let v = Verzeichnis::oeffnen()?;
     let ich = v.ich()?;
-    let mut grund = Fehler::Fehlt("Die Domäne nennt keinen Exchange-Server.".into());
+    let mut grund = Fehler::Fehlt(t!("Die Domäne nennt keinen Exchange-Server.").into());
     for url in v.auskunft()? {
         let r = Adresse::lesen(&url).and_then(|a| {
             let mut w = WinHttp::neu(&a, Anmeldung::Windows)?;
@@ -48,7 +49,7 @@ fn erstes<T>(mut wege: Vec<Adresse>, mut versuch: impl FnMut(&Adresse) -> Erg<T>
             Err(f) => grund = grund.or(Some(f)),
         }
     }
-    Err(grund.unwrap_or(Fehler::Fehlt("Kein Server genannt.".into())))
+    Err(grund.unwrap_or(Fehler::Fehlt(t!("Kein Server genannt.").into())))
 }
 
 /// Postfächer mit vollem Zugriff nennt Exchange hier selbst, so kommen sie auch in Outlook von allein.
@@ -69,7 +70,7 @@ fn fragen(l: &mut dyn Leitung, pfad: &str, adresse: &str) -> Erg<(String, Vec<Ge
     );
     let a = l.senden(&Frage { pfad, inhalt: Some(("text/xml; charset=utf-8", &text)), ..Frage::default() })?;
     if matches!(a.status, 502..=504) {
-        return Err(Fehler::Netz(format!("Exchange ist gerade nicht erreichbar ({}).", a.status)));
+        return Err(Fehler::Netz(tf!("Exchange ist gerade nicht erreichbar ({}).", a.status)));
     }
     if a.status != 200 {
         return Err(Fehler::Antwort(format!("Autodiscover, Status {}", a.status)));
@@ -83,7 +84,7 @@ fn fragen(l: &mut dyn Leitung, pfad: &str, adresse: &str) -> Erg<(String, Vec<Ge
         .map(|p| p.wert(&["EwsUrl"]).trim().to_string())
         .find(|u| !u.is_empty())
         .map(|u| (u, geteilte(&k)))
-        .ok_or_else(|| Fehler::Fehlt("Exchange nennt für dieses Postfach keine Adresse.".into()))
+        .ok_or_else(|| Fehler::Fehlt(t!("Exchange nennt für dieses Postfach keine Adresse.").into()))
 }
 
 #[cfg(test)]

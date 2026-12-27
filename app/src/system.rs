@@ -1,5 +1,6 @@
 //! Was GPUI von Windows nicht liefert, direkt über die Windows-API.
 
+use deskpulse_kern::t;
 use futures::channel::mpsc::UnboundedSender;
 use gpui_kit::Window;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -154,8 +155,8 @@ pub fn beobachten(hwnd: HWND, melden: UnboundedSender<Windows>) {
                 WM_QUERYENDSESSION if ANGEFANGEN.load(Relaxed) > 0 => {
                     let selbst = ANGEFANGEN.load(Relaxed) < BRAUCHT_DICH;
                     let grund =
-                        if selbst { w!("Angefangenes wird gesichert.") } else { w!("Hier ist noch etwas nicht gesichert.") };
-                    let _ = ShutdownBlockReasonCreate(h, grund);
+                        if selbst { t!("Angefangenes wird gesichert.") } else { t!("Hier ist noch etwas nicht gesichert.") };
+                    let _ = ShutdownBlockReasonCreate(h, &windows::core::HSTRING::from(grund));
                     let _ = (*(daten as *const UnboundedSender<Windows>)).unbounded_send(Windows::Ende);
                     return LRESULT(0);
                 }
@@ -296,7 +297,7 @@ pub fn autostart() -> bool {
 
 /// Trägt die App in den Autostart ein oder nimmt sie heraus, nur für den angemeldeten Benutzer.
 pub fn autostart_setzen(an: bool) -> Result<(), String> {
-    let nein = || "Windows lässt das nicht zu. Vielleicht sperrt es eine Richtlinie.".to_string();
+    let nein = || t!("Windows lässt das nicht zu. Vielleicht sperrt es eine Richtlinie.").to_string();
     if aus_store() {
         let a = aufgabe().map_err(|_| nein())?;
         if !an {
@@ -306,7 +307,7 @@ pub fn autostart_setzen(an: bool) -> Result<(), String> {
             Ok(StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy) => Ok(()),
             // Was jemand im Task-Manager ausschaltet, darf keine App wieder einschalten.
             Ok(StartupTaskState::DisabledByUser) => {
-                Err("Im Task-Manager ist der Autostart für DeskPulse aus. Schalte ihn dort wieder ein.".into())
+                Err(t!("Im Task-Manager ist der Autostart für DeskPulse aus. Schalte ihn dort wieder ein.").into())
             }
             _ => Err(nein()),
         };
@@ -335,6 +336,13 @@ pub fn windows_bau() -> String {
     };
     let ende = text.iter().position(|z| *z == 0).unwrap_or(0);
     if r.is_ok() { String::from_utf16_lossy(&text[..ende]) } else { "unbekannt".into() }
+}
+
+/// Ob Windows selbst auf Deutsch ist, egal aus welchem Land.
+pub fn deutsch() -> bool {
+    const DEUTSCH: u16 = 7;
+    // SAFETY: Liest nur eine Zahl.
+    unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() & 0x3ff == DEUTSCH }
 }
 
 /// Wie groß Text sein soll, eingestellt in Windows unter Barrierefreiheit. In Prozent.

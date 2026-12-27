@@ -2,6 +2,7 @@
 //! Nie Betreffe, Namen, Adressen oder Suchwörter. Darum nimmt `zeile` nur Wörter, die fest im Programm stehen.
 
 use crate::datum::Datum;
+use crate::{t, tf};
 
 /// So viele Tage bleibt ein Protokoll liegen, heute zählt mit.
 pub const TAGE: i32 = 7;
@@ -71,13 +72,13 @@ pub fn kuerzen(text: &str, hoechstens: usize) -> String {
 
 /// Die ganze Meldung, so wie sie jemand vor dem Abschicken sieht.
 pub fn bericht(was: &str, technik: &[(&str, String)], protokoll: Option<&str>) -> String {
-    let was = if was.trim().is_empty() { "(Nichts dazu geschrieben)" } else { was.trim() };
+    let was = if was.trim().is_empty() { t!("(Nichts dazu geschrieben)") } else { was.trim() };
     let technik: String = technik.iter().map(|(n, w)| format!("{n}: {w}\n")).collect();
-    let mut aus = format!("Was ging schief?\n{was}\n\nTechnik\n{technik}");
+    let mut aus = tf!("Was ging schief?\n{was}\n\nTechnik\n{technik}"; was, technik);
     if let Some(p) = protokoll {
         let p = kuerzen(p, ZEILEN);
-        aus += "\nProtokoll\n";
-        aus += if p.is_empty() { "(Leer)\n" } else { &p };
+        aus += t!("\nProtokoll\n");
+        aus += if p.is_empty() { t!("(Leer)\n") } else { &p };
     }
     aus
 }

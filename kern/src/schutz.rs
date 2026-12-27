@@ -5,6 +5,7 @@ use crate::{
     html,
     text::{host, zeigbar},
 };
+use crate::{t, tf};
 
 fn domaene(adresse: &str) -> Option<String> {
     let (_, d) = adresse.rsplit_once('@')?;
@@ -89,7 +90,7 @@ pub fn absender(name: &str, adresse: &str, eigene: &[String]) -> Option<String> 
         .filter_map(|w| domaene(w).filter(|n| n.contains('.')).map(|n| (w, n)))
         .find(|(_, n)| !gehoert(n, &d));
     if let Some((w, _)) = im_namen {
-        return Some(format!("Im Namen steht {w}, geschickt hat die Mail aber {adresse}."));
+        return Some(tf!("Im Namen steht {w}, geschickt hat die Mail aber {adresse}."; w, adresse));
     }
     if von_aussen(adresse, eigene) != Some(true) {
         return None;
@@ -98,7 +99,7 @@ pub fn absender(name: &str, adresse: &str, eigene: &[String]) -> Option<String> 
         // Bei sehr kurzen Namen ist ein Buchstabe Unterschied noch kein Zeichen.
         f.split('.').next().is_some_and(|n| n.chars().count() >= 5) && (anblick(&d) == anblick(f) || fast_gleich(&d, f))
     });
-    nachgemacht.map(|f| format!("{d} sieht aus wie {f}, ist aber eine fremde Adresse."))
+    nachgemacht.map(|f| tf!("{d} sieht aus wie {f}, ist aber eine fremde Adresse."; d, f))
 }
 
 /// „sparkasse.de“, aber nicht „Rechnung.pdf“.
@@ -131,13 +132,13 @@ pub fn link(ziel: &str, mail: Option<&str>) -> Option<String> {
     let h = host(ziel)?;
     let platz = ziel.split("://").nth(1).unwrap_or("").split(['/', '?', '#', '\\']).next().unwrap_or("");
     if platz.contains('@') {
-        return Some("Die Adresse täuscht vorne einen anderen Namen vor.".into());
+        return Some(t!("Die Adresse täuscht vorne einen anderen Namen vor.").into());
     }
     if h.split('.').any(|t| t.starts_with("xn--")) || !h.is_ascii() {
-        return Some("Die Adresse enthält Sonderzeichen, die wie andere Buchstaben aussehen können.".into());
+        return Some(t!("Die Adresse enthält Sonderzeichen, die wie andere Buchstaben aussehen können.").into());
     }
     if h.starts_with('[') || h.split('.').all(|t| t.parse::<u8>().is_ok()) {
-        return Some("Der Link nennt nur eine Nummer statt eines Namens.".into());
+        return Some(t!("Der Link nennt nur eine Nummer statt eines Namens.").into());
     }
     // Schreibt die Mail den Namen mit anderen Zeichen, etwa breiten, macht erst der Browser daraus den echten.
     // Aus einem gewöhnlichen Umlaut wird dabei nie ein anderer Name.
@@ -154,7 +155,7 @@ pub fn link(ziel: &str, mail: Option<&str>) -> Option<String> {
         let gezeigt = host(wort).or_else(|| nackt().then(|| host(&format!("https://{wort}")))?)?;
         (gezeigt.contains('.') && !gehoert(&gezeigt, &h) && !gehoert(&gezeigt, &dort)).then_some(gezeigt)
     });
-    falsch.map(|g| format!("Im Text steht {g}, der Link führt aber zu {h}."))
+    falsch.map(|g| tf!("Im Text steht {g}, der Link führt aber zu {h}."; g, h))
 }
 
 #[cfg(test)]

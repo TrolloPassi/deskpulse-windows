@@ -11,6 +11,7 @@ use crate::{
 };
 use base64::prelude::*;
 use deskpulse_kern::{html, text::zeigbar};
+use deskpulse_kern::{t, tf};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -28,7 +29,7 @@ pub fn pruefen(zugang: &Zugang) -> Erg<String> {
 /// Der Fehler als Satz, so wie man ihn hier braucht.
 pub fn satz(f: &Fehler) -> String {
     match f {
-        Fehler::Anmeldung => "Zammad nimmt den Zugang nicht mehr an. Prüfe ihn in den Einstellungen.".into(),
+        Fehler::Anmeldung => t!("Zammad nimmt den Zugang nicht mehr an. Prüfe ihn in den Einstellungen.").into(),
         Fehler::Fehlt(s) => s.clone(),
         Fehler::Abgelehnt(_, s) => s.clone(),
         f => f.text(),
@@ -120,11 +121,11 @@ pub struct Artikel {
 impl Artikel {
     pub fn art_name(&self) -> String {
         match self.art.as_str() {
-            _ if self.intern && self.art == "note" => "Interne Notiz".into(),
-            "email" => "E-Mail".into(),
-            "phone" => "Telefonat".into(),
-            "web" => "Webformular".into(),
-            "note" => "Öffentliche Notiz".into(),
+            _ if self.intern && self.art == "note" => t!("Interne Notiz").into(),
+            "email" => t!("E-Mail").into(),
+            "phone" => t!("Telefonat").into(),
+            "web" => t!("Webformular").into(),
+            "note" => t!("Öffentliche Notiz").into(),
             a => a.to_string(),
         }
     }
@@ -177,23 +178,23 @@ impl Wahl {
 /// Zammad liefert die Werksnamen auf Englisch.
 fn deutsch(name: &str) -> String {
     match name {
-        "new" => "Neu",
-        "open" => "Offen",
-        "pending reminder" => "Wartet auf Erinnerung",
-        "pending close" => "Schließt automatisch",
-        "closed" => "Geschlossen",
-        "merged" => "Zusammengeführt",
-        "1 low" => "Niedrig",
-        "2 normal" => "Normal",
-        "3 high" => "Hoch",
-        "Close & Tag as Spam" => "Schließen und als Spam markieren",
-        "My Assigned Tickets" => "Meine",
-        "Unassigned & Open Tickets" => "Nicht zugewiesen",
-        "My Pending Reached Tickets" => "Meine fälligen",
-        "My Subscribed Tickets" => "Abonniert",
-        "Open Tickets" => "Offen",
-        "Pending Reached Tickets" => "Fällig",
-        "Escalated Tickets" => "Eskaliert",
+        "new" => t!("Neu"),
+        "open" => t!("Offen"),
+        "pending reminder" => t!("Wartet auf Erinnerung"),
+        "pending close" => t!("Schließt automatisch"),
+        "closed" => t!("Geschlossen"),
+        "merged" => t!("Zusammengeführt"),
+        "1 low" => t!("Niedrig"),
+        "2 normal" => t!("Normal"),
+        "3 high" => t!("Hoch"),
+        "Close & Tag as Spam" => t!("Schließen und als Spam markieren"),
+        "My Assigned Tickets" => t!("Meine"),
+        "Unassigned & Open Tickets" => t!("Nicht zugewiesen"),
+        "My Pending Reached Tickets" => t!("Meine fälligen"),
+        "My Subscribed Tickets" => t!("Abonniert"),
+        "Open Tickets" => t!("Offen"),
+        "Pending Reached Tickets" => t!("Fällig"),
+        "Escalated Tickets" => t!("Eskaliert"),
         n => return zeigbar(n),
     }
     .into()
@@ -222,10 +223,10 @@ impl Tisch {
         self.status.iter().find(|w| w.id == t.status).map_or_else(
             || {
                 match t.lage {
-                    Lage::Neu => "Neu",
-                    Lage::Arbeit => "Offen",
-                    Lage::Wartet => "Wartet",
-                    Lage::Geloest => "Geschlossen",
+                    Lage::Neu => t!("Neu"),
+                    Lage::Arbeit => t!("Offen"),
+                    Lage::Wartet => t!("Wartet"),
+                    Lage::Geloest => t!("Geschlossen"),
                 }
                 .into()
             },
@@ -234,7 +235,7 @@ impl Tisch {
     }
 
     pub fn prio_name(&self, id: u64) -> String {
-        self.prios.iter().find(|w| w.id == id).map_or("Unbekannt".into(), Wahl::deutsch)
+        self.prios.iter().find(|w| w.id == id).map_or(t!("Unbekannt").into(), Wahl::deutsch)
     }
 
     /// Die höchste Stufe, im Werk „3 high“.
@@ -244,9 +245,9 @@ impl Tisch {
 
     pub fn besitzer(&self, id: u64) -> String {
         if id <= 1 {
-            return "Niemand".into();
+            return t!("Niemand").into();
         }
-        self.team.iter().find(|p| p.id == id).map_or("Unbekannt".into(), |p| p.name.clone())
+        self.team.iter().find(|p| p.id == id).map_or(t!("Unbekannt").into(), |p| p.name.clone())
     }
 
     pub fn gruppe(&self, id: u64) -> Option<&Wahl> {
@@ -316,11 +317,11 @@ impl Folge {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Geaendert => "Zuletzt geändert",
-            Self::Aelteste => "Älteste zuerst",
-            Self::Prio => "Wichtigste zuerst",
-            Self::Frist => "Frist",
-            Self::Status => "Status",
+            Self::Geaendert => t!("Zuletzt geändert"),
+            Self::Aelteste => t!("Älteste zuerst"),
+            Self::Prio => t!("Wichtigste zuerst"),
+            Self::Frist => t!("Frist"),
+            Self::Status => t!("Status"),
         }
     }
 
@@ -367,9 +368,9 @@ pub struct Verknuepft {
 impl Verknuepft {
     pub fn deutsch(&self) -> &'static str {
         match self.art.as_str() {
-            "parent" => "Übergeordnet",
-            "child" => "Untergeordnet",
-            _ => "Verwandt",
+            "parent" => t!("Übergeordnet"),
+            "child" => t!("Untergeordnet"),
+            _ => t!("Verwandt"),
         }
     }
 }
@@ -415,10 +416,10 @@ impl Weg {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Intern => "Interne Notiz",
-            Self::Mail => "E-Mail an Kunden",
-            Self::Offen => "Öffentliche Notiz",
-            Self::Telefon => "Telefonat",
+            Self::Intern => t!("Interne Notiz"),
+            Self::Mail => t!("E-Mail an Kunden"),
+            Self::Offen => t!("Öffentliche Notiz"),
+            Self::Telefon => t!("Telefonat"),
         }
     }
 
@@ -516,18 +517,18 @@ fn abstand(a: Zeit, b: Zeit) -> i64 {
 
 fn spanne(minuten: i64) -> String {
     match minuten {
-        m if m < 60 => format!("{m} Min."),
-        m if m < 1440 => format!("{} Std.", m / 60),
-        m if m < 2880 => "1 Tag".into(),
-        m => format!("{} Tagen", m / 1440),
+        m if m < 60 => tf!("{m} Min."; m),
+        m if m < 1440 => tf!("{} Std.", m / 60),
+        m if m < 2880 => t!("1 Tag").into(),
+        m => tf!("{} Tagen", m / 1440),
     }
 }
 
 /// Wie lange etwas her ist, kurz genug für die Liste.
 pub fn alter(jetzt: Zeit, z: Zeit) -> String {
     match abstand(z, jetzt) {
-        m if m < 1 => "gerade eben".into(),
-        m if m < 14 * 1440 => format!("vor {}", spanne(m)),
+        m if m < 1 => t!("gerade eben").into(),
+        m if m < 14 * 1440 => tf!("vor {}", spanne(m)),
         _ => z.tag.to_string(),
     }
 }
@@ -535,9 +536,9 @@ pub fn alter(jetzt: Zeit, z: Zeit) -> String {
 /// Wie lange noch Zeit ist, oder seit wann keine mehr. Dahinter, ob es zu spät ist.
 pub fn frist(jetzt: Zeit, z: Zeit) -> (String, bool) {
     match abstand(jetzt, z) {
-        m if m > 0 => (format!("fällig in {}", spanne(m)), false),
-        0 => ("jetzt fällig".into(), true),
-        m => (format!("seit {} fällig", spanne(-m)), true),
+        m if m > 0 => (tf!("fällig in {}", spanne(m)), false),
+        0 => (t!("jetzt fällig").into(), true),
+        m => (tf!("seit {} fällig", spanne(-m)), true),
     }
 }
 
@@ -588,7 +589,7 @@ fn person(v: &Value) -> Person {
     let (vorname, nachname, mail) = (t("firstname"), t("lastname"), t("email"));
     let mut name = format!("{vorname} {nachname}").trim().to_string();
     if name.is_empty() {
-        name = [mail.clone(), t("login"), "Unbekannt".into()].into_iter().find(|n| !n.is_empty()).unwrap_or_default();
+        name = [mail.clone(), t("login"), t!("Unbekannt").into()].into_iter().find(|n| !n.is_empty()).unwrap_or_default();
     }
     Person {
         id: zahl(v, "id"),
@@ -796,7 +797,7 @@ impl Zammad {
         if a.text.trim().is_empty() {
             return Ok(Value::Null);
         }
-        serde_json::from_str(&a.text).map_err(|_| Fehler::Antwort("Unter dieser Adresse läuft kein Zammad.".into()))
+        serde_json::from_str(&a.text).map_err(|_| Fehler::Antwort(t!("Unter dieser Adresse läuft kein Zammad.").into()))
     }
 
     fn holen(&mut self, pfad: &str) -> Erg<Value> {
@@ -828,7 +829,7 @@ impl Zammad {
         Ticket {
             id: zahl(v, "id"),
             nummer: zeigbar(text(v, "number")),
-            titel: if titel.is_empty() { "Ohne Titel".into() } else { titel },
+            titel: if titel.is_empty() { t!("Ohne Titel").into() } else { titel },
             firma: zeigbar(firma),
             kunde: self.namen.get(&kunde_id).cloned().unwrap_or_else(|| zeigbar(text(v, "customer"))),
             lage,
@@ -926,7 +927,7 @@ impl Zammad {
             Ok(a) => Ok(liste(&a).to_vec()),
             // So lehnen ältere ab. Alles andere ist ein Fehler, sonst sähe es aus, als gäbe es keine Tickets.
             Err(Fehler::Fehlt(_)) => Ok(vec![]),
-            Err(Fehler::Abgelehnt(_, t)) if t.starts_with(ABGELEHNT) => Ok(vec![]),
+            Err(Fehler::Abgelehnt(_, t)) if t.starts_with(t!(ABGELEHNT)) => Ok(vec![]),
             Err(f) => Err(f),
         }
     }
@@ -994,7 +995,7 @@ impl Zammad {
 
     fn ticket_da(&mut self, v: &Value) -> Erg<Ticket> {
         if zahl(v, "id") == 0 {
-            return Err(Fehler::Antwort("Das Ticket kam nicht zurück.".into()));
+            return Err(Fehler::Antwort(t!("Das Ticket kam nicht zurück.").into()));
         }
         Ok(self.ticket_aus(v, &Value::Null))
     }
@@ -1072,7 +1073,7 @@ impl Zammad {
     pub fn aendern(&mut self, id: u64, a: &Aenderung) -> Erg<Ticket> {
         let v = self.rufen("PUT", &format!("tickets/{id}?expand=true"), Some(a.felder(self.zone)))?;
         let t = self.ticket_da(&v)?;
-        if a.steht_in(&t) { Ok(t) } else { Err(Fehler::Abgelehnt(String::new(), "Zammad hat das nicht übernommen.".into())) }
+        if a.steht_in(&t) { Ok(t) } else { Err(Fehler::Abgelehnt(String::new(), t!("Zammad hat das nicht übernommen.").into())) }
     }
 
     /// Beitrag und neuer Status gehen zusammen hinaus, damit nie nur die Hälfte ankommt.
@@ -1082,7 +1083,7 @@ impl Zammad {
         let v = self.rufen("PUT", &format!("tickets/{id}?expand=true"), Some(v)).map_err(|f| match f {
             Fehler::Netz(_) => Fehler::Abgelehnt(
                 String::new(),
-                "Die Verbindung brach beim Senden ab. Schau im Verlauf nach, bevor du es noch mal versuchst.".into(),
+                t!("Die Verbindung brach beim Senden ab. Schau im Verlauf nach, bevor du es noch mal versuchst.").into(),
             ),
             f => f,
         })?;
@@ -1110,7 +1111,7 @@ impl Zammad {
         let v = self.rufen("POST", "tickets?expand=true", Some(v)).map_err(|f| match f {
             Fehler::Netz(_) => Fehler::Abgelehnt(
                 String::new(),
-                "Die Verbindung brach ab. Schau in der Liste nach, bevor du es noch mal versuchst.".into(),
+                t!("Die Verbindung brach ab. Schau in der Liste nach, bevor du es noch mal versuchst.").into(),
             ),
             f => f,
         })?;
@@ -1162,7 +1163,7 @@ impl Zammad {
         if text(&a, "result") == "success" {
             return Ok(());
         }
-        Err(Fehler::Abgelehnt(String::new(), "Die beiden Tickets lassen sich nicht zusammenführen.".into()))
+        Err(Fehler::Abgelehnt(String::new(), t!("Die beiden Tickets lassen sich nicht zusammenführen.").into()))
     }
 
     pub fn makro(&mut self, makro: u64, ids: &[u64]) -> Erg<()> {
@@ -1224,14 +1225,14 @@ impl Zammad {
                 id: zahl(v, "id"),
                 ticket: zahl(v, "o_id"),
                 text: match text(v, "type") {
-                    "create" => "Neues Ticket",
-                    "update" => "Geändert",
-                    "reminder_reached" => "Wartezeit ist um",
-                    "escalation" => "Eskaliert",
-                    "escalation_warning" => "Eskaliert bald",
-                    "update.merged_into" => "Zusammengeführt",
-                    "update.reaction" => "Reaktion",
-                    _ => "Neuigkeit",
+                    "create" => t!("Neues Ticket"),
+                    "update" => t!("Geändert"),
+                    "reminder_reached" => t!("Wartezeit ist um"),
+                    "escalation" => t!("Eskaliert"),
+                    "escalation_warning" => t!("Eskaliert bald"),
+                    "update.merged_into" => t!("Zusammengeführt"),
+                    "update.reaction" => t!("Reaktion"),
+                    _ => t!("Neuigkeit"),
                 },
                 gesehen: v["seen"].as_bool().unwrap_or(false),
                 zeit: self.zeit(v, "created_at"),
@@ -1250,19 +1251,19 @@ fn pruefe(status: u32, antwort: &str) -> Erg<()> {
     let nein = |t: String| Err(Fehler::Abgelehnt(String::new(), t));
     match status {
         200..=299 => Ok(()),
-        300..=399 => nein("Der Server leitet weiter. Trag in den Einstellungen die genaue Adresse mit https:// ein.".into()),
+        300..=399 => nein(t!("Der Server leitet weiter. Trag in den Einstellungen die genaue Adresse mit https:// ein.").into()),
         401 => Err(Fehler::Anmeldung),
-        403 => Err(Fehler::Fehlt("Dein Zammad-Konto darf das nicht, oder die Funktion ist in Zammad ausgeschaltet.".into())),
-        404 => Err(Fehler::Fehlt("Zammad hat das nicht gefunden.".into())),
+        403 => Err(Fehler::Fehlt(t!("Dein Zammad-Konto darf das nicht, oder die Funktion ist in Zammad ausgeschaltet.").into())),
+        404 => Err(Fehler::Fehlt(t!("Zammad hat das nicht gefunden.").into())),
         422 => {
             let v: Value = serde_json::from_str(antwort).unwrap_or_default();
             let grund = ["error_human", "error"].iter().map(|n| zeigbar(text(&v, n))).find(|t| !t.is_empty());
-            nein(grund.map_or(format!("{ABGELEHNT}."), |g| format!("{ABGELEHNT}: {g}")))
+            nein(grund.map_or(format!("{}.", t!(ABGELEHNT)), |g| format!("{}: {g}", t!(ABGELEHNT))))
         }
-        429 => nein("Zammad bekommt gerade zu viele Anfragen. Warte kurz.".into()),
+        429 => nein(t!("Zammad bekommt gerade zu viele Anfragen. Warte kurz.").into()),
         // Ob es trotzdem angekommen ist, weiß dann niemand.
-        500..=599 => Err(Fehler::Antwort(format!("Zammad hat mit einem Fehler geantwortet ({status})."))),
-        s => nein(format!("Zammad hat mit einem Fehler geantwortet ({s}).")),
+        500..=599 => Err(Fehler::Antwort(tf!("Zammad hat mit einem Fehler geantwortet ({status})."; status))),
+        s => nein(tf!("Zammad hat mit einem Fehler geantwortet ({s})."; s)),
     }
 }
 
@@ -1270,30 +1271,30 @@ fn schritt(v: &Value) -> Option<String> {
     let (von, nach) = (zeigbar(text(v, "value_from")), zeigbar(text(v, "value_to")));
     let leer = |t: &str| t.is_empty() || t == "-";
     Some(match (text(v, "type"), text(v, "object"), text(v, "attribute")) {
-        ("created", "Ticket", "") => "Ticket angelegt".into(),
-        ("created", "Ticket::Article", "") => "Beitrag geschrieben".into(),
-        ("created", "ChecklistItem" | "Checklist::Item", _) => format!("Checkliste: {nach} ergänzt"),
-        ("added", _, "tag") => format!("Tag {nach} hinzugefügt"),
-        ("removed", _, "tag") => format!("Tag {} entfernt", if nach.is_empty() { von } else { nach }),
+        ("created", "Ticket", "") => t!("Ticket angelegt").into(),
+        ("created", "Ticket::Article", "") => t!("Beitrag geschrieben").into(),
+        ("created", "ChecklistItem" | "Checklist::Item", _) => tf!("Checkliste: {nach} ergänzt"; nach),
+        ("added", _, "tag") => tf!("Tag {nach} hinzugefügt"; nach),
+        ("removed", _, "tag") => tf!("Tag {} entfernt", if nach.is_empty() { von } else { nach }),
         ("updated", _, name) => {
             let wort = match name {
-                "state" => "Status",
-                "priority" => "Priorität",
-                "owner" => "Bearbeiter",
-                "group" => "Gruppe",
-                "title" => "Titel",
-                "customer" => "Kunde",
-                "organization" => "Firma",
+                "state" => t!("Status"),
+                "priority" => t!("Priorität"),
+                "owner" => t!("Bearbeiter"),
+                "group" => t!("Gruppe"),
+                "title" => t!("Titel"),
+                "customer" => t!("Kunde"),
+                "organization" => t!("Firma"),
                 _ => return None,
             };
-            let nach = if leer(&nach) { "niemand".into() } else { deutsch(&nach) };
+            let nach = if leer(&nach) { t!("niemand").into() } else { deutsch(&nach) };
             if leer(&von) { format!("{wort}: {nach}") } else { format!("{wort}: {} → {nach}", deutsch(&von)) }
         }
         ("checklist_item_checked", ..) => {
-            format!("Checkliste: {von} {}", if nach == "true" { "abgehakt" } else { "wieder offen" })
+            tf!("Checkliste: {von} {}", if nach == "true" { t!("abgehakt") } else { t!("wieder offen") }; von)
         }
-        ("merged_into", ..) => "In ein anderes Ticket verschoben".into(),
-        ("received_merge", ..) => "Ein anderes Ticket kam dazu".into(),
+        ("merged_into", ..) => t!("In ein anderes Ticket verschoben").into(),
+        ("received_merge", ..) => t!("Ein anderes Ticket kam dazu").into(),
         _ => return None,
     })
 }

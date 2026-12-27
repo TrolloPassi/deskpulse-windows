@@ -4,6 +4,7 @@ use crate::{
     Erg, Fehler,
     netz::{Adresse, Anmeldung, Frage, Leitung, WinHttp},
 };
+use deskpulse_kern::{t, tf};
 use serde_json::Value;
 
 /// Das Projekt. Knöpfe öffnen nur Seiten darunter, nie eine Adresse aus der Antwort.
@@ -23,9 +24,9 @@ fn fragen(leitung: &mut dyn Leitung, hier: &str) -> Erg<Option<String>> {
         200 => {}
         // Noch nichts veröffentlicht.
         404 => return Ok(None),
-        n => return Err(Fehler::Netz(format!("GitHub antwortet mit {n}."))),
+        n => return Err(Fehler::Netz(tf!("GitHub antwortet mit {n}."; n))),
     }
-    let v: Value = serde_json::from_str(&a.text).map_err(|_| Fehler::Netz("Die Antwort von GitHub passt nicht.".into()))?;
+    let v: Value = serde_json::from_str(&a.text).map_err(|_| Fehler::Netz(t!("Die Antwort von GitHub passt nicht.").into()))?;
     let (Some(da), Some(hier)) = (v["tag_name"].as_str().and_then(zahlen), zahlen(hier)) else { return Ok(None) };
     Ok((da > hier).then(|| format!("{}.{}.{}", da[0], da[1], da[2])))
 }

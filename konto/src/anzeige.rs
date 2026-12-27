@@ -1,6 +1,7 @@
 //! Macht aus dem, was ein Server schickt, das, was die App zeigt.
 
 use crate::{Brief, Eintrag, Kopf, Spanne, zeit::Zeit};
+use deskpulse_kern::t;
 use deskpulse_kern::{
     datum::{Datum, TAG_ENDE, uhr},
     frei::{Lage, Zeitraum},
@@ -17,12 +18,12 @@ fn oder(text: &str, sonst: &str) -> String {
 pub fn mail(k: Kopf, ordner: usize) -> Mail {
     Mail {
         id: k.id,
-        von: oder(&k.von, "(Ohne Absender)"),
+        von: oder(&k.von, t!("(Ohne Absender)")),
         adresse: String::new(),
         an: vec![],
         cc: vec![],
         bcc: vec![],
-        betreff: oder(&k.betreff, "(Ohne Betreff)"),
+        betreff: oder(&k.betreff, t!("(Ohne Betreff)")),
         vorschau: zeigbar(&k.vorschau),
         tag: k.eingang.tag,
         uhr: uhr(k.eingang.minute),
@@ -82,7 +83,7 @@ pub fn termine(eintraege: Vec<Eintrag>, ab: Datum, ende: Datum) -> Vec<Termin> {
     for e in eintraege {
         for (tag, von, bis) in stuecke((e.von, e.bis), ab, ende) {
             let (von, bis) = if e.ganztags { (0, TAG_ENDE) } else { (von, bis) };
-            let titel = oder(&e.titel, "(Ohne Titel)");
+            let titel = oder(&e.titel, t!("(Ohne Titel)"));
             aus.push(Termin {
                 titel,
                 ort: zeigbar(&e.ort),
@@ -108,10 +109,10 @@ pub fn nur_zeiten(zeiten: Vec<Zeitraum>) -> Vec<Eintrag> {
     let eintrag = |t: Zeitraum| {
         let titel = match t.lage {
             Lage::Frei => return None,
-            Lage::Vorbehalt => "Unter Vorbehalt",
-            Lage::Beschaeftigt => "Beschäftigt",
-            Lage::Abwesend => "Abwesend",
-            Lage::Anderswo => "Arbeitet woanders",
+            Lage::Vorbehalt => t!("Unter Vorbehalt"),
+            Lage::Beschaeftigt => t!("Beschäftigt"),
+            Lage::Abwesend => t!("Abwesend"),
+            Lage::Anderswo => t!("Arbeitet woanders"),
         };
         let (von, bis) = (z(t.von), z(t.bis));
         let ganztags = von.minute == 0 && bis.minute == 0 && bis > von;

@@ -6,6 +6,7 @@ use crate::{
     termin::{Details, Gast, Planung, Rolle, Tun, Umfang, Zusage, auf_serie, geaendert, weg},
     zeit::Zeit,
 };
+use deskpulse_kern::t;
 use deskpulse_kern::{
     datum::Datum,
     demo,
@@ -88,7 +89,7 @@ impl Speicher {
                     p.text = "Was steht im Januar an?\nBitte bringt eure Urlaubstage mit.".into();
                 }
                 "Wochenrunde" => {
-                    p.gaeste.splice(0..0, [gast("Pascal Beispiel", "pascal@firma.example", Zusage::Offen), tom()]);
+                    p.gaeste.splice(0..0, [gast(t!("Pascal Beispiel"), "pascal@firma.example", Zusage::Offen), tom()]);
                     p.text = "Kurz reihum: Was läuft, was klemmt?".into();
                     f.d.organisator = Some(jana().wer);
                     (f.d.ich_leite, f.d.meine) = (false, Zusage::Offen);
@@ -197,7 +198,7 @@ impl Server for Speicher {
         Ok(Stueck { ende: true, ..Stueck::default() })
     }
     fn mail(&mut self, _: &str) -> Erg<Brief> {
-        Err(Fehler::Fehlt("Hier gibt es nur Termine.".into()))
+        Err(Fehler::Fehlt(t!("Hier gibt es nur Termine.").into()))
     }
     fn raeume(&mut self) -> Erg<Vec<Raum>> {
         Ok(vec![])
@@ -219,7 +220,7 @@ impl Server for Speicher {
 
     fn zeiten(&mut self, adresse: &str, _: Datum, _: Datum) -> Erg<Vec<Zeitraum>> {
         if demo::leute(adresse).is_empty() {
-            return Err(Fehler::Fehlt("Den Kalender siehst du hier nicht.".into()));
+            return Err(Fehler::Fehlt(t!("Den Kalender siehst du hier nicht.").into()));
         }
         Ok(demo::zeiten(adresse, self.heute))
     }

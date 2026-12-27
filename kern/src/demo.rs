@@ -7,6 +7,7 @@ use crate::{
     mail::{Anhang, Art, Einladung, Fahne, Inhalt, Konto, Mail, Ordner, Postfach, Zusage},
     tag::{self, Sache, Tag},
 };
+use crate::{t, tf};
 
 fn sache(titel: &str, wo: &str, stand: &str, dringend: bool, seit: f32) -> Sache {
     Sache { titel: titel.into(), wo: wo.into(), stand: stand.into(), dringend, seit }
@@ -17,14 +18,15 @@ fn termin(titel: &str, von: f32, bis: f32) -> tag::Termin {
 }
 
 pub fn arbeit() -> Tag {
+    let t = HEUTE.teile().2;
     Tag {
-        datum: "Mittwoch, 23. Dezember".into(),
+        datum: tf!("{}, {t}. {}", crate::datum::wochentag(HEUTE.wochentag()), crate::datum::monat(12); t),
         jetzt: 13.0,
         sachen: vec![
-            sache("Drucker im Lager druckt nicht", "Nordwind, seit 9:10 Uhr", "Dringend", true, 9.2),
-            sache("Neues Notebook für Jana", "Nordwind, seit gestern", "Neu", false, 11.3),
+            sache(t!("Drucker im Lager druckt nicht"), t!("Nordwind, seit 9:10 Uhr"), t!("Dringend"), true, 9.2),
+            sache(t!("Neues Notebook für Jana"), t!("Nordwind, seit gestern"), t!("Neu"), false, 11.3),
         ],
-        termine: vec![termin("Wochenrunde", 14.75, 16.25), termin("Anruf mit Nordwind", 17.5, 18.5)],
+        termine: vec![termin(t!("Wochenrunde"), 14.75, 16.25), termin(t!("Anruf mit Nordwind"), 17.5, 18.5)],
     }
 }
 
@@ -55,25 +57,25 @@ fn konten() -> (Vec<Konto>, Vec<Ordner>) {
     use Art::*;
     let baum: [&[(&str, Art, usize)]; 2] = [
         &[
-            ("Posteingang", Eingang, 0),
-            ("Kunden", Eigen, 1),
+            (t!("Posteingang"), Eingang, 0),
+            (t!("Kunden"), Eigen, 1),
             ("Nordwind", Eigen, 2),
-            ("Gärtnerei Zoë", Eigen, 2),
-            ("Projekte", Eigen, 1),
-            ("Entwürfe", Entwuerfe, 0),
-            ("Gesendete Elemente", Gesendet, 0),
-            ("Archiv", Archiv, 0),
-            ("Junk-E-Mail", Junk, 0),
-            ("Gelöschte Elemente", Geloescht, 0),
+            (t!("Gärtnerei Zoë"), Eigen, 2),
+            (t!("Projekte"), Eigen, 1),
+            (t!("Entwürfe"), Entwuerfe, 0),
+            (t!("Gesendete Elemente"), Gesendet, 0),
+            (t!("Archiv"), Archiv, 0),
+            (t!("Junk-E-Mail"), Junk, 0),
+            (t!("Gelöschte Elemente"), Geloescht, 0),
         ],
         &[
-            ("Posteingang", Eingang, 0),
-            ("Rechnungen", Eigen, 1),
-            ("Entwürfe", Entwuerfe, 0),
-            ("Gesendete Elemente", Gesendet, 0),
-            ("Archiv", Archiv, 0),
-            ("Junk-E-Mail", Junk, 0),
-            ("Gelöschte Elemente", Geloescht, 0),
+            (t!("Posteingang"), Eingang, 0),
+            (t!("Rechnungen"), Eigen, 1),
+            (t!("Entwürfe"), Entwuerfe, 0),
+            (t!("Gesendete Elemente"), Gesendet, 0),
+            (t!("Archiv"), Archiv, 0),
+            (t!("Junk-E-Mail"), Junk, 0),
+            (t!("Gelöschte Elemente"), Geloescht, 0),
         ],
     ];
     let konto = |name: &str, adresse: &str| Konto { name: name.into(), adresse: adresse.into(), zu: false };
@@ -112,16 +114,16 @@ fn mail(i: usize, konten: &[Konto]) -> Mail {
     if i == 1 {
         return Mail {
             id: String::new(),
-            von: "Nordwind Neuigkeiten".into(),
+            von: t!("Nordwind Neuigkeiten").into(),
             adresse: "neues@nordwind.example".into(),
             an: vec![ICH.to_string().into()],
             cc: vec![],
             bcc: vec![],
-            betreff: "Dein Rückblick im Dezember".into(),
-            vorschau: "Zahlen, neue Geräte und die Öffnungszeiten über die Feiertage.".into(),
+            betreff: t!("Dein Rückblick im Dezember").into(),
+            vorschau: t!("Zahlen, neue Geräte und die Öffnungszeiten über die Feiertage.").into(),
             tag,
             uhr,
-            inhalt: Inhalt::Html(HTML_MAIL.into()),
+            inhalt: Inhalt::Html(html_mail().into()),
             gelesen: false,
             fahne: Fahne::Keine,
             beantwortet: false,
@@ -146,11 +148,11 @@ fn mail(i: usize, konten: &[Konto]) -> Mail {
             an: vec![ICH.to_string().into()],
             cc: vec![],
             bcc: vec![],
-            betreff: "Planung fürs neue Jahr".into(),
-            vorschau: "Eine Stunde, danach gibt es Kuchen.".into(),
+            betreff: t!("Planung fürs neue Jahr").into(),
+            vorschau: t!("Eine Stunde, danach gibt es Kuchen.").into(),
             tag,
             uhr,
-            inhalt: Inhalt::Text("Hallo zusammen,\n\neine Stunde für den Plan, danach gibt es Kuchen.\n\nJana".into()),
+            inhalt: Inhalt::Text(t!("Hallo zusammen,\n\neine Stunde für den Plan, danach gibt es Kuchen.\n\nJana").into()),
             gelesen: true,
             fahne: Fahne::Keine,
             beantwortet: false,
@@ -159,7 +161,7 @@ fn mail(i: usize, konten: &[Konto]) -> Mail {
             unterhaltung: String::new(),
             einladung: Some(Einladung {
                 termin: "demo".into(),
-                wann: format!("{}, 10:00 bis 11:00", (HEUTE + 14).lang()),
+                wann: tf!("{}, 10:00 bis 11:00", (HEUTE + 14).lang()),
                 ort: "Elbe".into(),
                 meine: Zusage::Offen,
                 abgesagt: false,
@@ -176,7 +178,9 @@ fn mail(i: usize, konten: &[Konto]) -> Mail {
         };
     }
     let (von, adresse) = LEUTE[i % LEUTE.len()];
+    let von = t!(von);
     let (betreff, satz) = THEMEN[(i / LEUTE.len() + i) % THEMEN.len()];
+    let (betreff, satz) = (t!(betreff), t!(satz));
     // Die ersten Mails liegen im Posteingang, danach verteilt es sich.
     let ordner = if i < 8 { 0 } else { [0, 2, 0, 10, 0, 4, 7, 0, 3, 11, 0, 8, 0, 10, 9][i % 15] };
     let ich = &konten[usize::from(ordner >= 10)].adresse;
@@ -195,14 +199,13 @@ fn mail(i: usize, konten: &[Konto]) -> Mail {
         vorschau: satz.into(),
         tag,
         uhr,
-        inhalt: Inhalt::Text(format!(
+        inhalt: Inhalt::Text(tf!(
             "Hallo Pascal,\n\n{satz}\n\nFalls du Fragen hast, melde dich einfach. Ich bin heute bis 16 Uhr da, \
-             danach erreichst du mich am besten morgen früh.\n\nViele Grüße\n{von}"
-        )),
+             danach erreichst du mich am besten morgen früh.\n\nViele Grüße\n{von}"; satz, von)),
         gelesen: !i.is_multiple_of(5),
         fahne: if i == 3 { Fahne::Offen(None) } else { Fahne::Keine },
         beantwortet: i % 7 == 4,
-        kategorien: if i % 9 == 2 { vec!["Wichtiger Kunde".into()] } else { vec![] },
+        kategorien: if i % 9 == 2 { vec![t!("Wichtiger Kunde").into()] } else { vec![] },
         wichtig: i == 7,
         unterhaltung: String::new(),
         einladung: None,
@@ -213,7 +216,7 @@ fn mail(i: usize, konten: &[Konto]) -> Mail {
         anhang: i % 6 == 3,
         anhaenge: if i % 6 == 3 {
             let a = |name: &str, byte| Anhang { id: String::new(), name: name.into(), byte };
-            vec![a("Angebot Januar.pdf", 130_000), a("Stückliste.xlsx", 24_000), a("Werkbank.jpg", 1_900_000)]
+            vec![a(t!("Angebot Januar.pdf"), 130_000), a(t!("Stückliste.xlsx"), 24_000), a(t!("Werkbank.jpg"), 1_900_000)]
         } else {
             vec![]
         },
@@ -242,31 +245,31 @@ pub fn buch() -> Buch {
         ..Default::default()
     };
     Buch::neu(
-        vec![k("Pascal"), k("Team"), k("Feiertage")],
+        vec![k(t!("Pascal")), k(t!("Team")), k(t!("Feiertage"))],
         vec![
-            r("Elbe", "8 Plätze, Bildschirm"),
-            r("Alster", "6 Plätze, Bildschirm"),
-            r("Weser", "12 Plätze, Kamera"),
-            r("Telefonbox", "1 Platz"),
+            r("Elbe", t!("8 Plätze, Bildschirm")),
+            r("Alster", t!("6 Plätze, Bildschirm")),
+            r("Weser", t!("12 Plätze, Kamera")),
+            r(t!("Telefonbox"), t!("1 Platz")),
         ],
         vec![
-            t(-2, 540, 600, 1, "Wochenstart", "Weser"),
-            t(-2, 780, 840, 0, "Angebot Nordwind", ""),
-            t(-1, 570, 660, 0, "Server umziehen", ""),
-            t(-1, 600, 690, 1, "Bewerbungsgespräch", "Alster"),
-            t(-1, 840, 900, 1, "Technikrunde", "Elbe"),
-            t(0, 540, 570, 1, "Kurz abstimmen", "Elbe"),
-            t(0, 630, 720, 1, "Planung Januar", "Weser"),
-            t(0, 660, 690, 0, "Rückruf Mia Köhler", "Telefonbox"),
-            t(0, 885, 975, 1, "Wochenrunde", "Elbe"),
-            t(0, 1050, 1110, 0, "Anruf mit Nordwind", ""),
-            t(1, 0, 0, 2, "Heiligabend", ""),
-            t(1, 540, 600, 0, "Letzte Sicherung prüfen", ""),
-            t(2, 0, 0, 2, "1. Weihnachtstag", ""),
-            t(3, 0, 0, 2, "2. Weihnachtstag", ""),
-            t(5, 600, 660, 1, "Jahresabschluss", "Weser"),
-            t(6, 780, 870, 0, "Notebook für Jana einrichten", "Lager"),
-            t(9, 0, 0, 2, "Neujahr", ""),
+            t(-2, 540, 600, 1, t!("Wochenstart"), "Weser"),
+            t(-2, 780, 840, 0, t!("Angebot Nordwind"), ""),
+            t(-1, 570, 660, 0, t!("Server umziehen"), ""),
+            t(-1, 600, 690, 1, t!("Bewerbungsgespräch"), "Alster"),
+            t(-1, 840, 900, 1, t!("Technikrunde"), "Elbe"),
+            t(0, 540, 570, 1, t!("Kurz abstimmen"), "Elbe"),
+            t(0, 630, 720, 1, t!("Planung Januar"), "Weser"),
+            t(0, 660, 690, 0, t!("Rückruf Mia Köhler"), t!("Telefonbox")),
+            t(0, 885, 975, 1, t!("Wochenrunde"), "Elbe"),
+            t(0, 1050, 1110, 0, t!("Anruf mit Nordwind"), ""),
+            t(1, 0, 0, 2, t!("Heiligabend"), ""),
+            t(1, 540, 600, 0, t!("Letzte Sicherung prüfen"), ""),
+            t(2, 0, 0, 2, t!("1. Weihnachtstag"), ""),
+            t(3, 0, 0, 2, t!("2. Weihnachtstag"), ""),
+            t(5, 600, 660, 1, t!("Jahresabschluss"), "Weser"),
+            t(6, 780, 870, 0, t!("Notebook für Jana einrichten"), t!("Lager")),
+            t(9, 0, 0, 2, t!("Neujahr"), ""),
         ],
     )
 }
@@ -274,11 +277,15 @@ pub fn buch() -> Buch {
 /// Mit Absicht schwierig: verschachtelte Tabellen, Farben, Skript, Formular und ein Zählbild aus dem Netz.
 pub const HTML_MAIL: &str = include_str!("mail.html");
 
+fn html_mail() -> &'static str {
+    if crate::sprache::englisch() { include_str!("mail.en.html") } else { HTML_MAIL }
+}
+
 /// Das Adressbuch der Demo. Jedes Wort muss vorkommen.
 pub fn leute(text: &str) -> Vec<(&'static str, &'static str)> {
     let text = text.to_lowercase();
     let passt = |(n, a): &(&str, &str)| text.split_whitespace().all(|w| n.to_lowercase().contains(w) || a.contains(w));
-    LEUTE.into_iter().filter(passt).collect()
+    LEUTE.into_iter().map(|(n, a)| (t!(n), a)).filter(passt).collect()
 }
 
 /// Erfundene Zeiten, je Adresse andere: beschäftigt, im Urlaub oder frei.

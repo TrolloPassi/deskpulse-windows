@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::{Aussen, Regel};
+use deskpulse_kern::{t, tf};
 use serde::{Deserialize, Serialize};
 
 const NAME: &str = "deskpulse";
@@ -61,7 +62,7 @@ impl Buch {
 
     fn sieve(&self, ich: &str, zone: Zone) -> Erg<String> {
         // JSON schreibt Zeilenumbrüche als \n, es bleibt also eine Zeile.
-        let mut s = format!("{VORN}{}\r\n", serde_json::to_string(self).map_err(|_| Fehler::Antwort("Regeln".into()))?);
+        let mut s = format!("{VORN}{}\r\n", serde_json::to_string(self).map_err(|_| Fehler::Antwort(t!("Regeln").into()))?);
         s += "require [\"fileinto\", \"mailboxid\", \"special-use\", \"vacation\", \"date\", \"relational\", \"variables\"];\r\nset \"dollar\" \"$\";\r\n";
         if !self.gesperrt.is_empty() {
             let von = zitate(&self.gesperrt);
@@ -115,7 +116,7 @@ impl Buch {
 
 impl Jmap {
     fn sieve_konto(&self) -> Erg<String> {
-        self.konto(SIEVE, "Regeln")
+        self.konto(SIEVE, t!("Regeln"))
     }
 
     /// Was gerade gilt, und die Kennung des Skripts, wenn es schon eins gibt.
@@ -132,7 +133,7 @@ impl Jmap {
         let skript = self.herunterladen(&k, text(s, "blobId"))?;
         // Unlesbar überschriebe sonst alle Regeln mit einer leeren Liste.
         let buch = Buch::lesen(&String::from_utf8_lossy(&skript))
-            .ok_or_else(|| Fehler::Fehlt("Das Skript „deskpulse“ auf dem Server hat jemand von Hand geändert.".into()))?;
+            .ok_or_else(|| Fehler::Fehlt(t!("Das Skript „deskpulse“ auf dem Server hat jemand von Hand geändert.").into()))?;
         Ok((buch, Some(text(s, "id").into()), fremd))
     }
 
@@ -141,7 +142,7 @@ impl Jmap {
         let laeuft = b.fort.an || !b.regeln.is_empty() || !b.gesperrt.is_empty();
         if fremd && laeuft {
             return Err(Fehler::Fehlt(
-                "Auf dem Server läuft schon ein eigenes Sieve-Skript. DeskPulse schaltet es nicht ab.".into(),
+                t!("Auf dem Server läuft schon ein eigenes Sieve-Skript. DeskPulse schaltet es nicht ab.").into(),
             ));
         }
         let skript = b.sieve(&self.name, self.zone)?;
@@ -163,7 +164,7 @@ impl Jmap {
             id: r.id.to_string(),
             name: r.von.clone(),
             an: true,
-            wenn: format!("von {}", r.von),
+            wenn: tf!("von {}", r.von),
             nach: Some(r.nach),
             tut: String::new(),
             rang: i as i32 + 1,
@@ -174,7 +175,7 @@ impl Jmap {
     pub(super) fn regel_dazu(&mut self, von: &str, ordner: &str) -> Erg<()> {
         let (k, nach) = self.trennen(MAIL, ordner)?;
         if k != self.sieve_konto()? {
-            return Err(Fehler::Fehlt("Regeln gehen nur in Ordner deines eigenen Postfachs.".into()));
+            return Err(Fehler::Fehlt(t!("Regeln gehen nur in Ordner deines eigenen Postfachs.").into()));
         }
         let (mut b, id, fremd) = self.buch()?;
         // Zwei Regeln für dieselbe Adresse: Nur die erste liefe je.
@@ -221,7 +222,7 @@ impl Jmap {
     pub(super) fn kategorie_dazu(&mut self, name: &str, farbe: i32) -> Erg<()> {
         let (mut b, id, fremd) = self.buch()?;
         if b.kategorien.iter().any(|(n, _)| n.to_lowercase() == name.trim().to_lowercase()) {
-            return Err(Fehler::Fehlt("Diese Kategorie gibt es schon.".into()));
+            return Err(Fehler::Fehlt(t!("Diese Kategorie gibt es schon.").into()));
         }
         b.kategorien.push((name.trim().into(), farbe));
         self.buch_sichern(&b, id, fremd)
@@ -263,7 +264,7 @@ impl Jmap {
 
     pub(super) fn abwesenheit_setzen(&mut self, a: &Abwesend) -> Erg<()> {
         if a.innen.len().max(a.aussen.len()) > 100_000 {
-            return Err(Fehler::Fehlt("Der Text ist zu lang.".into()));
+            return Err(Fehler::Fehlt(t!("Der Text ist zu lang.").into()));
         }
         let (mut b, id, fremd) = self.buch()?;
         let mut bekannte = vec![];

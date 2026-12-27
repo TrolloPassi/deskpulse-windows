@@ -20,6 +20,7 @@ pub mod protokoll;
 pub mod schreibhilfe;
 pub mod schutz;
 pub mod serie;
+pub mod sprache;
 pub mod suche;
 pub mod systeme;
 pub mod tag;

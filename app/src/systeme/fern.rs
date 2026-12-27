@@ -5,6 +5,7 @@ use deskpulse_kern::{
     ablage,
     fern::{Art as Weg, Rechner, gruppen},
 };
+use deskpulse_kern::{t, tf};
 use deskpulse_konto::fernstart;
 
 const WEGE: [(Weg, &str); 2] = [(Weg::Rdp, "Remotedesktop"), (Weg::Ssh, "SSH")];
@@ -37,11 +38,11 @@ fn datei() -> Option<std::path::PathBuf> {
 
 fn erfunden() -> Vec<Rechner> {
     [
-        ("Empfang", "empfang.nordwind.example", "NORDWIND\\jana", Weg::Rdp, "Büro"),
-        ("Buchhaltung", "buch-01.nordwind.example", "NORDWIND\\jana", Weg::Rdp, "Büro"),
-        ("Lagerplatz 2", "lager-02.nordwind.example:3390", "lager", Weg::Rdp, "Lager"),
-        ("Wiki", "wiki.nordwind.example", "admin", Weg::Ssh, "Server"),
-        ("Backup", "backup.nordwind.example:2222", "admin", Weg::Ssh, "Server"),
+        (t!("Empfang"), "empfang.nordwind.example", "NORDWIND\\jana", Weg::Rdp, t!("Büro")),
+        (t!("Buchhaltung"), "buch-01.nordwind.example", "NORDWIND\\jana", Weg::Rdp, t!("Büro")),
+        (t!("Lagerplatz 2"), "lager-02.nordwind.example:3390", "lager", Weg::Rdp, t!("Lager")),
+        (t!("Wiki"), "wiki.nordwind.example", "admin", Weg::Ssh, "Server"),
+        (t!("Backup"), "backup.nordwind.example:2222", "admin", Weg::Ssh, "Server"),
     ]
     .into_iter()
     .zip(1..)
@@ -71,8 +72,8 @@ impl Fern {
         if !self.echt {
             return Ok(());
         }
-        let datei = datei().ok_or("Windows nennt keinen Ordner zum Speichern.")?;
-        ablage::sichern(&datei, &self.liste).map_err(|_| "Die Liste ließ sich nicht speichern.".into())
+        let datei = datei().ok_or(t!("Windows nennt keinen Ordner zum Speichern."))?;
+        ablage::sichern(&datei, &self.liste).map_err(|_| t!("Die Liste ließ sich nicht speichern.").into())
     }
 
     /// Ändert die Liste nur, wenn das auch auf der Platte ankommt.
@@ -85,10 +86,10 @@ impl Fern {
 
 impl SystemSeite {
     fn fern_formular(&mut self, r: Rechner, window: &mut Window, cx: &mut Context<Self>) {
-        let name = eingabe("Name", &r.name, "Zum Beispiel Empfang", window, cx);
-        let adresse = eingabe("Adresse", &r.adresse, "empfang.firma.example", window, cx);
-        let benutzer = eingabe("Benutzer", &r.benutzer, "Kann leer bleiben", window, cx);
-        let gruppe = eingabe("Gruppe", &r.gruppe, "Kann leer bleiben", window, cx);
+        let name = eingabe(t!("Name"), &r.name, t!("Zum Beispiel Empfang"), window, cx);
+        let adresse = eingabe(t!("Adresse"), &r.adresse, "empfang.firma.example", window, cx);
+        let benutzer = eingabe(t!("Benutzer"), &r.benutzer, t!("Kann leer bleiben"), window, cx);
+        let gruppe = eingabe(t!("Gruppe"), &r.gruppe, t!("Kann leer bleiben"), window, cx);
         let abos = [&name, &adresse, &benutzer, &gruppe]
             .map(|e| {
                 cx.subscribe_in(e, window, |this, _, e, window, cx| match e {
@@ -161,12 +162,12 @@ impl SystemSeite {
         let (wie, titel) = (r.art.name(), r.titel().to_string());
         self.fern.meldung = Some(if !self.fern.echt {
             match r.aufruf() {
-                Ok(_) => (format!("In der Demo startet nichts. Sonst öffnet sich jetzt {wie} für {}.", r.titel()), false),
+                Ok(_) => (tf!("In der Demo startet nichts. Sonst öffnet sich jetzt {wie} für {}.", r.titel(); wie), false),
                 Err(t) => (t.into(), true),
             }
         } else {
             match system::ordner()
-                .ok_or("Windows nennt keinen Ordner zum Speichern.".into())
+                .ok_or(t!("Windows nennt keinen Ordner zum Speichern.").into())
                 .and_then(|o| fernstart::starten(r, &o))
             {
                 Ok(ssh) => {
@@ -176,9 +177,8 @@ impl SystemSeite {
                         std::thread::spawn(move || fertig.send(fernstart::gescheitert(ssh)));
                         cx.spawn(async move |this, cx| {
                             if ende.await == Ok(true) {
-                                let text = format!(
-                                    "SSH zu {titel} kam nicht zustande oder brach ab. Prüfe Adresse, Benutzer und Passwort."
-                                );
+                                let text = tf!(
+                                    "SSH zu {titel} kam nicht zustande oder brach ab. Prüfe Adresse, Benutzer und Passwort."; titel);
                                 let _ = this.update(cx, |this, cx| {
                                     this.fern.meldung = Some((text, true));
                                     cx.notify();
@@ -187,7 +187,7 @@ impl SystemSeite {
                         })
                         .detach();
                     }
-                    (format!("{wie} für {} wird geöffnet.", r.titel()), false)
+                    (tf!("{wie} für {} wird geöffnet.", r.titel(); wie), false)
                 }
                 Err(t) => (t, true),
             }
@@ -222,7 +222,7 @@ impl SystemSeite {
                         .items_center()
                         .gap(px(ABSTAND_M))
                         .when(!leer, |d| d.child(eingabefeld(&self.fern.suche, window, cx).flex_1().min_w(px(180.)).max_w(px(360.))))
-                        .child(knopf("rechner-neu", "Rechner hinzufügen", Art::Voll, cx).on_click(cx.listener(
+                        .child(knopf("rechner-neu", t!("Rechner hinzufügen"), Art::Voll, cx).on_click(cx.listener(
                             |this, _, window, cx| this.fern_formular(Rechner::default(), window, cx),
                         ))),
                 )
@@ -232,12 +232,12 @@ impl SystemSeite {
                 satz("fern-meldung", t, SCHRIFT_BODY, if schlecht { s.alert } else { s.ink }).flex_none()
             }))
             .when(leer, |d| {
-                let t = "Öffne Windows-PCs mit Remotedesktop und Server mit SSH. Das Passwort fragt Windows, die App speichert es nicht.";
+                let t = t!("Öffne Windows-PCs mit Remotedesktop und Server mit SSH. Das Passwort fragt Windows, die App speichert es nicht.");
                 d.child(satz("fern-leer", t, SCHRIFT_BODY, s.soft).max_w(px(720.)))
             })
-            .when(!leer && gruppen.is_empty(), |d| d.child(satz("fern-nichts", "Dazu passt kein Rechner.", SCHRIFT_BODY, s.soft)))
+            .when(!leer && gruppen.is_empty(), |d| d.child(satz("fern-nichts", t!("Dazu passt kein Rechner."), SCHRIFT_BODY, s.soft)))
             .children(gruppen.into_iter().enumerate().map(|(i, (name, l))| {
-                let titel = if name.is_empty() { "Ohne Gruppe".to_string() } else { name.to_string() };
+                let titel = if name.is_empty() { t!("Ohne Gruppe").to_string() } else { name.to_string() };
                 div()
                     .flex()
                     .flex_none()
@@ -267,16 +267,16 @@ impl SystemSeite {
                 .gap(px(ABSTAND_S))
                 .relative()
                 .child(self.ins_bild())
-                .child(ueberschrift("rechner-frage", format!("{} entfernen?", r.titel()), SCHRIFT_HEADLINE, 3))
+                .child(ueberschrift("rechner-frage", tf!("{} entfernen?", r.titel()), SCHRIFT_HEADLINE, 3))
                 .child(satz(
                     "rechner-fragetext",
-                    "Am Rechner ändert sich nichts. Nur der Eintrag verschwindet.",
+                    t!("Am Rechner ändert sich nichts. Nur der Eintrag verschwindet."),
                     SCHRIFT_SECONDARY,
                     s.soft,
                 ))
                 .child(
                     div().flex().flex_wrap().gap(px(10.)).child(self.nein(cx)).child(
-                        knopf("rechner-weg", "Entfernen", Art::Riskant, cx)
+                        knopf("rechner-weg", t!("Entfernen"), Art::Riskant, cx)
                             .on_click(cx.listener(move |this, _, window, cx| this.fern_loeschen(nr, window, cx))),
                     ),
                 )
@@ -306,7 +306,7 @@ impl SystemSeite {
             .pr(px(ABSTAND_S))
             .child(
                 Button::new(("rechner", nr))
-                    .accessibility_label(format!("{} mit {} öffnen, {unten}", r.titel(), r.art.name()))
+                    .accessibility_label(tf!("{} mit {} öffnen, {unten}", r.titel(), r.art.name(); unten))
                     .flex_1()
                     .min_w_0()
                     .min_h(px(64.))
@@ -331,15 +331,17 @@ impl SystemSeite {
                     .on_click(cx.listener(move |this, _, _, cx| this.fern_oeffnen(nr, cx))),
             )
             .child(
-                klein("rechner-aendern", zeichen::STIFT, "Bearbeiten")
+                klein("rechner-aendern", zeichen::STIFT, t!("Bearbeiten"))
                     .on_click(cx.listener(move |this, _, window, cx| this.fern_formular(voll.clone(), window, cx))),
             )
-            .child(klein("rechner-loeschen", zeichen::LOESCHEN, "Entfernen").on_click(cx.listener(move |this, _, window, cx| {
-                this.fern.fragt = Some(nr);
-                this.hinrollen.set(true);
-                this.abbrechen.focus(window, cx);
-                cx.notify();
-            })))
+            .child(klein("rechner-loeschen", zeichen::LOESCHEN, t!("Entfernen")).on_click(cx.listener(
+                move |this, _, window, cx| {
+                    this.fern.fragt = Some(nr);
+                    this.hinrollen.set(true);
+                    this.abbrechen.focus(window, cx);
+                    cx.notify();
+                },
+            )))
             .into_any_element()
     }
 
@@ -361,17 +363,17 @@ impl SystemSeite {
                 .child(eingabefeld(e, window, cx).bg(s.ground))
         };
         let felder = [
-            paar(feld("Name", &f.name), feld("Gruppe", &f.gruppe)),
-            paar(feld("Adresse, mit Port nur wenn er abweicht", &f.adresse), feld("Benutzer", &f.benutzer)),
+            paar(feld(t!("Name"), &f.name), feld(t!("Gruppe"), &f.gruppe)),
+            paar(feld(t!("Adresse, mit Port nur wenn er abweicht"), &f.adresse), feld(t!("Benutzer"), &f.benutzer)),
         ];
-        tafel(("fern-formular", 0), if f.nr > 0 { "Rechner bearbeiten" } else { "Neuer Rechner" }, cx)
+        tafel(("fern-formular", 0), if f.nr > 0 { t!("Rechner bearbeiten") } else { t!("Neuer Rechner") }, cx)
             .role(Role::Form)
             .flex_none()
             .max_w(px(760.))
             .child(div().flex().child(self.auswahl(
                 "weg",
-                "Art",
-                &WEGE,
+                t!("Art"),
+                &deskpulse_kern::sprache::liste(&WEGE),
                 f.weg,
                 |this, w, _, cx| {
                     if let Some(f) = &mut this.fern.formular {
@@ -384,14 +386,14 @@ impl SystemSeite {
             .children(felder)
             .child(satz(
                 "fern-passwort",
-                "Das Passwort fragt Windows beim Verbinden. DeskPulse speichert es nicht.",
+                t!("Das Passwort fragt Windows beim Verbinden. DeskPulse speichert es nicht."),
                 SCHRIFT_SECONDARY,
                 s.soft,
             ))
             .children(f.fehler.clone().map(|t| satz("fern-fehler", t, SCHRIFT_SECONDARY, s.alert)))
             .child(
                 div().flex().flex_wrap().gap(px(10.)).child(self.nein(cx)).child(
-                    knopf("fern-sichern", "Sichern", Art::Voll, cx)
+                    knopf("fern-sichern", t!("Sichern"), Art::Voll, cx)
                         .on_click(cx.listener(|this, _, window, cx| this.fern_sichern(window, cx))),
                 ),
             )

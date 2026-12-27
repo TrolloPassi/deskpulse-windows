@@ -2,6 +2,7 @@
 
 use crate::farbe::{Farbe, Rolle, css};
 use crate::gestalt::{Marke, STILE, Stil, ordnen};
+use crate::tf;
 use std::borrow::Cow;
 
 /// Wie eine Mail im Original aussehen soll.
@@ -803,7 +804,7 @@ const STELLEN: [char; 2 * STILE.len()] = {
 
 /// Wie ein Bild im Schreibfeld heißt, das im Text steckt. `n` zählt ab null wie in `bilder_im_text`.
 pub fn bildname(n: usize, art: &str) -> String {
-    format!("Bild {}.{art}", n + 1)
+    tf!("Bild {}.{art}", n + 1; art)
 }
 
 /// Wie `als_text`, dazu was fett, farbig oder größer ist. Von Bildern bleibt der Name. Zum Weiterschreiben.

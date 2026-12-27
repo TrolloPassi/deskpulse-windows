@@ -11,6 +11,7 @@ use deskpulse_kern::{
     gestalt::{Marke, Stil, ordnen},
     schreibhilfe::{self, Sprache, Umfeld, Wort},
 };
+use deskpulse_kern::{t, tf};
 use futures::{StreamExt as _, channel::mpsc};
 use gpui_kit::{
     base::input::{
@@ -423,7 +424,7 @@ pub fn punkte(feld: &Feld, stelle: Option<&Stelle>, cx: &App) -> (Option<SharedS
         kopf = s
             .grund
             .clone()
-            .or_else(|| s.besser.is_empty().then(|| format!("„{alt}“ steht nicht im Wörterbuch.")))
+            .or_else(|| s.besser.is_empty().then(|| tf!("„{alt}“ steht nicht im Wörterbuch."; alt)))
             .map(Into::into);
         aus.extend(
             s.besser
@@ -431,16 +432,16 @@ pub fn punkte(feld: &Feld, stelle: Option<&Stelle>, cx: &App) -> (Option<SharedS
                 .map(|b| Punkt::neu(zeichen::STIFT, b.clone(), "", FeldTun::Ersetzen(s.ort.clone(), alt.clone(), b.clone()))),
         );
         if s.lernbar {
-            aus.push(Punkt::neu(zeichen::NEU, "Wort merken", "", FeldTun::Lernen(alt)));
+            aus.push(Punkt::neu(zeichen::NEU, t!("Wort merken"), "", FeldTun::Lernen(alt)));
         }
     }
     let (gewaehlt, geheim) = feld.zustand(cx);
     if gewaehlt && !geheim {
-        aus.push(Punkt::neu(zeichen::AUSSCHNEIDEN, "Ausschneiden", "Strg+X", FeldTun::Ausschneiden));
-        aus.push(Punkt::neu(zeichen::KOPIEREN, "Kopieren", "Strg+C", FeldTun::Kopieren));
+        aus.push(Punkt::neu(zeichen::AUSSCHNEIDEN, t!("Ausschneiden"), t!("Strg+X"), FeldTun::Ausschneiden));
+        aus.push(Punkt::neu(zeichen::KOPIEREN, t!("Kopieren"), t!("Strg+C"), FeldTun::Kopieren));
     }
-    aus.push(Punkt::neu(zeichen::EINFUEGEN, "Einfügen", "Strg+V", FeldTun::Einfuegen));
-    aus.push(Punkt::neu(zeichen::LEER, "Alles markieren", "Strg+A", FeldTun::Alles));
+    aus.push(Punkt::neu(zeichen::EINFUEGEN, t!("Einfügen"), t!("Strg+V"), FeldTun::Einfuegen));
+    aus.push(Punkt::neu(zeichen::LEER, t!("Alles markieren"), t!("Strg+A"), FeldTun::Alles));
     (kopf, aus)
 }
 

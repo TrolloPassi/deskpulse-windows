@@ -7,6 +7,7 @@ use crate::{
     zeit::{self, Zeit},
 };
 use base64::prelude::*;
+use deskpulse_kern::t;
 use serde_json::{Map, Value, json};
 
 const ICH: u64 = 2;
@@ -132,14 +133,14 @@ fn zeigen(f: &Fall) -> Value {
     json!({
         "id": f.id, "number": f.nummer(), "title": f.titel, "state": STATUS[f.status as usize - 1], "state_id": f.status,
         "priority_id": f.prio, "group_id": f.gruppe, "owner_id": f.besitzer, "customer_id": f.kunde, "customer": name(f.kunde),
-        "organization": TEAMS[team - 1], "organization_id": team, "checklist_id": f.checkliste, "pending_time": f.warten.map(stempel),
+        "organization": t!(TEAMS[team - 1]), "organization_id": team, "checklist_id": f.checkliste, "pending_time": f.warten.map(stempel),
         "escalation_at": f.frist.filter(|_| f.offen()).map(stempel), "created_at": stempel(f.angelegt), "updated_at": stempel(f.geaendert),
     })
 }
 
 fn beitrag_zeigen(b: &Beitrag) -> Value {
     let l = LEUTE.iter().find(|l| l.0 == b.von);
-    let von = l.map_or("Support".into(), |l| format!("{} {} <{}@firma.example>", l.1, l.2, l.3));
+    let von = l.map_or(t!("Support").into(), |l| format!("{} {} <{}@firma.example>", l.1, l.2, l.3));
     let dateien: Vec<Value> =
         b.beilagen.iter().map(|d| json!({"id": d.id, "filename": d.name, "size": d.daten.len().to_string()})).collect();
     json!({
@@ -225,12 +226,12 @@ impl Probe {
             ("GET", "groups", _) => GRUPPEN
                 .iter()
                 .enumerate()
-                .map(|(i, n)| json!({"id": i + 1, "name": n, "active": true, "email_address_id": if i < 2 { json!(1) } else { Value::Null }}))
+                .map(|(i, n)| json!({"id": i + 1, "name": t!(n), "active": true, "email_address_id": if i < 2 { json!(1) } else { Value::Null }}))
                 .collect(),
-            ("GET", "macros", _) => benannt(&["Lösen", "Selbst übernehmen"]),
+            ("GET", "macros", _) => benannt(&[t!("Lösen"), t!("Selbst übernehmen")]),
             ("GET", "text_modules", _) => json!([
-                {"id": 1, "name": "Begrüßung", "content": "Hallo #{ticket.customer.firstname},<br><br>danke für deine Nachricht.", "active": true},
-                {"id": 2, "name": "Neustart", "content": "Starte das Gerät bitte einmal neu und sag mir, ob es danach klappt.", "active": true},
+                {"id": 1, "name": t!("Begrüßung"), "content": t!("Hallo #{ticket.customer.firstname},<br><br>danke für deine Nachricht."), "active": true},
+                {"id": 2, "name": "Neustart", "content": t!("Starte das Gerät bitte einmal neu und sag mir, ob es danach klappt."), "active": true},
             ]),
             ("GET", "tickets", "search") => {
                 let (n, s) = (q("per_page").parse().unwrap_or(50), q("page").parse::<usize>().unwrap_or(1).max(1) - 1);
@@ -565,82 +566,90 @@ impl Probe {
     fn fuellen(&mut self) {
         let j = jetzt();
         let datei = |id, name: &str, daten: &[u8]| Beilage { id, name: name.into(), daten: daten.into() };
-        let f = self.dazu(213, "Speichern auf Laufwerk D: nicht möglich", (1, 3, 1, 4), &[
-            (4, 46, "Hallo, seit heute Morgen kann die ganze Buchhaltung nicht mehr auf Laufwerk D: speichern. Es kommt „Nicht genügend Speicherplatz“.", false, "web"),
-            (4, 44, "Der Monatsabschluss muss heute noch raus.", false, "web"),
+        let f = self.dazu(213, t!("Speichern auf Laufwerk D: nicht möglich"), (1, 3, 1, 4), &[
+            (4, 46, t!("Hallo, seit heute Morgen kann die ganze Buchhaltung nicht mehr auf Laufwerk D: speichern. Es kommt „Nicht genügend Speicherplatz“."), false, "web"),
+            (4, 44, t!("Der Monatsabschluss muss heute noch raus."), false, "web"),
         ]);
         f.tags = vec!["speicher".into()];
         f.frist = Some(j.plus(75));
         self.dazu(
             211,
-            "Scanner im Lager liest keine Etiketten",
+            t!("Scanner im Lager liest keine Etiketten"),
             (1, 2, 1, 7),
-            &[(7, 95, "Moin, der Handscanner an Tor 2 piept nur noch, liest aber nichts. Der Akku ist voll.", false, "phone")],
+            &[(
+                7,
+                95,
+                t!("Moin, der Handscanner an Tor 2 piept nur noch, liest aber nichts. Der Akku ist voll."),
+                false,
+                "phone",
+            )],
         );
-        let f = self.dazu(190, "Arbeitsplatz für neue Kollegin einrichten", (2, 2, 2, 5), &[
-            (5, 2_900, "<p>Guten Morgen,</p><p>am Ersten f&auml;ngt eine neue Kollegin im Einkauf an. Sie braucht:</p><ul><li>Laptop und Dockingstation</li><li>ein Konto</li><li>Zugang zur Warenwirtschaft</li></ul><p>Viele Gr&uuml;&szlig;e<br>Mia</p>", false, "email"),
-            (2, 2_700, "Hallo Mia, das klappt. Ich sage Bescheid, sobald alles bereitsteht.", false, "email"),
-            (2, 1_500, "Konto ist angelegt, der Laptop kommt morgen. Den alten bitte vorher noch löschen.", true, "note"),
-            (5, 1_300, "Super, vielen Dank!", false, "email"),
+        let f = self.dazu(190, t!("Arbeitsplatz für neue Kollegin einrichten"), (2, 2, 2, 5), &[
+            (5, 2_900, t!("<p>Guten Morgen,</p><p>am Ersten f&auml;ngt eine neue Kollegin im Einkauf an. Sie braucht:</p><ul><li>Laptop und Dockingstation</li><li>ein Konto</li><li>Zugang zur Warenwirtschaft</li></ul><p>Viele Gr&uuml;&szlig;e<br>Mia</p>"), false, "email"),
+            (2, 2_700, t!("Hallo Mia, das klappt. Ich sage Bescheid, sobald alles bereitsteht."), false, "email"),
+            (2, 1_500, t!("Konto ist angelegt, der Laptop kommt morgen. Den alten bitte vorher noch löschen."), true, "note"),
+            (5, 1_300, t!("Super, vielen Dank!"), false, "email"),
         ]);
         f.beitraege[0].beilagen = vec![
-            datei(901, "Ausstattung.txt", "Laptop 14 Zoll\r\nDockingstation\r\nZwei Bildschirme\r\nHeadset\r\n".as_bytes()),
-            datei(908, "Einrichten.exe", b"Nur ein Text, kein Programm."),
+            datei(901, t!("Ausstattung.txt"), "Laptop 14 Zoll\r\nDockingstation\r\nZwei Bildschirme\r\nHeadset\r\n".as_bytes()),
+            datei(908, t!("Einrichten.exe"), b"Nur ein Text, kein Programm."),
         ];
         f.beitraege[1].an = "mia@firma.example".into();
         (f.abo, f.checkliste) = (Some(902), Some(900));
         f.tags = vec!["onboarding".into()];
-        for (id, text, erledigt) in
-            [(903, "Konto anlegen", true), (904, "Laptop einrichten", false), (905, "Zugang zur Warenwirtschaft", false)]
-        {
+        for (id, text, erledigt) in [
+            (903, t!("Konto anlegen"), true),
+            (904, t!("Laptop einrichten"), false),
+            (905, t!("Zugang zur Warenwirtschaft"), false),
+        ] {
             self.punkte.push(Punkt { id, liste: 900, text: text.into(), erledigt });
         }
         let f = self.dazu(
             188,
-            "Kein Netz im Besprechungsraum Elbe",
+            t!("Kein Netz im Besprechungsraum Elbe"),
             (2, 3, 2, 6),
             &[
-                (6, 1_620, "Seit der letzten Woche fällt dort ständig das WLAN aus. Am Kabel geht es.", false, "email"),
-                (2, 1_590, "Ich tausche heute den Zugangspunkt.", true, "note"),
+                (6, 1_620, t!("Seit der letzten Woche fällt dort ständig das WLAN aus. Am Kabel geht es."), false, "email"),
+                (2, 1_590, t!("Ich tausche heute den Zugangspunkt."), true, "note"),
             ],
         );
         f.gruppe = 2;
         f.frist = Some(j.plus(-130));
         let f = self.dazu(
             177,
-            "Zertifikat für den Fernzugang erneuern",
+            t!("Zertifikat für den Fernzugang erneuern"),
             (3, 2, 2, 8),
             &[
-                (8, 7_300, "Das Zertifikat läuft Ende des Monats ab.", false, "note"),
-                (2, 7_000, "Das neue ist beantragt, Antwort in zwei Tagen.", true, "note"),
+                (8, 7_300, t!("Das Zertifikat läuft Ende des Monats ab."), false, "note"),
+                (2, 7_000, t!("Das neue ist beantragt, Antwort in zwei Tagen."), true, "note"),
             ],
         );
         f.gruppe = 2;
         f.warten = Some(j.plus(2_880));
         self.dazu(
             165,
-            "Drucker im 3. Stock zieht kein Papier ein",
+            t!("Drucker im 3. Stock zieht kein Papier ein"),
             (3, 1, 3, 6),
             &[
-                (6, 5_900, "Der Drucker neben der Küche zieht kein Papier mehr.", false, "web"),
-                (3, 5_600, "Die Einzugsrolle ist bestellt und kommt morgen.", false, "note"),
+                (6, 5_900, t!("Der Drucker neben der Küche zieht kein Papier mehr."), false, "web"),
+                (3, 5_600, t!("Die Einzugsrolle ist bestellt und kommt morgen."), false, "note"),
             ],
         )
         .warten = Some(j.plus(-1_440));
         self.dazu(
             161,
-            "Neue Lizenz für die Zeichensoftware",
+            t!("Neue Lizenz für die Zeichensoftware"),
             (2, 1, 1, 7),
-            &[(7, 6_800, "Unsere Lizenz endet bald. Könnt ihr ein Angebot einholen?", false, "email")],
+            &[(7, 6_800, t!("Unsere Lizenz endet bald. Könnt ihr ein Angebot einholen?"), false, "email")],
         )
         .gruppe = 3;
         self.dazu(
             158,
-            "Passwort vergessen",
+            t!("Passwort vergessen"),
             (4, 2, 2, 6),
             &[
-                (6, 8_700, "Ich komme nach dem Urlaub nicht mehr rein.", false, "phone"),
-                (2, 8_680, "Neues Passwort gesetzt, Anmeldung klappt wieder.", false, "note"),
+                (6, 8_700, t!("Ich komme nach dem Urlaub nicht mehr rein."), false, "phone"),
+                (2, 8_680, t!("Neues Passwort gesetzt, Anmeldung klappt wieder."), false, "note"),
             ],
         );
         // Genug, damit die Liste nachladen muss.
@@ -655,11 +664,11 @@ impl Probe {
             let vor = 9_000 + 610 * i as i64;
             self.dazu(
                 150 - i,
-                sachen[i as usize % sachen.len()],
+                t!(sachen[i as usize % sachen.len()]),
                 (4, 2, 2 + i % 2, 4 + i % 4),
                 &[
-                    (4 + i % 4, vor + 90, "Könnt ihr euch das bitte ansehen?", false, "email"),
-                    (2 + i % 2, vor, "Ist erledigt.", false, "email"),
+                    (4 + i % 4, vor + 90, t!("Könnt ihr euch das bitte ansehen?"), false, "email"),
+                    (2 + i % 2, vor, t!("Ist erledigt."), false, "email"),
                 ],
             );
         }

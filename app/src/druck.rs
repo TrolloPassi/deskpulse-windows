@@ -1,6 +1,7 @@
 //! Die Seiten der Druckvorschau. Edge macht aus der Mail ein PDF, Windows malt daraus Bilder.
 
 use anyhow::{Context as _, Result};
+use deskpulse_kern::t;
 use gpui_kit::RenderImage;
 use std::sync::Arc;
 use windows::{
@@ -27,7 +28,7 @@ impl Heft {
         strom.Seek(0)?;
         let pdf = PdfDocument::LoadFromStreamAsync(&strom)?.join()?;
         let seiten = pdf.PageCount()?;
-        anyhow::ensure!(seiten > 0, "keine Seiten");
+        anyhow::ensure!(seiten > 0, t!("keine Seiten"));
         Ok(Self { pdf, seiten })
     }
 
@@ -43,7 +44,8 @@ impl Heft {
         let heraus = DataReader::CreateDataReader(&strom.GetInputStreamAt(0)?)?;
         let mut png = vec![0; heraus.LoadAsync(u32::try_from(strom.Size()?)?)?.join()? as usize];
         heraus.ReadBytes(&mut png)?;
-        let mut bild = image::load_from_memory_with_format(&png, image::ImageFormat::Png).context("Bild der Seite")?.to_rgba8();
+        let mut bild =
+            image::load_from_memory_with_format(&png, image::ImageFormat::Png).context(t!("Bild der Seite"))?.to_rgba8();
         // GPUI will Blau, Grün, Rot.
         bild.pixels_mut().for_each(|p| p.0.swap(0, 2));
         Ok(Arc::new(RenderImage::new(vec![image::Frame::new(bild)])))

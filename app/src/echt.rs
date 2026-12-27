@@ -9,6 +9,7 @@ use deskpulse_kern::{
     mail::{Antwort, Mail, Ordner, Reihe, Schritt, Tat, dateiname},
     text::zeigbar,
 };
+use deskpulse_kern::{t, tf};
 use deskpulse_konto::{
     Abwesend, Aufgabe, AufgabeTat, Ausgang, Brief, Ende, Fehler, Geteilt, Kontakt, KontaktTat, Meldung, Person, Raum, Regel,
     Server, Treffer, anzeige, finden, jmap,
@@ -356,7 +357,7 @@ impl Nachricht {
             Self::NeuerOrdner(_, Err(f)) => fehler("Mails", "Ordner anlegen", f),
             Self::OrdnerGeaendert(_, t, Err(f)) => fehler("Mails", ordner_name(t), f),
             Self::Kategorie(_, _, Err(f)) => fehler("Mails", "Kategorie anlegen", f),
-            Self::Aufgaben(Some((_, Err(f))), _) | Self::Aufgaben(_, Err(f)) => fehler("Mails", "Aufgaben", f),
+            Self::Aufgaben(Some((_, Err(f))), _) | Self::Aufgaben(_, Err(f)) => fehler("Mails", t!("Aufgaben"), f),
             Self::Kontakte(Some((_, Err(f))), _) | Self::Kontakte(_, Err(f)) => fehler("Mails", "Kontakte", f),
             Self::Regeln(Err(f), _) => fehler("Mails", "Regeln", f),
             Self::Regeln(Ok(_), Some(_)) => notiz("Mails", "Der Server hat die Regel übernommen"),
@@ -476,7 +477,7 @@ impl Draht {
 
     pub fn holen(&self, a: Auftrag) {
         if let Some(n) = a.name() {
-            protokoll::notiz(if matches!(a, Auftrag::Termin(_)) { "Kalender" } else { "Mails" }, n);
+            protokoll::notiz(if matches!(a, Auftrag::Termin(_)) { t!("Kalender") } else { t!("Mails") }, n);
         }
         let aendert = a.aendert();
         // Schlägt nur fehl, wenn die App gerade zugeht.
@@ -536,7 +537,7 @@ impl Verbindung {
             Tat::Nach(i) | Tat::Junk(_, i) => match self.ordner.get(i) {
                 Some(o) => o.clone(),
                 None => {
-                    let f = Fehler::Fehlt("Diesen Ordner gibt es nicht mehr.".into());
+                    let f = Fehler::Fehlt(t!("Diesen Ordner gibt es nicht mehr.").into());
                     return alle.into_iter().map(|s| (s, Err(f.clone()))).collect();
                 }
             },
@@ -571,11 +572,11 @@ impl Verbindung {
 
     fn anhang(&mut self, h: &Holen) -> Result<PathBuf, String> {
         let daten = self.server.anhang(&h.id).map_err(|f| {
-            protokoll::fehler("Mails", "Anhang holen", &f);
+            protokoll::fehler(t!("Mails"), t!("Anhang holen"), &f);
             f.text()
         })?;
         viren::pruefen(&h.name, &daten)?;
-        let weg = |e: anyhow::Error| format!("Speichern ging nicht: {e}");
+        let weg = |e: anyhow::Error| tf!("Speichern ging nicht: {e}"; e);
         match &h.ziel {
             Some(p) => datei::schreiben(p, &daten).map(|()| p.clone()).map_err(weg),
             None => datei::ablegen(&h.name, &daten).map_err(weg),
@@ -588,16 +589,16 @@ impl Verbindung {
         for (id, betreff) in mails {
             let id = self.name(id);
             let daten = self.server.mail_datei(&id).map_err(|f| {
-                protokoll::fehler("Mails", "Als Anhang weiterleiten", &f);
+                protokoll::fehler(t!("Mails"), t!("Als Anhang weiterleiten"), &f);
                 f.text()
             })?;
             summe += daten.len();
             if summe > MAIL_GROESSE {
-                return Err("Die Mails sind zusammen größer als 25 MB, das nimmt kaum ein Mailserver an.".into());
+                return Err(t!("Die Mails sind zusammen größer als 25 MB, das nimmt kaum ein Mailserver an.").into());
             }
             let kurz: String = betreff.chars().take(80).collect();
             let name = format!("{}.eml", kurz.trim());
-            aus.push(datei::ablegen(&name, &daten).map_err(|e| format!("Speichern ging nicht: {e}"))?);
+            aus.push(datei::ablegen(&name, &daten).map_err(|e| tf!("Speichern ging nicht: {e}"; e))?);
         }
         Ok(aus)
     }
@@ -606,24 +607,25 @@ impl Verbindung {
         let mut mail = p.mail;
         let mut summe = 0;
         for d in &p.dateien {
-            let daten = std::fs::read(d).map_err(|_| format!("„{}“ lässt sich nicht lesen.", dateiname(d)))?;
+            let daten = std::fs::read(d).map_err(|_| tf!("„{}“ lässt sich nicht lesen.", dateiname(d)))?;
             summe += daten.len();
             mail.dateien.push((dateiname(d), daten));
         }
         if summe > MAIL_GROESSE {
-            return Err("Die Dateien sind zusammen größer als 25 MB, das nimmt kaum ein Mailserver an.".into());
+            return Err(t!("Die Dateien sind zusammen größer als 25 MB, das nimmt kaum ein Mailserver an.").into());
         }
         mail.alt = mail.alt.map(|id| self.name(&id));
         mail.auf = p.auf.map(|(id, art)| (self.name(&id), art));
         let r = if p.senden { self.server.senden(&mail) } else { self.server.entwurf(&mail) };
-        r.inspect_err(|f| protokoll::fehler("Mails", if p.senden { "Senden" } else { "Entwurf sichern" }, f)).map_err(|f| match f
-        {
-            // Brach die Verbindung erst nach dem Abschicken ab, ist sie vielleicht doch draußen.
-            Fehler::Netz(_) | Fehler::Antwort(_) if p.senden => {
-                format!("{} Schau unter „Gesendete Elemente“ nach, bevor du sie noch einmal schickst.", f.text())
-            }
-            f => f.text(),
-        })
+        r.inspect_err(|f| protokoll::fehler(t!("Mails"), if p.senden { t!("Senden") } else { "Entwurf sichern" }, f)).map_err(
+            |f| match f {
+                // Brach die Verbindung erst nach dem Abschicken ab, ist sie vielleicht doch draußen.
+                Fehler::Netz(_) | Fehler::Antwort(_) if p.senden => {
+                    tf!("{} Schau unter „Gesendete Elemente“ nach, bevor du sie noch einmal schickst.", f.text())
+                }
+                f => f.text(),
+            },
+        )
     }
 }
 
@@ -636,7 +638,7 @@ fn auskunft(v: &mut Verbindung, adresse: &str) -> Auskunft {
     if fremd {
         return Auskunft {
             info: String::new(),
-            zeiten: Err("Nicht aus deiner Firma. Den Kalender siehst du hier nicht.".into()),
+            zeiten: Err(t!("Nicht aus deiner Firma. Den Kalender siehst du hier nicht.").into()),
         };
     }
     let person = v.server.personen(adresse).unwrap_or_default().into_iter().find(|p| p.adresse.eq_ignore_ascii_case(adresse));
@@ -645,7 +647,7 @@ fn auskunft(v: &mut Verbindung, adresse: &str) -> Auskunft {
     let heute = zeit::heute(zeit::windows_zone);
     let zeiten = v.server.zeiten(adresse, heute, heute + frei::TAGE).map_err(|f| match f {
         Fehler::Netz(_) => f.text(),
-        _ => "Der Kalender ist nicht zu sehen.".into(),
+        _ => t!("Der Kalender ist nicht zu sehen.").into(),
     });
     Auskunft { info, zeiten }
 }
@@ -670,7 +672,7 @@ fn alle_ordner(server: &mut dyn Server, ich: &str, von_hand: &[String]) -> Resul
                 ordner.extend(o.into_iter().map(|o| (da.len(), o)));
             }
             Err(f) => {
-                protokoll::fehler("Postfach", "Geteiltes Postfach", &f);
+                protokoll::fehler(t!("Postfach"), t!("Geteiltes Postfach"), &f);
                 fehlen.push((g.adresse, f.text()));
             }
         }
@@ -701,7 +703,7 @@ fn verbinden(quelle: Quelle, von_hand: &[String]) -> Result<(Verbindung, Nachric
             (Box::new(s), ich)
         }
         Quelle::Mailserver => {
-            let z = mailserver().ok_or_else(|| Fehler::Fehlt("Der Zugang ist nicht mehr in Windows gespeichert.".into()))?;
+            let z = mailserver().ok_or_else(|| Fehler::Fehlt(t!("Der Zugang ist nicht mehr in Windows gespeichert.").into()))?;
             let (s, ich) = jmap::anmelden(z, zeit::windows_zone)?;
             (Box::new(s), ich)
         }
@@ -722,7 +724,8 @@ fn aufstellen(
     let (ordner, geteilt, fehlen) = alle_ordner(&mut *server, &ich.adresse, von_hand)?;
     // Ohne Räume geht der Rest trotzdem.
     let raeume = server.raeume().unwrap_or_default();
-    let kategorien = server.kategorien().inspect_err(|f| protokoll::fehler("Postfach", "Kategorien", f)).unwrap_or_default();
+    let kategorien =
+        server.kategorien().inspect_err(|f| protokoll::fehler(t!("Postfach"), t!("Kategorien"), f)).unwrap_or_default();
     let kategorien = kategorien.into_iter().map(|(n, f)| (zeigbar(&n), f)).filter(|(n, _)| !n.is_empty()).collect();
     let zahlen: Vec<_> = ordner.iter().map(|(_, o)| (o.gesamt, o.ungelesen)).collect();
     let ids = ordner.iter().map(|(_, o)| o.id.clone()).collect();
@@ -796,7 +799,7 @@ impl Nachricht {
 
 /// Ohne Verbindung und ohne Lager.
 fn ohne_antwort() -> Fehler {
-    Fehler::Netz("Der Server antwortet nicht.".into())
+    Fehler::Netz(t!("Der Server antwortet nicht.").into())
 }
 
 /// Stolpert die App über etwas in einer Mail, soll sie danach weiterlaufen.
@@ -951,7 +954,7 @@ impl Hier {
                 Ok(false)
             }
         });
-        let erg = std::panic::catch_unwind(tun).unwrap_or_else(|_| Err(Fehler::Antwort(GESTOLPERT.into())));
+        let erg = std::panic::catch_unwind(tun).unwrap_or_else(|_| Err(Fehler::Antwort(t!(GESTOLPERT).into())));
         let pause = match &erg {
             Ok(false) => {
                 if self.gemeldet.is_some_and(|g| g.elapsed() < Duration::from_secs(2)) {
@@ -966,7 +969,7 @@ impl Hier {
         (self.lauf, self.ab) = (None, Instant::now() + pause);
         match erg {
             Err(f) => {
-                protokoll::fehler("Mails", "Auf dem PC ablegen", &f);
+                protokoll::fehler(t!("Mails"), t!("Auf dem PC ablegen"), &f);
                 // Fehlt nur das Netz, steht das schon woanders.
                 let text = matches!(f, Fehler::Fehlt(_)).then(|| f.text());
                 (Some(self.stand(text)), Some(f))
@@ -1008,7 +1011,7 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
     loop {
         if let Some(k) = klopft.take_if(|k| k.is_finished()) {
             let nur_hier = verbindung.as_ref().is_some_and(|v| v.nur_hier);
-            match k.join().unwrap_or_else(|_| Err(Fehler::Fehlt(GESTOLPERT.into()))) {
+            match k.join().unwrap_or_else(|_| Err(Fehler::Fehlt(t!(GESTOLPERT).into()))) {
                 Ok(von_hand) if nur_hier => {
                     offen_da = true;
                     offen.push(Auftrag::Verbinden(von_hand));
@@ -1160,7 +1163,7 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
         }
         let Some(v) = &mut verbindung else {
             // Wer etwas ändern wollte, muss erfahren, dass es nicht ging.
-            if absage(a, "Das Postfach ist gerade nicht verbunden.").is_some_and(|n| !sagen(n)) {
+            if absage(a, t!("Das Postfach ist gerade nicht verbunden.")).is_some_and(|n| !sagen(n)) {
                 return;
             }
             continue;
@@ -1168,7 +1171,7 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
         if v.nur_hier
             && (a.aendert() || matches!(a, Auftrag::Termin(_) | Auftrag::Anhang(_) | Auftrag::AlsAnhang(_) | Auftrag::Regeln(_)))
         {
-            if absage(a, "Jetzt geht nur Lesen.").is_some_and(|n| !sagen(n)) {
+            if absage(a, t!("Jetzt geht nur Lesen.")).is_some_and(|n| !sagen(n)) {
                 return;
             }
             continue;
@@ -1235,7 +1238,7 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
                 let getan = match &tat {
                     Some(RegelTat::Neu(von, i)) => match v.ordner.get(*i).cloned() {
                         Some(o) => v.server.regel_neu(von, &o),
-                        None => Err(Fehler::Fehlt("Den Ordner gibt es nicht mehr.".into())),
+                        None => Err(Fehler::Fehlt(t!("Den Ordner gibt es nicht mehr.").into())),
                     },
                     Some(RegelTat::Weg(id)) => v.server.regel_weg(id),
                     None => Ok(()),
@@ -1257,7 +1260,8 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
                 sagen(Nachricht::NeuerOrdner(name, erg))
             }
             Auftrag::OrdnerAendern(i, tat) => {
-                let stelle = |i: usize| v.ordner.get(i).ok_or_else(|| Fehler::Fehlt("Diesen Ordner gibt es nicht mehr.".into()));
+                let stelle =
+                    |i: usize| v.ordner.get(i).ok_or_else(|| Fehler::Fehlt(t!("Diesen Ordner gibt es nicht mehr.").into()));
                 let erg = match &tat {
                     OrdnerTat::Umbenennen(name) => stelle(i).and_then(|id| v.server.ordner_umbenennen(id, name)),
                     OrdnerTat::Loeschen(None) => stelle(i).and_then(|id| v.server.ordner_loeschen(id)),
@@ -1343,11 +1347,11 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
             }
         });
         let da = std::panic::catch_unwind(tun).unwrap_or_else(|_| {
-            let f = || Fehler::Fehlt(GESTOLPERT.into());
+            let f = || Fehler::Fehlt(t!(GESTOLPERT).into());
             let n = match fuer {
                 Auftrag::Schritt(_) => return stapel.into_iter().all(|s| sagen(Nachricht::Schritt(s, Err(f())))),
                 Auftrag::Mail(id) => {
-                    Some(Nachricht::Mail(id, Err(Fehler::Fehlt("Diese Mail kann DeskPulse nicht lesen.".into()))))
+                    Some(Nachricht::Mail(id, Err(Fehler::Fehlt(t!("Diese Mail kann DeskPulse nicht lesen.").into()))))
                 }
                 Auftrag::Mails(ordner, ab) => Some(Nachricht::Mails { ordner, ab, erg: Err(f()) }),
                 Auftrag::Sortiert(wie, ordner, _) => Some(Nachricht::Sortiert { wie, ordner, erg: Err(f()) }),
@@ -1356,7 +1360,7 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
                 Auftrag::Suche(text, _) => {
                     Some(Nachricht::Gefunden { text, erg: Err(f()), fertig: true, mehr: false, fehlen: 0 })
                 }
-                a => absage(a, GESTOLPERT),
+                a => absage(a, t!(GESTOLPERT)),
             };
             n.is_none_or(sagen)
         });

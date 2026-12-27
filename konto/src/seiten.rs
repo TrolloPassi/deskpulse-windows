@@ -3,6 +3,7 @@
 
 use crate::{Erg, Fehler, netz::Adresse, siegel};
 use deskpulse_kern::systeme::{Seite, Seitenstand};
+use deskpulse_kern::{t, tf};
 use std::time::Instant;
 
 /// Ohne etwas davor gilt https. Hier darf es auch http sein, denn es geht nichts Geheimes hinaus.
@@ -30,7 +31,7 @@ fn jetzt() -> i64 {
 pub fn pruefen(s: &Seite) -> Option<Seitenstand> {
     let a = match adresse(&s.adresse) {
         Ok(a) => a,
-        Err(_) => return Some(Seitenstand { text: "Die Adresse passt nicht.".into(), ..Default::default() }),
+        Err(_) => return Some(Seitenstand { text: t!("Die Adresse passt nicht.").into(), ..Default::default() }),
     };
     let seit = Instant::now();
     let b = siegel::ansehen(&a, true);
@@ -42,7 +43,7 @@ pub fn pruefen(s: &Seite) -> Option<Seitenstand> {
             // Nur nachsehen, woran es liegt. Auch dabei geht nichts Geheimes hinaus.
             ablauf = ablauf.or_else(|| siegel::ansehen(&a, false).zertifikat.map(|z| z.ablauf));
             let vorbei = ablauf.is_some_and(|e| e < jetzt());
-            (false, if vorbei { "Das Zertifikat ist abgelaufen.".into() } else { t })
+            (false, if vorbei { t!("Das Zertifikat ist abgelaufen.").into() } else { t })
         }
         Err(_) if !siegel::netz_da() => return None,
         Err(Fehler::Netz(t)) => (false, t),
@@ -54,9 +55,9 @@ pub fn pruefen(s: &Seite) -> Option<Seitenstand> {
 /// Eine Anmeldeseite, eine Weiterleitung oder „Nicht erlaubt" heißt: Der Server lebt.
 fn urteil(status: u32) -> (bool, String) {
     match status {
-        404 => (false, "Seite nicht gefunden (404)".into()),
-        500.. => (false, format!("Server meldet Fehler {status}")),
-        _ => (true, "Erreichbar".into()),
+        404 => (false, t!("Seite nicht gefunden (404)").into()),
+        500.. => (false, tf!("Server meldet Fehler {status}"; status)),
+        _ => (true, t!("Erreichbar").into()),
     }
 }
 

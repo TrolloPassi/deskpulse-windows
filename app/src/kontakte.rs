@@ -1,6 +1,7 @@
 //! Das Formular für einen eigenen Kontakt. Es steht im Adressbuch.
 
 use crate::{stil::px, stil::*, teile::*};
+use deskpulse_kern::t;
 use deskpulse_konto::{Fehler, Kontakt, KontaktTat};
 use gpui_kit::{
     base::input::{InputEvent, InputState},
@@ -31,7 +32,7 @@ impl KontaktForm {
     pub fn neu(alt: Option<Kontakt>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let k = alt.clone().unwrap_or_default();
         let werte = [k.name, k.adresse, k.firma, k.telefon, k.handy];
-        let felder = std::array::from_fn(|i| eingabe(NAMEN[i], &werte[i], "", window, cx));
+        let felder = std::array::from_fn(|i| eingabe(t!(NAMEN[i]), &werte[i], "", window, cx));
         let abo = |f: &Entity<InputState>, cx: &mut Context<Self>| {
             cx.subscribe(f, |this, _, e: &InputEvent, cx| {
                 if matches!(e, InputEvent::PressEnter { .. }) {
@@ -63,9 +64,9 @@ impl KontaktForm {
         let neu = Kontakt { id: String::new(), name: w(0), adresse: w(1), firma: w(2), telefon: w(3), handy: w(4) };
         self.fehler = None;
         if neu.name.is_empty() {
-            self.fehler = Some("Der Name fehlt noch.".into());
+            self.fehler = Some(t!("Der Name fehlt noch.").into());
         } else if !neu.adresse.is_empty() && deskpulse_kern::einstellungen::mailadresse(&neu.adresse).is_none() {
-            self.fehler = Some("Die Mailadresse stimmt noch nicht.".into());
+            self.fehler = Some(t!("Die Mailadresse stimmt noch nicht.").into());
         } else {
             self.laeuft = true;
             cx.emit(KontaktTun::Tat(match self.alt.clone() {
@@ -85,29 +86,30 @@ impl KontaktForm {
 impl Render for KontaktForm {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let s = Stil::von(cx);
-        let titel = if self.alt.is_some() { "Kontakt bearbeiten" } else { "Neuer Kontakt" };
+        let titel = if self.alt.is_some() { t!("Kontakt bearbeiten") } else { t!("Neuer Kontakt") };
         let id = self.alt.as_ref().map(|a| a.id.clone());
         let fragt = self.fragt;
         karte("kontakt", titel, cx)
             .max_w(px(560.))
-            .children(NAMEN.iter().zip(&self.felder).map(|(n, f)| feld_auf_karte(n, f, s, window, cx)))
+            .children(NAMEN.iter().zip(&self.felder).map(|(n, f)| feld_auf_karte(t!(*n), f, s, window, cx)))
             .children(self.fehler.clone().map(|f| satz("kontakt-fehler", f, SCHRIFT_SECONDARY, s.alert)))
-            .when(self.laeuft, |d| d.child(satz("kontakt-laeuft", "Wird gespeichert.", SCHRIFT_SECONDARY, s.soft)))
+            .when(self.laeuft, |d| d.child(satz("kontakt-laeuft", t!("Wird gespeichert."), SCHRIFT_SECONDARY, s.soft)))
             .child(
                 div()
                     .flex()
                     .flex_wrap()
                     .gap(px(ABSTAND_S))
                     .child(
-                        knopf("kontakt-sichern", "Speichern", Art::Voll, cx)
+                        knopf("kontakt-sichern", t!("Speichern"), Art::Voll, cx)
                             .on_click(cx.listener(|this, _, _, cx| this.sichern(cx))),
                     )
                     .child(
-                        knopf("kontakt-zu", "Abbrechen", Art::Ruhig, cx)
+                        knopf("kontakt-zu", t!("Abbrechen"), Art::Ruhig, cx)
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(KontaktTun::Zu))),
                     )
                     .children(id.map(|id| {
-                        let (text, art) = if fragt { ("Wirklich löschen", Art::Riskant) } else { ("Löschen", Art::Ruhig) };
+                        let (text, art) =
+                            if fragt { (t!("Wirklich löschen"), Art::Riskant) } else { (t!("Löschen"), Art::Ruhig) };
                         knopf("kontakt-weg", text, art, cx).on_click(cx.listener(move |this, _, _, cx| {
                             if this.laeuft {
                                 return;

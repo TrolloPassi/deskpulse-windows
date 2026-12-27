@@ -1,6 +1,7 @@
 //! Ist jemand gerade frei, und bis wann? Nur Zeiten, nie worum es in einem Termin geht.
 
-use crate::datum::{Datum, Minute, WOCHENTAGE, uhr};
+use crate::datum::{Datum, Minute, uhr, wochentag};
+use crate::{t, tf};
 
 pub type Punkt = (Datum, Minute);
 
@@ -45,25 +46,25 @@ pub fn stand(z: &[Zeitraum], jetzt: Punkt) -> (Lage, Option<Punkt>) {
 pub fn satz(z: &[Zeitraum], jetzt: Punkt) -> String {
     let (lage, bis) = stand(z, jetzt);
     let wort = match lage {
-        Lage::Frei => "Frei",
-        Lage::Anderswo => "Arbeitet woanders",
-        Lage::Vorbehalt => "Mit Vorbehalt",
-        Lage::Beschaeftigt => "Beschäftigt",
-        Lage::Abwesend => "Abwesend",
+        Lage::Frei => t!("Frei"),
+        Lage::Anderswo => t!("Arbeitet woanders"),
+        Lage::Vorbehalt => t!("Mit Vorbehalt"),
+        Lage::Beschaeftigt => t!("Beschäftigt"),
+        Lage::Abwesend => t!("Abwesend"),
     };
     let heute = jetzt.0;
     let tag = |t: Datum| match t.0 - heute.0 {
-        1 => "morgen".to_string(),
-        2..=6 => WOCHENTAGE[t.wochentag()].to_string(),
+        1 => t!("morgen").to_string(),
+        2..=6 => wochentag(t.wochentag()).to_string(),
         _ => t.to_string(),
     };
     match bis {
-        None if lage == Lage::Frei => format!("Frei, die nächsten {TAGE} Tage ist nichts eingetragen"),
-        None => format!("{wort}, mindestens die nächsten {TAGE} Tage"),
-        Some((t, m)) if t == heute => format!("{wort} bis {}", uhr(m)),
-        Some((t, 0)) if t == heute + 1 => format!("{wort} bis heute Abend"),
-        Some((t, 0)) => format!("{wort} bis einschließlich {}", tag(t + -1)),
-        Some((t, m)) => format!("{wort} bis {}, {}", tag(t), uhr(m)),
+        None if lage == Lage::Frei => tf!("Frei, die nächsten {TAGE} Tage ist nichts eingetragen"; TAGE),
+        None => tf!("{wort}, mindestens die nächsten {TAGE} Tage"; wort, TAGE),
+        Some((t, m)) if t == heute => tf!("{wort} bis {}", uhr(m); wort),
+        Some((t, 0)) if t == heute + 1 => tf!("{wort} bis heute Abend"; wort),
+        Some((t, 0)) => tf!("{wort} bis einschließlich {}", tag(t + -1); wort),
+        Some((t, m)) => tf!("{wort} bis {}, {}", tag(t), uhr(m); wort),
     }
 }
 
@@ -92,11 +93,11 @@ pub fn freie_zeiten(ab: Punkt, dauer: Minute, hoechstens: usize, passt: impl Fn(
 pub fn sendezeiten((tag, m): Punkt) -> Vec<(&'static str, Punkt)> {
     let montag = tag.montag() + 7;
     let stunde = (m + 60).div_ceil(5) * 5;
-    let mut aus = vec![("In einer Stunde", if stunde < 1440 { (tag, stunde) } else { (tag + 1, stunde - 1440) })];
-    aus.extend((m < 17 * 60).then_some(("Heute Abend", (tag, 18 * 60))));
-    aus.push(("Morgen früh", (tag + 1, 8 * 60)));
+    let mut aus = vec![(t!("In einer Stunde"), if stunde < 1440 { (tag, stunde) } else { (tag + 1, stunde - 1440) })];
+    aus.extend((m < 17 * 60).then_some((t!("Heute Abend"), (tag, 18 * 60))));
+    aus.push((t!("Morgen früh"), (tag + 1, 8 * 60)));
     // Sonst stünde sonntags zweimal dasselbe da.
-    aus.extend((montag != tag + 1).then_some(("Montag früh", (montag, 8 * 60))));
+    aus.extend((montag != tag + 1).then_some((t!("Montag früh"), (montag, 8 * 60))));
     aus
 }
 

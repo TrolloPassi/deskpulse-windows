@@ -16,6 +16,7 @@ use deskpulse_kern::{
     mail::{Einladung, Wer},
     serie::{Ende, Serie, Takt},
 };
+use deskpulse_kern::{t, tf};
 
 const LAGEN: [(Lage, &str); 5] = [
     (Lage::Frei, "Free"),
@@ -60,19 +61,19 @@ fn deutsch(f: Fehler) -> Fehler {
         "ErrorItemNotFound" | "ErrorCalendarOccurrenceIsDeletedFromRecurrence" => return weg(),
         "ErrorIrresolvableConflict" | "ErrorStaleObject" => return geaendert(),
         "ErrorOccurrenceCrossingBoundary" => {
-            "Ein Termin einer Serie kann nicht vor den vorigen oder hinter den nächsten rutschen."
+            t!("Ein Termin einer Serie kann nicht vor den vorigen oder hinter den nächsten rutschen.")
         }
-        "ErrorOccurrenceTimeSpanTooBig" => "Der Termin dauert länger als der Abstand der Serie.",
-        "ErrorInvalidRecipients" | "ErrorInvalidSmtpAddress" => "Eine der Adressen stimmt nicht. Es ging nichts hinaus.",
-        "ErrorCalendarInvalidRecurrence" => "So kann sich der Termin nicht wiederholen.",
-        "ErrorCalendarEndDateIsEarlierThanStartDate" => "Das Ende muss nach dem Beginn liegen.",
+        "ErrorOccurrenceTimeSpanTooBig" => t!("Der Termin dauert länger als der Abstand der Serie."),
+        "ErrorInvalidRecipients" | "ErrorInvalidSmtpAddress" => t!("Eine der Adressen stimmt nicht. Es ging nichts hinaus."),
+        "ErrorCalendarInvalidRecurrence" => t!("So kann sich der Termin nicht wiederholen."),
+        "ErrorCalendarEndDateIsEarlierThanStartDate" => t!("Das Ende muss nach dem Beginn liegen."),
         "ErrorCalendarIsCancelledForAccept" | "ErrorCalendarIsCancelledForTentative" | "ErrorCalendarIsCancelledForDecline" => {
-            "Der Termin wurde abgesagt."
+            t!("Der Termin wurde abgesagt.")
         }
         "ErrorCalendarIsOrganizerForAccept" | "ErrorCalendarIsOrganizerForTentative" | "ErrorCalendarIsOrganizerForDecline" => {
-            "Das ist dein eigener Termin."
+            t!("Das ist dein eigener Termin.")
         }
-        "ErrorQuotaExceeded" => "Dein Postfach ist voll.",
+        "ErrorQuotaExceeded" => t!("Dein Postfach ist voll."),
         _ => return f,
     };
     Fehler::Fehlt(satz.into())
@@ -81,7 +82,7 @@ fn deutsch(f: Fehler) -> Fehler {
 /// Bricht es beim Schreiben ab, weiß niemand, ob es ankam. Dann nie so tun, als wäre nichts passiert.
 fn ungewiss(f: Fehler) -> Fehler {
     match f {
-        Fehler::Netz(s) | Fehler::Antwort(s) => Fehler::Netz(format!(
+        Fehler::Netz(s) | Fehler::Antwort(s) => Fehler::Netz(tf!(
             "{}. Vielleicht ist es trotzdem angekommen. Sieh nach, bevor du es noch einmal versuchst.",
             s.trim_end_matches('.')
         )),
@@ -90,7 +91,7 @@ fn ungewiss(f: Fehler) -> Fehler {
 }
 
 fn wer(k: &Knoten) -> Wer {
-    Wer { name: k.wert(&["Mailbox", "Name"]).trim().into(), adresse: k.wert(&["Mailbox", "EmailAddress"]).trim().into() }
+    Wer { name: k.wert(&["Mailbox", t!("Name")]).trim().into(), adresse: k.wert(&["Mailbox", "EmailAddress"]).trim().into() }
 }
 
 fn zusage(text: &str) -> Zusage {
@@ -158,7 +159,7 @@ fn serie_xml(s: &Serie, beginn: Datum) -> Erg<String> {
             "<t:AbsoluteYearlyRecurrence><t:DayOfMonth>{t}</t:DayOfMonth><t:Month>{}</t:Month></t:AbsoluteYearlyRecurrence>",
             MONATE.get((*m as usize).wrapping_sub(1)).unwrap_or(&"January")
         ),
-        Takt::MonateAm(..) | Takt::Anders => return Err(Fehler::Fehlt("So eine Serie legt die App nicht an.".into())),
+        Takt::MonateAm(..) | Takt::Anders => return Err(Fehler::Fehlt(t!("So eine Serie legt die App nicht an.").into())),
     };
     let ab = format!("<t:StartDate>{}</t:StartDate>", tag_xml(beginn));
     let ende = match s.ende {
@@ -243,7 +244,7 @@ fn aenderungen(v: &Planung, n: &Planung, zone: Zone) -> Erg<String> {
         setzen("item:Subject", &format!("<t:Subject>{}</t:Subject>", sicher(n.titel.trim())));
     }
     if v.privat != n.privat {
-        let wie = if n.privat { "Private" } else { "Normal" };
+        let wie = if n.privat { "Private" } else { t!("Normal") };
         setzen("item:Sensitivity", &format!("<t:Sensitivity>{wie}</t:Sensitivity>"));
     }
     if v.text != n.text {
@@ -343,7 +344,7 @@ impl Ews {
                 true => ganzer_tag(t.wert(&[n]), zone).map(|d| Zeit::neu(d, 0)),
                 false => lokal(t.wert(&[n]), zone),
             };
-            z.ok_or_else(|| Fehler::Antwort("ein Termin ohne Uhrzeit".into()))
+            z.ok_or_else(|| Fehler::Antwort(t!("ein Termin ohne Uhrzeit").into()))
         };
         let gaeste = LISTEN
             .iter()
@@ -424,7 +425,7 @@ impl Ews {
         let k = self.fragen(was, attribute, innen).map_err(ungewiss)?;
         let antworten = k.alle(&format!("{}ResponseMessage", was.name()));
         if antworten.is_empty() {
-            return Err(ungewiss(Fehler::Antwort("nichts zum Termin".into())));
+            return Err(ungewiss(Fehler::Antwort(t!("nichts zum Termin").into())));
         }
         antworten.into_iter().try_for_each(pruefen).map_err(ungewiss)
     }
@@ -440,7 +441,7 @@ impl Ews {
                 );
                 let r = self.schreiben(Befehl::CreateItem, &format!(r#" SendMeetingInvitations="{an}""#), &innen);
                 let zu = |f: &Fehler| match f {
-                    Fehler::Fehlt(t) => t == KEIN_RECHT || *f == weg(),
+                    Fehler::Fehlt(t) => t == t!(KEIN_RECHT) || *f == weg(),
                     Fehler::Abgelehnt(code, _) => code == "ErrorFolderNotFound",
                     _ => false,
                 };
@@ -498,7 +499,7 @@ impl Ews {
                     Zusage::Ja => "AcceptItem",
                     Zusage::Vorbehalt => "TentativelyAcceptItem",
                     Zusage::Nein => "DeclineItem",
-                    Zusage::Offen => return Err(Fehler::Fehlt("Eine Antwort lässt sich nicht zurücknehmen.".into())),
+                    Zusage::Offen => return Err(Fehler::Fehlt(t!("Eine Antwort lässt sich nicht zurücknehmen.").into())),
                 };
                 let text = koerper(text);
                 let zone = self.zone;

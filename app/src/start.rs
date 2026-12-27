@@ -4,12 +4,13 @@ use crate::stil::px;
 use crate::{aufgaben::AufgabenKarte, stil::*, teile::*};
 use deskpulse_kern::{
     brauche::{self, Moment, Raeume, Sache, Spaeter, Ziel, moment},
-    datum::{Datum, MONATE, Minute, WOCHENTAGE, uhr},
+    datum::{Datum, Minute, monat, uhr, wochentag},
     demo,
     kalender::Termin,
     linie,
     tag::{self, Tag},
 };
+use deskpulse_kern::{t, tf};
 use gpui_kit::{
     base::{Button, Scrollbar, ScrollbarAxis},
     prelude::*,
@@ -134,7 +135,7 @@ impl Start {
     fn tag_rechnen(&mut self) {
         let Some(l) = &self.lage else { return };
         let stunde = |m: Minute| f32::from(m) / 60.;
-        let (_, monat, t) = l.heute.teile();
+        let (_, m, t) = l.heute.teile();
         let sache = |x: &Sache| tag::Sache {
             titel: x.titel.clone(),
             wo: String::new(),
@@ -143,7 +144,7 @@ impl Start {
             seit: x.seit.map_or(stunde(l.jetzt), |m| ((m - moment(l.heute, 0)).max(0) as f32) / 60.),
         };
         self.tag = Tag {
-            datum: format!("{}, {t}. {}", WOCHENTAGE[l.heute.wochentag()], MONATE[monat as usize - 1]),
+            datum: tf!("{}, {t}. {}", wochentag(l.heute.wochentag()), monat(m); t),
             jetzt: stunde(l.jetzt),
             // Termine haben in der Linie schon ihren Tisch.
             sachen: self.dran().0.into_iter().filter(|x| x.ziel != Ziel::Kalender).map(sache).collect(),
@@ -216,9 +217,10 @@ impl Start {
         let offen: Vec<f32> = t.sachen.iter().map(|x| x.seit).collect();
         let termine: Vec<(f32, f32)> = t.termine.iter().map(|x| (x.von, x.bis)).collect();
         let l = linie::tageslinie(6.0, 20.0, t.jetzt, &offen, &termine);
-        let vorlesen = t.termine.iter().fold(format!("Der Tag als Pulslinie. {} offen.", offen.len()), |v, x| {
-            format!("{v} {} von {} bis {}.", x.titel, tag::uhrzeit(x.von), tag::uhrzeit(x.bis))
-        });
+        let vorlesen = t.termine.iter().fold(
+            tf!("Der Tag als Pulslinie. {} offen.", offen.len()),
+            |v, x| tf!("{v} {} von {} bis {}.", x.titel, tag::uhrzeit(x.von), tag::uhrzeit(x.bis); v),
+        );
         div()
             .flex()
             .flex_col()
@@ -236,7 +238,7 @@ impl Start {
                     "titel",
                     match &self.lage {
                         None => t.ueberschrift(),
-                        Some(l) if l.laedt => "Dein Tag".into(),
+                        Some(l) if l.laedt => t!("Dein Tag").into(),
                         Some(_) => brauche::ueberschrift(self.dran().0.len()),
                     },
                     SCHRIFT_DISPLAY,
@@ -247,7 +249,7 @@ impl Start {
             .child(satz(
                 "untertitel",
                 match &self.lage {
-                    Some(l) if l.termine.is_none() => "Termine sind noch nicht geladen".into(),
+                    Some(l) if l.termine.is_none() => t!("Termine sind noch nicht geladen").into(),
                     _ => t.unterzeile(),
                 },
                 SCHRIFT_BODY,
@@ -307,10 +309,10 @@ impl Start {
         let dran: Vec<Sache> = dran.into_iter().cloned().collect();
         let leer = match (dran.is_empty(), laedt) {
             (false, false) => None,
-            (_, true) => Some("Ich suche dein Postfach."),
-            (true, _) => Some("Gerade ist nichts offen. Neues steht hier von selbst."),
+            (_, true) => Some(t!("Ich suche dein Postfach.")),
+            (true, _) => Some(t!("Gerade ist nichts offen. Neues steht hier von selbst.")),
         };
-        karte("sachen", "Was dich gerade braucht", cx)
+        karte("sachen", t!("Was dich gerade braucht"), cx)
             .children(leer.map(|t| satz("sachen-leer", t, SCHRIFT_BODY, s.soft)))
             .when(!dran.is_empty(), |d| {
                 d.child(div().id("sachenliste").role(Role::List).flex().flex_col().mx(px(-ABSTAND_M)).children(
@@ -347,7 +349,7 @@ impl Start {
                             )
                             .child(
                                 Button::new(("sache-spaeter", i))
-                                    .accessibility_label(format!("{} zurückstellen", x.titel))
+                                    .accessibility_label(tf!("{} zurückstellen", x.titel))
                                     .flex()
                                     .flex_none()
                                     .items_center()
@@ -361,9 +363,9 @@ impl Start {
                                     .active(|b| b.opacity(0.7))
                                     .focus_visible(move |b| ring(b, s.surface, s.accent))
                                     .child(kleinzeichen(UHR, 15.))
-                                    .when(!schmal, |b| b.child("Später"))
+                                    .when(!schmal, |b| b.child(t!("Später")))
                                     // Sonst läge die Kurzhilfe auf dem Menü.
-                                    .when(schmal && self.menue.is_none(), |b| b.tooltip(kurzhilfe("Später")))
+                                    .when(schmal && self.menue.is_none(), |b| b.tooltip(kurzhilfe(t!("Später"))))
                                     .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                                         let Some(l) = &this.lage else { return };
                                         let punkte = brauche::auswahl(l.heute, l.jetzt)
@@ -377,7 +379,8 @@ impl Start {
                 ))
             })
             .when(ruht > 0, |d| {
-                let text = if ruht == 1 { "1 Sache zurückgestellt".into() } else { format!("{ruht} Sachen zurückgestellt") };
+                let text =
+                    if ruht == 1 { t!("1 Sache zurückgestellt").into() } else { tf!("{ruht} Sachen zurückgestellt"; ruht) };
                 d.child(
                     div()
                         .flex()
@@ -386,7 +389,7 @@ impl Start {
                         .justify_between()
                         .gap(px(ABSTAND_S))
                         .child(satz("ruht", text, SCHRIFT_SECONDARY, s.soft))
-                        .child(knopf("zurueckholen", "Wieder zeigen", Art::Ruhig, cx).on_click(cx.listener(
+                        .child(knopf("zurueckholen", t!("Wieder zeigen"), Art::Ruhig, cx).on_click(cx.listener(
                             |this, _, window, cx| {
                                 this.spaeter.alles_zurueck();
                                 this.spaeter_sichern();
@@ -405,11 +408,11 @@ impl Start {
         let termine = l.termine.as_deref().unwrap_or_default();
         let naechster = brauche::naechster(termine, l.jetzt).map(|t| t.id);
         let leer = match &l.termine {
-            None => Some("Noch nicht geladen."),
-            Some(t) if t.is_empty() => Some("Keine Termine mit Uhrzeit."),
+            None => Some(t!("Noch nicht geladen.")),
+            Some(t) if t.is_empty() => Some(t!("Keine Termine mit Uhrzeit.")),
             _ => None,
         };
-        karte("heute", "Heute", cx)
+        karte("heute", t!("Heute"), cx)
             .children(leer.map(|t| satz("heute-leer", t, SCHRIFT_BODY, s.soft)))
             .when(!termine.is_empty(), |d| {
                 d.child(div().id("heuteliste").role(Role::List).flex().flex_col().mx(px(-ABSTAND_M)).children(
@@ -419,7 +422,7 @@ impl Start {
                         let text = format!("{}{ort}", t.spanne());
                         let wert = match brauche::bis_dahin(t, l.jetzt) {
                             Some(w) if Some(t.id) == naechster => w,
-                            None => "Vorbei".into(),
+                            None => t!("Vorbei").into(),
                             _ => String::new(),
                         };
                         let vorlesen = format!("{}, {text}{}{wert}", t.titel, if wert.is_empty() { "" } else { ", " });
@@ -442,24 +445,24 @@ impl Start {
         }
         let unbekannt = match r.unbekannt {
             0 => None,
-            n if n == r.gesamt => Some("Der Server sagt nicht, welche Räume frei sind.".to_string()),
-            1 => Some("Bei einem Raum ist es nicht bekannt.".into()),
-            n => Some(format!("Bei {n} Räumen ist es nicht bekannt.")),
+            n if n == r.gesamt => Some(t!("Der Server sagt nicht, welche Räume frei sind.").to_string()),
+            1 => Some(t!("Bei einem Raum ist es nicht bekannt.").into()),
+            n => Some(tf!("Bei {n} Räumen ist es nicht bekannt."; n)),
         };
         let leer = match (r.frei.is_empty(), r.laedt) {
-            (true, true) => Some("Ich frage die Räume."),
-            (true, false) if r.unbekannt < r.gesamt => Some("Gerade ist kein Raum frei."),
+            (true, true) => Some(t!("Ich frage die Räume.")),
+            (true, false) if r.unbekannt < r.gesamt => Some(t!("Gerade ist kein Raum frei.")),
             _ => None,
         };
         Some(
-            karte("raeume", "Jetzt frei", cx)
+            karte("raeume", t!("Jetzt frei"), cx)
                 .children(leer.map(|t| satz("raeume-leer", t, SCHRIFT_BODY, s.soft)))
                 .when(!r.frei.is_empty(), |d| {
                     d.child(div().id("raumliste").role(Role::List).flex().flex_col().mx(px(-ABSTAND_M)).children(
                         r.frei.iter().take(RAEUME).enumerate().map(|(i, (name, bis))| {
-                            let wert = bis.map_or("den Rest des Tages".into(), |b| format!("bis {}", uhr(b)));
+                            let wert = bis.map_or(t!("den Rest des Tages").into(), |b| tf!("bis {}", uhr(b)));
                             div().id(("raum", i)).role(Role::ListItem).flex().child(
-                                self.zeile(("raum-auf", i), format!("{name}, frei {wert}"), Ziel::Raeume, s, cx)
+                                self.zeile(("raum-auf", i), tf!("{name}, frei {wert}"; name, wert), Ziel::Raeume, s, cx)
                                     .child(
                                         div().w(px(24.)).flex().justify_center().text_color(s.soft).child(kleinzeichen(ORT, 16.)),
                                     )
@@ -471,7 +474,7 @@ impl Start {
                 })
                 .children(unbekannt.map(|t| satz("raeume-unbekannt", t, SCHRIFT_SECONDARY, s.soft)))
                 .when(r.frei.len() > RAEUME, |d| {
-                    let text = format!("Alle {} freien Räume", r.frei.len());
+                    let text = tf!("Alle {} freien Räume", r.frei.len());
                     d.child(
                         div().flex().child(
                             knopf("raeume-alle", text, Art::Ruhig, cx)
@@ -484,7 +487,7 @@ impl Start {
     }
 
     fn offen(&self, s: Stil, cx: &App) -> impl IntoElement {
-        karte("offen", "Offen", cx).children(self.tag.sachen.iter().enumerate().map(|(i, x)| {
+        karte("offen", t!("Offen"), cx).children(self.tag.sachen.iter().enumerate().map(|(i, x)| {
             div()
                 .id(("sache", i))
                 .role(Role::ListItem)
@@ -513,19 +516,19 @@ impl Start {
 
     fn server(&self, s: Stil, cx: &mut Context<Self>) -> AnyElement {
         if self.fragt {
-            return karte("server-frage", "Neu starten?", cx)
-                .child(satz("folge", "Der Webserver ist kurz nicht erreichbar.", SCHRIFT_BODY, s.soft))
+            return karte("server-frage", t!("Neu starten?"), cx)
+                .child(satz("folge", t!("Der Webserver ist kurz nicht erreichbar."), SCHRIFT_BODY, s.soft))
                 .child(
                     div()
                         .flex()
                         .flex_wrap()
                         .gap(px(10.))
-                        .child(knopf("abbrechen", "Abbrechen", Art::Ruhig, cx).track_focus(&self.abbrechen).on_click(
+                        .child(knopf("abbrechen", t!("Abbrechen"), Art::Ruhig, cx).track_focus(&self.abbrechen).on_click(
                             cx.listener(|this, _, window, cx| {
                                 this.frage_schliessen(window, cx);
                             }),
                         ))
-                        .child(knopf("wirklich", "Neu starten", Art::Riskant, cx).on_click(cx.listener(
+                        .child(knopf("wirklich", t!("Neu starten"), Art::Riskant, cx).on_click(cx.listener(
                             |this, _, window, cx| {
                                 this.neu_gestartet = true;
                                 this.frage_schliessen(window, cx);
@@ -535,15 +538,15 @@ impl Start {
                 .with_animation("aufklappen", FEDER_MORPH.animation(), |d, stand| d.opacity(stand.clamp(0.0, 1.0)))
                 .into_any_element();
         }
-        karte("server", "Webserver", cx)
-            .child(div().flex().justify_between().child(satz("zustand", "Zustand", SCHRIFT_BODY, s.soft)).child(satz(
+        karte("server", t!("Webserver"), cx)
+            .child(div().flex().justify_between().child(satz("zustand", t!("Zustand"), SCHRIFT_BODY, s.soft)).child(satz(
                 "laeuft",
-                if self.neu_gestartet { "Läuft, eben neu gestartet" } else { "Läuft" },
+                if self.neu_gestartet { t!("Läuft, eben neu gestartet") } else { t!("Läuft") },
                 SCHRIFT_BODY,
                 s.good,
             )))
             .child(
-                knopf("neustart", "Neu starten", Art::Ruhig, cx)
+                knopf("neustart", t!("Neu starten"), Art::Ruhig, cx)
                     .track_focus(&self.knopf)
                     .on_click(cx.listener(|this, _, window, cx| this.fragen(window, cx))),
             )
@@ -552,14 +555,14 @@ impl Start {
 
     fn sicherung(&self, s: Stil, cx: &mut Context<Self>) -> impl IntoElement {
         let (titel, text, anteil, farbe) = match &self.backup {
-            Backup::Bereit => ("Backup".to_string(), "Zuletzt gestern um 22 Uhr.", 0.0, s.pulse),
+            Backup::Bereit => (t!("Backup").to_string(), t!("Zuletzt gestern um 22 Uhr."), 0.0, s.pulse),
             Backup::Laeuft(seit, _) => (
-                format!("Backup läuft {}", tag::dauer(seit.elapsed())),
-                "Du kannst weiterarbeiten.",
+                tf!("Backup läuft {}", tag::dauer(seit.elapsed())),
+                t!("Du kannst weiterarbeiten."),
                 seit.elapsed().as_secs_f32() / BACKUP.as_secs_f32(),
                 s.pulse,
             ),
-            Backup::Fertig => ("Backup ist fertig".to_string(), "Alles gesichert.", 1.0, s.good),
+            Backup::Fertig => (t!("Backup ist fertig").to_string(), t!("Alles gesichert."), 1.0, s.good),
         };
         karte("backup", titel, cx)
             .when(anteil > 0.0, |d| {
@@ -567,7 +570,7 @@ impl Start {
                     div()
                         .id("fortschritt")
                         .role(Role::ProgressIndicator)
-                        .aria_label("Fortschritt vom Backup")
+                        .aria_label(t!("Fortschritt vom Backup"))
                         .aria_numeric_value((anteil * 100.0).round() as f64)
                         .aria_min_numeric_value(0.0)
                         .aria_max_numeric_value(100.0)
@@ -577,7 +580,9 @@ impl Start {
             })
             .child(satz("backup-text", text, SCHRIFT_BODY, s.soft))
             .when(!matches!(self.backup, Backup::Laeuft(..)), |d| {
-                d.child(knopf("sichern", "Jetzt sichern", Art::Ruhig, cx).on_click(cx.listener(|this, _, _, cx| this.backup(cx))))
+                d.child(
+                    knopf("sichern", t!("Jetzt sichern"), Art::Ruhig, cx).on_click(cx.listener(|this, _, _, cx| this.backup(cx))),
+                )
             })
     }
 }

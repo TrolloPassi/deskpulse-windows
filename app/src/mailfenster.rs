@@ -17,6 +17,7 @@ use deskpulse_kern::{
     mail::{Antwort, Inhalt, Mail},
     schutz,
 };
+use deskpulse_kern::{t, tf};
 use futures::{StreamExt as _, channel::mpsc};
 use gpui_kit::{
     base::{
@@ -232,7 +233,7 @@ impl Mailfenster {
     fn link_geklickt(&mut self, ziel: String, cx: &mut Context<Self>) {
         self.hinweis = None;
         if self.junk {
-            self.hinweis = Some("Links aus dem Junk-Ordner bleiben zu.".into());
+            self.hinweis = Some(t!("Links aus dem Junk-Ordner bleiben zu.").into());
         } else if html::mailto(&ziel).is_some() {
             let haupt = self.haupt.clone();
             let _ = self.hauptfenster.update(cx, |_, window, cx| {
@@ -242,7 +243,7 @@ impl Mailfenster {
         } else if deskpulse_kern::text::host(&ziel).is_some() {
             self.link = Some(ziel);
         } else {
-            self.hinweis = Some("Dieser Link führt nicht ins Netz und bleibt zu.".into());
+            self.hinweis = Some(t!("Dieser Link führt nicht ins Netz und bleibt zu.").into());
         }
         cx.notify();
     }
@@ -268,18 +269,18 @@ impl Mailfenster {
                 div()
                     .flex_1()
                     .min_w(px(300.))
-                    .child(satz("link-host", format!("Der Link führt zu {host}"), SCHRIFT_HEADLINE, s.ink))
+                    .child(satz("link-host", tf!("Der Link führt zu {host}"; host), SCHRIFT_HEADLINE, s.ink))
                     .child(satz("link-ziel", ziel.to_string(), SCHRIFT_SMALL, s.soft).truncate())
                     .children(
-                        schutz::link(ziel, quelle).map(|w| satz("link-warnung", format!("Vorsicht: {w}"), SCHRIFT_BODY, s.alert)),
+                        schutz::link(ziel, quelle).map(|w| satz("link-warnung", tf!("Vorsicht: {w}"; w), SCHRIFT_BODY, s.alert)),
                     ),
             )
-            .child(knopf("link-zu", "Schließen", Art::Ruhig, cx).on_click(cx.listener(move |this, _, _, cx| weg(this, cx))))
-            .child(knopf("link-kopieren", "Kopieren", Art::Ruhig, cx).on_click(cx.listener(move |this, _, _, cx| {
+            .child(knopf("link-zu", t!("Schließen"), Art::Ruhig, cx).on_click(cx.listener(move |this, _, _, cx| weg(this, cx))))
+            .child(knopf("link-kopieren", t!("Kopieren"), Art::Ruhig, cx).on_click(cx.listener(move |this, _, _, cx| {
                 draussen::kopieren(kopie.clone(), cx);
                 weg(this, cx);
             })))
-            .child(knopf("link-auf", "Öffnen", Art::Ruhig, cx).on_click(cx.listener(move |this, _, _, cx| {
+            .child(knopf("link-auf", t!("Öffnen"), Art::Ruhig, cx).on_click(cx.listener(move |this, _, _, cx| {
                 draussen::im_browser(&auf, cx);
                 weg(this, cx);
             })))
@@ -294,7 +295,7 @@ impl Mailfenster {
         };
         let warnung = [
             m.gefaelscht.then(|| {
-                "Die Prüfung im Mailserver ist fehlgeschlagen. Vielleicht kommt die Mail von jemand anderem.".to_string()
+                t!("Die Prüfung im Mailserver ist fehlgeschlagen. Vielleicht kommt die Mail von jemand anderem.").to_string()
             }),
             schutz::absender(&m.von, &m.adresse, &self.eigene),
         ];
@@ -326,8 +327,8 @@ impl Mailfenster {
                             .flex_1()
                             .min_w_0()
                             .child(satz("absender", von, SCHRIFT_HEADLINE, s.ink).truncate())
-                            .children(leute("an", "An", &m.an))
-                            .children(leute("cc", "Cc", &m.cc)),
+                            .children(leute("an", t!("An"), &m.an))
+                            .children(leute("cc", t!("Cc"), &m.cc)),
                     )
                     .child(satz("wann", format!("{}, {}", m.tag, m.uhr), SCHRIFT_SECONDARY, s.soft).flex_none()),
             )
@@ -336,13 +337,13 @@ impl Mailfenster {
                     .into_iter()
                     .flatten()
                     .enumerate()
-                    .map(|(i, w)| satz(("warnung", i), format!("Vorsicht: {w}"), SCHRIFT_BODY, s.alert)),
+                    .map(|(i, w)| satz(("warnung", i), tf!("Vorsicht: {w}"; w), SCHRIFT_BODY, s.alert)),
             )
             .when(!m.anhaenge.is_empty(), |d| {
                 d.child(div().flex().flex_wrap().gap(px(ABSTAND_S)).children(m.anhaenge.iter().enumerate().map(|(i, a)| {
                     let anhang = a.clone();
                     Button::new(("anhang", i))
-                        .accessibility_label(format!("Anhang {}, {}, öffnen", a.name, a.groesse()))
+                        .accessibility_label(tf!("Anhang {}, {}, öffnen", a.name, a.groesse()))
                         .flex()
                         .items_center()
                         .gap(px(ABSTAND_S))
@@ -377,9 +378,16 @@ impl Mailfenster {
                     .flex()
                     .flex_wrap()
                     .gap(px(ABSTAND_XS))
-                    .child(tu("antworten", zeichen::ANTWORT, "Antworten", "Strg+R", Tun::Antwort(Antwort::Absender), cx))
-                    .child(tu("allen", zeichen::ALLE, "Allen antworten", "Strg+Umschalt+R", Tun::Antwort(Antwort::Alle), cx))
-                    .child(tu("weiter", zeichen::WEITER, "Weiterleiten", "Strg+F", Tun::Antwort(Antwort::Weiter), cx)),
+                    .child(tu("antworten", zeichen::ANTWORT, t!("Antworten"), t!("Strg+R"), Tun::Antwort(Antwort::Absender), cx))
+                    .child(tu(
+                        "allen",
+                        zeichen::ALLE,
+                        t!("Allen antworten"),
+                        t!("Strg+Umschalt+R"),
+                        Tun::Antwort(Antwort::Alle),
+                        cx,
+                    ))
+                    .child(tu("weiter", zeichen::WEITER, t!("Weiterleiten"), t!("Strg+F"), Tun::Antwort(Antwort::Weiter), cx)),
             )
             .when(gesperrt, |d| {
                 d.child(
@@ -387,8 +395,8 @@ impl Mailfenster {
                         .flex()
                         .items_center()
                         .gap(px(ABSTAND_M))
-                        .child(satz("gesperrt", BILDER_AUS, SCHRIFT_SMALL, s.soft).flex_1().min_w_0())
-                        .child(knopf("bilder", "Bilder laden", Art::Ruhig, cx).h(px(30.)).px(px(14.)).on_click(cx.listener(
+                        .child(satz("gesperrt", t!(BILDER_AUS), SCHRIFT_SMALL, s.soft).flex_1().min_w_0())
+                        .child(knopf("bilder", t!("Bilder laden"), Art::Ruhig, cx).h(px(30.)).px(px(14.)).on_click(cx.listener(
                             |this, _, _, cx| {
                                 this.bilder = true;
                                 cx.notify();
@@ -402,7 +410,7 @@ impl Mailfenster {
         let quelle = match &self.mail.inhalt {
             Inhalt::Text(t) => html::aus_text(t),
             Inhalt::Html(h) => html::vereinfachen(h),
-            Inhalt::Fehlt => html::aus_text("Mail wird geladen."),
+            Inhalt::Fehlt => html::aus_text(t!("Mail wird geladen.")),
             Inhalt::Fehler(f) => html::aus_text(f),
         };
         let hier = cx.entity().downgrade();
@@ -471,5 +479,13 @@ fn webflaeche(browser: Browser, sichtbar: bool) -> AnyElement {
         });
     };
     let flaeche = canvas(messen, |_, _, _, _| ()).size_full();
-    div().id("web").role(Role::Group).aria_label("Mail im Original").flex_1().min_h_0().w_full().child(flaeche).into_any_element()
+    div()
+        .id("web")
+        .role(Role::Group)
+        .aria_label(t!("Mail im Original"))
+        .flex_1()
+        .min_h_0()
+        .w_full()
+        .child(flaeche)
+        .into_any_element()
 }

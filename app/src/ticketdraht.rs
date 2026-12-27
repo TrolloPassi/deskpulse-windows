@@ -2,6 +2,7 @@
 //! Alles läuft nacheinander über eine Leitung, so überholt keine Änderung die andere.
 
 use crate::ticketdatei;
+use deskpulse_kern::{t, tf};
 use deskpulse_konto::{
     Erg, Fehler,
     netz::Adresse,
@@ -148,13 +149,13 @@ impl Draht {
 
     pub fn holen(&self, a: Auftrag) {
         let was = match &a {
-            Auftrag::Verbinden => "Verbinden",
-            Auftrag::Ticket(_) => "Ticket öffnen",
-            Auftrag::Suchen(_) => "Ticket suchen",
-            Auftrag::Datei(..) => "Anhang holen",
-            Auftrag::Tun(..) => "Ticket ändern",
-            Auftrag::Schreiben(..) => "Ins Ticket schreiben",
-            Auftrag::Anlegen(..) => "Ticket anlegen",
+            Auftrag::Verbinden => t!("Verbinden"),
+            Auftrag::Ticket(_) => t!("Ticket öffnen"),
+            Auftrag::Suchen(_) => t!("Ticket suchen"),
+            Auftrag::Datei(..) => t!("Anhang holen"),
+            Auftrag::Tun(..) => t!("Ticket ändern"),
+            Auftrag::Schreiben(..) => t!("Ins Ticket schreiben"),
+            Auftrag::Anlegen(..) => t!("Ticket anlegen"),
             _ => "",
         };
         if !was.is_empty() {
@@ -272,7 +273,7 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
         }
         let Some((c, ich)) = &mut verbindung else {
             // Eine Änderung verschwindet nie still.
-            if let Some(n) = abgesagt(a, "Keine Verbindung zu Zammad. Es ist nichts passiert.") {
+            if let Some(n) = abgesagt(a, t!("Keine Verbindung zu Zammad. Es ist nichts passiert.")) {
                 sagen(n);
             }
             continue;
@@ -281,7 +282,7 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
         let mut raus = false;
         let mut s = |f: Fehler| {
             raus |= f == Fehler::Anmeldung;
-            crate::protokoll::fehler("Tickets", "Antwort vom Server", &f);
+            crate::protokoll::fehler("Tickets", t!("Antwort vom Server"), &f);
             satz(&f)
         };
         let fuer = a.clone();
@@ -332,7 +333,7 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
                         (None, Some(o)) => ticketdatei::ablegen(&o, &d.name, &daten),
                         (None, None) => Err(std::io::ErrorKind::NotFound.into()),
                     };
-                    r.map_err(|_| "Die Datei ließ sich nicht speichern.".into())
+                    r.map_err(|_| t!("Die Datei ließ sich nicht speichern.").into())
                 });
                 sagen(Nachricht::Datei(d.name, r, gewaehlt))
             }
@@ -365,7 +366,7 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
                 let r = c.anlegen(&n).map_err(|f| unklar(&f, s(f.clone()))).map(|t| {
                     let hinweis = aus
                         .and_then(|nummer| c.verknuepfen(t.id, &nummer).err())
-                        .map(|f| format!("Angelegt, aber nicht mit dem alten Ticket verknüpft. {}", satz(&f)));
+                        .map(|f| tf!("Angelegt, aber nicht mit dem alten Ticket verknüpft. {}", satz(&f)));
                     (t, hinweis)
                 });
                 sagen(Nachricht::Angelegt(r))
@@ -412,7 +413,9 @@ fn abgesagt(a: Auftrag, grund: &str) -> Option<Nachricht> {
 /// Bricht die Verbindung beim Absenden ab, kann Zammad es trotzdem schon haben. Zweimal soll es niemand schicken.
 fn unklar(f: &Fehler, text: String) -> String {
     match f {
-        Fehler::Netz(_) | Fehler::Antwort(_) => format!("{text} Sieh nach, ob es angekommen ist, bevor du es nochmal schickst."),
+        Fehler::Netz(_) | Fehler::Antwort(_) => {
+            tf!("{text} Sieh nach, ob es angekommen ist, bevor du es nochmal schickst."; text)
+        }
         _ => text,
     }
 }

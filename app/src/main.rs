@@ -33,6 +33,7 @@ mod web;
 
 use crate::stil::px;
 use abwesend::AntwortSetzen;
+use deskpulse_kern::sprache::Wahl as Sprache;
 use deskpulse_kern::{
     ablage::Fensterplatz,
     brauche::{self, Melder, Ziel, moment},
@@ -41,6 +42,7 @@ use deskpulse_kern::{
     kalender::{Buch, Kalender, Raum, Termin},
     mail::{Antwort, Art as Ablage, Filter, Konto, Postfach},
 };
+use deskpulse_kern::{t, tf};
 use deskpulse_konto::{
     Abwesend, Meldung,
     termin::{self, Ergebnis},
@@ -90,6 +92,8 @@ const BEREICHE: [(&str, &str); 6] = [
 #[derive(Default)]
 struct Schalter {
     aussehen: Option<Aussehen>,
+    /// `de` oder `en`, zum Prüfen. Gewinnt gegen die Einstellung.
+    sprache: Option<Sprache>,
     bereich: Option<usize>,
     mails: Option<usize>,
     mail: Option<usize>,
@@ -150,6 +154,7 @@ impl Schalter {
                         _ => None,
                     }
                 }
+                "--sprache" => s.sprache = Sprache::lesen(&wert()),
                 "--bereich" => s.bereich = Some(wert().parse::<usize>().unwrap_or(1).clamp(1, BEREICHE.len()) - 1),
                 "--mails" => s.mails = wert().parse().ok(),
                 "--mail" => s.mail = wert().parse().ok(),
@@ -579,9 +584,9 @@ impl Fenster {
             1 => self.mail.update(cx, |m, cx| m.kontakt_vor_dem_schliessen(cx)),
             2 => self.kalender.update(cx, |k, cx| {
                 let text = if k.angefangen(cx) {
-                    "Der Termin ist noch nicht gesichert. Schließt du DeskPulse noch einmal, ist er weg."
+                    t!("Der Termin ist noch nicht gesichert. Schließt du DeskPulse noch einmal, ist er weg.")
                 } else {
-                    "Was du beim Termin geschrieben hast, ist noch nicht gesendet. Schließt du DeskPulse noch einmal, ist es weg."
+                    t!("Was du beim Termin geschrieben hast, ist noch nicht gesendet. Schließt du DeskPulse noch einmal, ist es weg.")
                 };
                 k.sagen(text, cx)
             }),
@@ -616,12 +621,12 @@ impl Fenster {
             d.beantwortet();
         }
         let wo = match &n {
-            Nachricht::Termin(_) => Some("Eine Änderung am Kalender kam nicht an."),
-            Nachricht::Kategorie(..) => Some("Die Kategorie ließ sich nicht anlegen."),
-            Nachricht::Aufgaben(..) => Some("Die Aufgabe ließ sich nicht ändern."),
-            Nachricht::Kontakte(..) => Some("Der Kontakt ließ sich nicht ändern."),
-            Nachricht::Regeln(..) => Some("Die Regel ließ sich nicht ändern."),
-            Nachricht::Abwesend(..) => Some("Die automatische Antwort ließ sich nicht ändern."),
+            Nachricht::Termin(_) => Some(t!("Eine Änderung am Kalender kam nicht an.")),
+            Nachricht::Kategorie(..) => Some(t!("Die Kategorie ließ sich nicht anlegen.")),
+            Nachricht::Aufgaben(..) => Some(t!("Die Aufgabe ließ sich nicht ändern.")),
+            Nachricht::Kontakte(..) => Some(t!("Der Kontakt ließ sich nicht ändern.")),
+            Nachricht::Regeln(..) => Some(t!("Die Regel ließ sich nicht ändern.")),
+            Nachricht::Abwesend(..) => Some(t!("Die automatische Antwort ließ sich nicht ändern.")),
             _ => None,
         };
         match n {
@@ -740,7 +745,7 @@ impl Fenster {
                 // Wer woanders arbeitet, hält sie sonst für verschickt.
                 if schief && (self.bereich != 1 || cx.active_window().is_none()) {
                     if let Some(h) = &self.hinweise {
-                        h.zeigen("Eine Mail ging nicht hinaus", "Sie liegt noch bei deinen Mails.", NICHT_HINAUS);
+                        h.zeigen(t!("Eine Mail ging nicht hinaus"), t!("Sie liegt noch bei deinen Mails."), NICHT_HINAUS);
                     }
                 }
             }
@@ -1103,7 +1108,7 @@ impl Fenster {
         div()
             .id("bereiche")
             .role(Role::Navigation)
-            .aria_label("Bereiche")
+            .aria_label(t!("Bereiche"))
             .flex()
             .flex_col()
             .flex_none()
@@ -1117,10 +1122,10 @@ impl Fenster {
                 let an = self.bereich == i;
                 let farbe = if an && s.kontrast { s.on_solid } else { s.ink };
                 Button::new(("bereich", i))
-                    .accessibility_label(*name)
+                    .accessibility_label(t!(*name))
                     .role(Role::Tab)
                     .aria_selected(an)
-                    .aria_keyshortcuts(format!("Control+{}", i + 1))
+                    .aria_keyshortcuts(tf!("Control+{}", i + 1))
                     .track_focus(&self.leiste[i])
                     .flex()
                     .flex_none()
@@ -1140,7 +1145,7 @@ impl Fenster {
                     .when(!an, |b| b.drueber(s, move |b| b.bg(s.hauch(0.10))))
                     .focus_visible(move |b| ring(b, s.ground, s.accent))
                     .child(symbol(zeichen, an, farbe))
-                    .when(!schmal, |b| b.child(*name))
+                    .when(!schmal, |b| b.child(t!(*name)))
                     .on_click(cx.listener(move |this, _, window, cx| this.wechseln(i, window, cx)))
             }))
     }
@@ -1164,7 +1169,11 @@ impl Fenster {
                     if this.einstellungen.update(cx, |e, cx| e.fassung_melden(&nummer, cx))
                         && let Some(h) = &this.hinweise
                     {
-                        h.zeigen(&format!("DeskPulse {nummer} ist da"), "Klick hier, um sie auf GitHub zu laden.", FASSUNG);
+                        h.zeigen(
+                            &tf!("DeskPulse {nummer} ist da"; nummer),
+                            t!("Klick hier, um sie auf GitHub zu laden."),
+                            FASSUNG,
+                        );
                     }
                     this.neue_fassung = Some(nummer);
                     cx.notify();
@@ -1176,11 +1185,11 @@ impl Fenster {
     /// Die Knöpfe zeichnen wir, bedient werden sie von Windows. So klappen auch die Snap-Layouts.
     fn titelleiste(&self, schmal: bool, window: &Window, s: Stil) -> impl IntoElement {
         let farbe = s.hero_ink;
-        let voll = if window.is_maximized() { ("\u{E923}", "Verkleinern") } else { ("\u{E922}", "Maximieren") };
+        let voll = if window.is_maximized() { ("\u{E923}", t!("Verkleinern")) } else { ("\u{E922}", t!("Maximieren")) };
         let knoepfe = [
-            ("min", "\u{E921}", "Minimieren", WindowControlArea::Min),
+            ("min", "\u{E921}", t!("Minimieren"), WindowControlArea::Min),
             ("max", voll.0, voll.1, WindowControlArea::Max),
-            ("zu", "\u{E8BB}", "Schließen", WindowControlArea::Close),
+            ("zu", "\u{E8BB}", t!("Schließen"), WindowControlArea::Close),
         ];
         let knopf_oben = |id: &'static str| {
             Button::new(id)
@@ -1209,19 +1218,19 @@ impl Fenster {
             .child(div().id("ziehen").flex_1().h_full().window_control_area(WindowControlArea::Drag))
             .children(self.neue_fassung.as_ref().map(|nummer| {
                 knopf_oben("neue-fassung")
-                    .accessibility_label(format!("Neue Fassung {nummer}, auf GitHub ansehen"))
-                    .child(if schmal { nummer.clone() } else { format!("Neue Fassung {nummer}") })
-                    .tooltip(teile::kurzhilfe("Auf GitHub ansehen und laden"))
+                    .accessibility_label(tf!("Neue Fassung {nummer}, auf GitHub ansehen"; nummer))
+                    .child(if schmal { nummer.clone() } else { tf!("Neue Fassung {nummer}"; nummer) })
+                    .tooltip(teile::kurzhilfe(t!("Auf GitHub ansehen und laden")))
                     .on_click(|_, _, cx| draussen::projekt("/releases/latest", cx))
             }))
             // In jedem Bereich an derselben Stelle: Wen etwas stört, der soll nicht suchen müssen.
             .child(
                 knopf_oben("fehler-melden")
-                    .accessibility_label("Fehler melden")
+                    .accessibility_label(t!("Fehler melden"))
                     .aria_keyshortcuts("F1")
                     .child(teile::kleinzeichen(teile::zeichen::KAEFER, 14.))
-                    .when(!schmal, |b| b.child("Fehler melden"))
-                    .tooltip(teile::kurzhilfe("Fehler melden (F1)"))
+                    .when(!schmal, |b| b.child(t!("Fehler melden")))
+                    .tooltip(teile::kurzhilfe(t!("Fehler melden (F1)")))
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(FehlerMelden), cx)),
             )
             .children(knoepfe.map(|(id, zeichen, name, art)| {
@@ -1315,7 +1324,7 @@ impl Fenster {
         let (titel, text) = brauche::termin_hinweis(t, jetzt.tag, jetzt.minute, true);
         let mehr = match self.erinnert.len() - 1 {
             0 => String::new(),
-            n => format!(", danach noch {n}"),
+            n => tf!(", danach noch {n}"; n),
         };
         let tu = |id: &'static str, text: &'static str, cx: &mut Context<Self>| {
             knopf(id, text, Art::Ruhig, cx).h(px(32.)).px(px(12.)).tasten_bleiben()
@@ -1344,22 +1353,23 @@ impl Fenster {
                         .child(satz("erinnerung-wann", format!("{text}{mehr}"), SCHRIFT_SECONDARY, s.soft).truncate()),
                 )
                 .when(!schmal, |d| {
-                    d.child(tu("erinnerung-kalender", "Ansehen", cx).on_click(cx.listener(|this, _, window, cx| {
+                    d.child(tu("erinnerung-kalender", t!("Ansehen"), cx).on_click(cx.listener(|this, _, window, cx| {
                         this.gehe(Ziel::Kalender, window, cx);
                     })))
                 })
                 .child(
-                    tu("erinnerung-5", "In 5 Minuten", cx)
+                    tu("erinnerung-5", t!("In 5 Minuten"), cx)
                         .on_click(cx.listener(|this, _, _, cx| this.erinnerung_weg(Some(5), cx))),
                 )
                 .when(noch > 5, |d| {
                     d.child(
-                        tu("erinnerung-beginn", "Zum Beginn", cx)
+                        tu("erinnerung-beginn", t!("Zum Beginn"), cx)
                             .on_click(cx.listener(move |this, _, _, cx| this.erinnerung_weg(Some(noch as u32), cx))),
                     )
                 })
                 .child(
-                    tu("erinnerung-weg", "Schließen", cx).on_click(cx.listener(|this, _, _, cx| this.erinnerung_weg(None, cx))),
+                    tu("erinnerung-weg", t!("Schließen"), cx)
+                        .on_click(cx.listener(|this, _, _, cx| this.erinnerung_weg(None, cx))),
                 ),
         )
     }
@@ -1481,6 +1491,7 @@ fn main() {
         system::abwarten(n);
     }
     let mut wahl = schalter.einstellungsdatei().map_or_else(Einstellungen::default, |d| Einstellungen::laden(&d));
+    deskpulse_kern::sprache::englisch_setzen(schalter.sprache.unwrap_or(wahl.sprache).englisch(system::deutsch()));
     let (echt, bereich) = wahl.beginn(schalter.echt, schalter.demo, schalter.bereich);
     schalter.echt = echt;
     wahl.lokal |= schalter.lager.is_some() && schalter.erfunden;
@@ -1496,9 +1507,9 @@ fn main() {
     protokoll::notiz(
         "App",
         match (schalter.echt, schalter.erfunden) {
-            (false, _) => "Start mit Demo",
-            (true, true) => "Start mit erfundenem Server",
-            (true, false) => "Start mit echtem Postfach",
+            (false, _) => t!("Start mit Demo"),
+            (true, true) => t!("Start mit erfundenem Server"),
+            (true, false) => t!("Start mit echtem Postfach"),
         },
     );
     std::thread::spawn(datei::aufraeumen);

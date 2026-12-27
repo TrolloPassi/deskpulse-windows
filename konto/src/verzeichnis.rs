@@ -2,6 +2,7 @@
 //! und welcher Server die Mails hat. Fragt mit der Windows-Anmeldung und liest nur.
 
 use crate::{Erg, Fehler, Person, Raum};
+use deskpulse_kern::{t, tf};
 use std::ptr::{null, null_mut};
 use windows::{
     Win32::{
@@ -64,7 +65,7 @@ fn personenfilter(text: &str) -> String {
 
 impl Verzeichnis {
     pub fn oeffnen() -> Erg<Self> {
-        let keins = || Fehler::Fehlt("Dieser PC erreicht keine Firmen-Domäne.".into());
+        let keins = || Fehler::Fehlt(t!("Dieser PC erreicht keine Firmen-Domäne.").into());
         // SAFETY: Ohne Namen sucht Windows selbst einen Server der Domäne.
         let ld = unsafe { ldap_initW(PCWSTR::null(), 389) };
         if ld.is_null() {
@@ -77,7 +78,7 @@ impl Verzeichnis {
             && wahl(ld, LDAP_OPT_SIGN, 1)
             && wahl(ld, LDAP_OPT_ENCRYPT, 1))
         {
-            return Err(Fehler::Unsicher("Die Domäne lässt sich nicht verschlüsselt fragen.".into()));
+            return Err(Fehler::Unsicher(t!("Die Domäne lässt sich nicht verschlüsselt fragen.").into()));
         }
         let mut frist = LDAP_TIMEVAL { tv_sec: 5, tv_usec: 0 };
         // SAFETY: `ld` ist gültig. Ohne Namen meldet sich der angemeldete Windows-Nutzer an.
@@ -132,7 +133,7 @@ impl Verzeichnis {
                 ldap_msgfree(antwort);
             }
             if r != LDAP_SUCCESS.0 as u32 && r != LDAP_SIZELIMIT_EXCEEDED.0 as u32 {
-                return Err(Fehler::Netz(format!("Das Adressbuch meldet Fehler {r}.")));
+                return Err(Fehler::Netz(tf!("Das Adressbuch meldet Fehler {r}."; r)));
             }
         }
         Ok(aus)
@@ -162,14 +163,14 @@ impl Verzeichnis {
         let mut n = puffer.len() as u32;
         // SAFETY: Die Länge passt zum Puffer.
         if !unsafe { GetUserNameExW(NameFullyQualifiedDN, Some(PWSTR(puffer.as_mut_ptr())), &mut n) } {
-            return Err(Fehler::Fehlt("Du bist nicht mit einem Firmenkonto an Windows angemeldet.".into()));
+            return Err(Fehler::Fehlt(t!("Du bist nicht mit einem Firmenkonto an Windows angemeldet.").into()));
         }
         let dn = String::from_utf16_lossy(&puffer[..(n as usize).min(puffer.len())]);
         let e = self.suchen(dn.trim_end_matches('\0'), false, "(objectClass=*)", &["displayName", "mail"], 1)?;
         let mut e = e.into_iter().flatten().map(|w| w.into_iter().next().unwrap_or_default());
         let (name, adresse) = (e.next().unwrap_or_default(), e.next().unwrap_or_default());
         if adresse.is_empty() {
-            return Err(Fehler::Fehlt("Zu deinem Windows-Konto gibt es keine Mailadresse.".into()));
+            return Err(Fehler::Fehlt(t!("Zu deinem Windows-Konto gibt es keine Mailadresse.").into()));
         }
         Ok(Ich { name: if name.is_empty() { adresse.clone() } else { name }, adresse })
     }
@@ -199,8 +200,8 @@ impl Verzeichnis {
                 let (adresse, name, plaetze, wo) = (n(), n(), n(), n());
                 let plaetze = match plaetze.as_str() {
                     "" | "0" => String::new(),
-                    "1" => "1 Platz".into(),
-                    p => format!("{p} Plätze"),
+                    "1" => t!("1 Platz").into(),
+                    p => tf!("{p} Plätze"; p),
                 };
                 let info = [plaetze, wo].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
                 Raum { id: adresse.clone(), name: if name.is_empty() { adresse.clone() } else { name }, adresse, info }

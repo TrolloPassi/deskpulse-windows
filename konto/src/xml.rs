@@ -1,6 +1,7 @@
 //! Ein kleiner XML-Baum. Namen stehen ohne Vorsatz da, `t:Subject` heißt `Subject`.
 
 use crate::{Erg, Fehler};
+use deskpulse_kern::t;
 use quick_xml::{Reader, events::Event};
 
 #[derive(Debug, Default)]
@@ -17,7 +18,7 @@ const TIEF: usize = 100;
 const TEILE: usize = 1_000_000;
 
 fn kaputt(_: impl std::fmt::Debug) -> Fehler {
-    Fehler::Antwort("kein lesbares XML".into())
+    Fehler::Antwort(t!("kein lesbares XML").into())
 }
 
 impl Knoten {

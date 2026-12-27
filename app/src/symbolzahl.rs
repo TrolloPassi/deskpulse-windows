@@ -1,6 +1,7 @@
 //! Die Zahl der ungelesenen Mails am Symbol in der Taskleiste.
 
 use crate::stil::{Aussehen, Stil, in_farbe};
+use deskpulse_kern::{t, tf};
 use std::ptr::null_mut;
 use windows::{
     Win32::{
@@ -51,8 +52,8 @@ impl Symbolzahl {
         }
         let satz = HSTRING::from(match n {
             0 => String::new(),
-            1 => "1 ungelesene Mail".into(),
-            n => format!("{n} ungelesene Mails"),
+            1 => t!("1 ungelesene Mail").into(),
+            n => tf!("{n} ungelesene Mails"; n),
         });
         // SAFETY: Fenster und Bild leben, Windows macht sich eine Kopie. Danach gehört das Bild wieder uns.
         unsafe {

@@ -15,6 +15,7 @@ use deskpulse_kern::{
     mail::{Art, Filter, Inhalt, Reihe, Sortierung},
     suche::Frage,
 };
+use deskpulse_kern::{t, tf};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     collections::{HashMap, HashSet},
@@ -104,11 +105,11 @@ pub struct Abgleich {
 }
 
 fn platte(e: &io::Error) -> Fehler {
-    Fehler::Fehlt(format!("Auf diesem PC ließ sich nichts speichern: {e}"))
+    Fehler::Fehlt(tf!("Auf diesem PC ließ sich nichts speichern: {e}"; e))
 }
 
 fn kaputt() -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, "Windows öffnet die Datei nicht")
+    io::Error::new(io::ErrorKind::InvalidData, t!("Windows öffnet die Datei nicht"))
 }
 
 /// `zu`: verschlüsseln, sonst öffnen.
@@ -342,13 +343,13 @@ impl Lager {
 }
 
 fn ohne_netz<T>() -> Erg<T> {
-    Err(Fehler::Netz("Das steht nur auf dem Server.".into()))
+    Err(Fehler::Netz(t!("Das steht nur auf dem Server.").into()))
 }
 
 /// Ohne Verbindung steht es für den Server da, aber nur zum Lesen.
 impl Server for Lager {
     fn version(&self) -> String {
-        "Mails auf diesem PC".into()
+        t!("Mails auf diesem PC").into()
     }
 
     fn ordner(&mut self) -> Erg<Vec<Ordner>> {
@@ -419,11 +420,11 @@ impl Server for Lager {
     }
 
     fn mail(&mut self, id: &str) -> Erg<Brief> {
-        self.holen(id).ok_or_else(|| Fehler::Netz("Diese Mail liegt noch nicht auf diesem PC.".into()))
+        self.holen(id).ok_or_else(|| Fehler::Netz(t!("Diese Mail liegt noch nicht auf diesem PC.").into()))
     }
 
     fn anhang(&mut self, _: &str) -> Erg<Vec<u8>> {
-        Err(Fehler::Netz("Anhänge bleiben auf dem Server.".into()))
+        Err(Fehler::Netz(t!("Anhänge bleiben auf dem Server.").into()))
     }
 
     fn termine(&mut self, _: Datum, _: Datum) -> Erg<Vec<Eintrag>> {

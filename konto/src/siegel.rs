@@ -11,6 +11,7 @@ use crate::{
         Adresse, Antwort, Frage, GRENZE, Geheim, Griff, Leitung, breit, fehler, kopfzeile, nur_neue_verschluesselung, option,
     },
 };
+use deskpulse_kern::t;
 use std::{
     cell::UnsafeCell,
     ffi::c_void,
@@ -110,7 +111,7 @@ fn blick(ziel: &Adresse, streng: bool, zert: &mut Option<Zertifikat>) -> Erg<u32
         let r = WinHttpSendRequest(g.0, None, None, 0, 0, 0).and_then(|()| WinHttpReceiveResponse(g.0, std::ptr::null_mut()));
         *zert = zertifikat(g.0);
         r.map_err(fehler)?;
-        kopfzeile(&g, WINHTTP_QUERY_STATUS_CODE, 0).and_then(|s| s.parse().ok()).ok_or(Fehler::Antwort("kein Status".into()))
+        kopfzeile(&g, WINHTTP_QUERY_STATUS_CODE, 0).and_then(|s| s.parse().ok()).ok_or(Fehler::Antwort(t!("kein Status").into()))
     }
 }
 
@@ -223,7 +224,7 @@ impl Fest {
     /// `anmeldung` steht fertig für die Zeile `Authorization` da. Geht nur über https.
     pub fn neu(ziel: &Adresse, abdruck: Abdruck, anmeldung: Geheim) -> Erg<Self> {
         if !ziel.tls {
-            return Err(Fehler::Unsicher("Ohne https gibt es kein Zertifikat.".into()));
+            return Err(Fehler::Unsicher(t!("Ohne https gibt es kein Zertifikat.").into()));
         }
         let host = breit(&ziel.host);
         // Ohne Proxy: Mit einem dazwischen käme die Prüfung schon bei der Anfrage an ihn.
@@ -299,12 +300,12 @@ fn warten(hoeren: &Receiver<Ereignis>) -> Erg<Ereignis> {
         Ok(Ereignis::Fremd) => Err(fremd()),
         Ok(Ereignis::Fehler(n)) => Err(fehler(Error::from_hresult(windows::core::HRESULT::from_win32(n)))),
         Ok(e) => Ok(e),
-        Err(_) => Err(Fehler::Netz("Der Server antwortet nicht.".into())),
+        Err(_) => Err(Fehler::Netz(t!("Der Server antwortet nicht.").into())),
     }
 }
 
 fn fremd() -> Fehler {
-    Fehler::Unsicher("Der Server zeigt ein anderes Zertifikat als bisher. Die Anmeldung blieb hier.".into())
+    Fehler::Unsicher(t!("Der Server zeigt ein anderes Zertifikat als bisher. Die Anmeldung blieb hier.").into())
 }
 
 impl Fest {
@@ -312,7 +313,7 @@ impl Fest {
         let (offen, hoeren) = self.vorbereiten(frage)?;
         let l = &offen.0;
         let kopf = l.kopf.zeichen();
-        let laenge = u32::try_from(l.daten.len()).map_err(|_| Fehler::Netz("Die Anfrage ist zu groß.".into()))?;
+        let laenge = u32::try_from(l.daten.len()).map_err(|_| Fehler::Netz(t!("Die Anfrage ist zu groß.").into()))?;
         let daten = (laenge > 0).then_some(l.daten.as_ptr().cast());
         // SAFETY: Kopf und Daten gehören der Lage und leben, bis der Griff zu ist.
         unsafe { WinHttpSendRequest(l.griff, Some(kopf), daten, laenge, laenge, Arc::as_ptr(l) as usize) }.map_err(fehler)?;
@@ -340,7 +341,7 @@ impl Fest {
             // SAFETY: Wie oben, und mehr als `n` schreibt WinHTTP nicht.
             alles.extend_from_slice(unsafe { std::slice::from_raw_parts(p, da.min(n)) });
             if alles.len() > GRENZE {
-                return Err(Fehler::Antwort("viel zu groß".into()));
+                return Err(Fehler::Antwort(t!("viel zu groß").into()));
             }
         }
         if status == 401 {

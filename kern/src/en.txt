@@ -1,0 +1,1882 @@
+// Deutsch, Tabulator, Englisch. Eine Zeile je Text, sortiert ist nichts.
+Das Datum beim {was} passt nicht. Schreib es so: 24.12.2026.	The {was} date isn't valid. Write it like 24 Dec 2026.
+Die Uhrzeit beim {was} passt nicht. Schreib sie so: 14:30.	The {was} time isn't valid. Write it like 14:30.
+Beginn	Start
+Ende	End
+Das Ende liegt vor dem Beginn.	The end is before the start.
+Das Ende ist schon vorbei.	The end has already passed.
+Abwesend ab, Datum	Away from, date
+Abwesend ab, Uhrzeit	Away from, time
+Abwesend bis, Datum	Away until, date
+Abwesend bis, Uhrzeit	Away until, time
+Antwort an Kollegen	Reply to colleagues
+Ich bin bis 4. Januar weg. In dringenden Fällen hilft …	I'm away until 4 January. For urgent matters, please contact …
+Antwort an andere	Reply to others
+Ich bin gerade nicht da und melde mich danach.	I'm away at the moment and will get back to you.
+Schreib noch, was deine Kollegen lesen sollen.	Write what your colleagues should read.
+Schreib noch, was andere lesen sollen.	Write what others should read.
+Automatische Antwort	Automatic reply
+Geht, sobald dein Postfach verbunden ist.	Available once your mailbox is connected.
+Aus	Off
+Zeitraum	Time range
+Von	From
+Bis	Until
+Das lesen Kollegen	What colleagues read
+Antwort auch nach außerhalb	Also reply outside the company
+Nein	No
+Meine Kontakte	My contacts
+Alle	Everyone
+Das lesen andere	What others read
+Wird gespeichert.	Saving.
+Gespeichert, die Antwort ist eingestellt.	Saved, the reply is set up.
+Gespeichert, es geht keine Antwort hinaus.	Saved, no reply will be sent.
+Speichern	Save
+Neue Aufgabe	New task
+Ohne Tag	No date
+Heute	Today
+Morgen	Tomorrow
+Nächsten Montag	Next Monday
+Das ist zu lang für eine Aufgabe.	That's too long for a task.
+Ohne Titel	Untitled
+wiederholt sich	repeats
+Aufgaben	Tasks
+Keine offenen Aufgaben.	No open tasks.
+{mehr} weitere zeigen	Show {mehr} more
+Erledigt: {titel}	Done: {titel}
+Rückgängig	Undo
+Anlegen	Create
+Bis wann	Due date
+Kein Platz für Anhänge.	No room for attachments.
+Die Datei hat keinen Namen.	The file has no name.
+Diese Art Datei kann deinem PC schaden. Speichere sie, wenn du dem Absender vertraust.	This type of file can harm your PC. Save it if you trust the sender.
+Windows kennt kein Programm für diese Datei.	Windows has no app for this file.
+keine Seiten	no pages
+Bild der Seite	Page image
+Diesen Ordner gibt es nicht mehr.	This folder no longer exists.
+Anhang holen	Fetch attachment
+Speichern ging nicht: {e}	Couldn't save: {e}
+Die Mails sind zusammen größer als 25 MB, das nimmt kaum ein Mailserver an.	Together, the messages are larger than 25 MB. Hardly any mail server accepts that.
+„{}“ lässt sich nicht lesen.	“{}” can't be read.
+Die Dateien sind zusammen größer als 25 MB, das nimmt kaum ein Mailserver an.	Together, the files are larger than 25 MB. Hardly any mail server accepts that.
+{} Schau unter „Gesendete Elemente“ nach, bevor du sie noch einmal schickst.	{} Check “Sent Items” before you send it again.
+Nicht aus deiner Firma. Den Kalender siehst du hier nicht.	Not from your company. You can't see that calendar here.
+Der Kalender ist nicht zu sehen.	The calendar isn't visible.
+Geteiltes Postfach	Shared mailbox
+Der Zugang ist nicht mehr in Windows gespeichert.	The sign-in is no longer stored in Windows.
+Kategorien	Categories
+Der Server antwortet nicht.	The server isn't responding.
+Auf dem PC ablegen	Store on this PC
+Das Postfach ist gerade nicht verbunden.	The mailbox isn't connected right now.
+Jetzt geht nur Lesen.	You can only read right now.
+Den Ordner gibt es nicht mehr.	The folder no longer exists.
+Zugänge	Accounts
+Allgemein	General
+Hilfe	Help
+Mailserver	Mail server
+Name	Name
+Passwort	Password
+Adresse	Address
+Name des Tokens	Token name
+Geheimnis	Secret
+Pascal Beispiel	Pascal Beispiel
+Signatur	Signature
+Was wolltest du tun, und was ist passiert?	What did you want to do, and what happened?
+Was ging schief?	What went wrong?
+Das ließ sich nicht speichern. Beim nächsten Start gilt wieder das Alte.	That couldn't be saved. The old setting applies again next time you start.
+Gemerkte Wörter	Learned words
+Entfernen	Remove
+Und {mehr} ältere.	And {mehr} older ones.
+Schreib die ganze Mailadresse des Postfachs.	Enter the full address of the mailbox.
+Das ist schon da.	That's already there.
+Mehr als 20 gehen nicht.	You can't have more than 20.
+Geteilte Postfächer	Shared mailboxes
+Hinzufügen	Add
+Fernsitzung	Remote session
+Hoher Kontrast	High contrast
+verbindet gerade	connecting
+ohne Verbindung	not connected
+Fehler melden	Report a problem
+Protokoll mitschicken	Include log
+Welche Funktionen du benutzt hast und welche Fehler kamen. Nie Namen, Betreffe oder Texte	Which features you used and which errors occurred. Never names, subjects or texts
+Als Mail öffnen	Open as message
+Kopiert	Copied
+Kopieren	Copy
+Ansehen	View
+Es geht nichts von allein hinaus. Den Empfänger trägst du selbst ein.	Nothing is sent on its own. You enter the recipient yourself.
+Protokoll führen	Keep a log
+Bleibt auf diesem PC und wird nach 7 Tagen gelöscht	Stays on this PC and is deleted after 7 days
+Sofort	Immediately
+Beim Weitergehen	When moving on
+Nur von Hand	Only by hand
+Liste	List
+Mit Vorschau	With preview
+Kompakt	Compact
+Als gelesen markieren	Mark as read
+Nach dem Löschen oder Verschieben	After deleting or moving
+Nächste Mail öffnen	Open next message
+Keine öffnen	Open nothing
+An vergessene Anhänge erinnern	Remind me of forgotten attachments
+Wenn du von einem Anhang schreibst und keiner dranhängt	When you mention an attachment but none is attached
+Rechtschreibung prüfen	Check spelling
+Auch falsche Wochentage und Anreden. Alles bleibt auf diesem PC.	Also wrong weekdays and greetings. Everything stays on this PC.
+Auch ohne Verbindung lesen	Read without a connection
+Mails der letzten 6 Monate liegen verschlüsselt auf diesem PC, ohne Anhänge. Ausschalten löscht sie.	Messages from the last 6 months are stored encrypted on this PC, without attachments. Turning this off deletes them.
+Trag die Adresse ein.	Enter the address.
+Die Adresse stimmt nicht. Schreib sie so wie oben im Browser.	The address isn't right. Write it as shown at the top of your browser.
+Trag deinen Namen auf dem Server ein, meist ist das deine Mailadresse.	Enter your name on the server, usually your email address.
+Der Name des Tokens sieht so aus: name@pam!deskpulse	The token name looks like this: name@pam!deskpulse
+Trag das {} ein.	Enter the {}.
+Dein Postfach ohne Exchange, zum Beispiel auf Stalwart. Mit Kalender, Räumen, Aufgaben und Kontakten.	Your mailbox without Exchange, for example on Stalwart. With calendar, rooms, tasks and contacts.
+Deine Tickets, hier und auf der Startseite.	Your tickets, here and on the start page.
+Deine Server, VMs und Backups.	Your servers, VMs and backups.
+Nach dem Neustart gilt wieder Exchange.	After the restart, Exchange is used again.
+Neu starten	Restart
+Weiteren Server verbinden	Connect another server
+Ich prüfe den Zugang.	Checking the sign-in.
+Zugang gespeichert.	Sign-in saved.
+Angemeldet als {wer}.	Signed in as {wer}.
+Der Zugang wird aus Windows gelöscht. Deine Mails bleiben auf dem Server.	The sign-in is deleted from Windows. Your messages stay on the server.
+Der Zugang wird aus Windows gelöscht. Auf dem Server bleibt das Token, bis du es dort löschst.	The sign-in is deleted from Windows. The token stays on the server until you delete it there.
+Trennen?	Disconnect?
+Abbrechen	Cancel
+Trennen	Disconnect
+Prüfen	Check
+{host} prüfen	Check {host}
+Vorsicht, anderes Zertifikat	Careful, different certificate
+Ist das dein Server?	Is this your server?
+Fingerabdruck	Fingerprint
+Stimmt überein	It matches
+Adresse: dieselbe wie im Browser, wenn du dort deine Mails liest.	Address: the same as in the browser when you read your mail there.
+Name: meist deine ganze Mailadresse.	Name: usually your full email address.
+Fragt der Server im Browser nach einem Code, leg dort ein App-Passwort an und füg es hier ein.	If the server asks for a code in the browser, create an app password there and paste it here.
+Der Server muss JMAP können. Weißt du es nicht, frag deine IT.	The server must support JMAP. If you're not sure, ask your IT department.
+In Zammad unten links auf dein Bild klicken, dann „Profil“ und „Token-Zugriff“.	In Zammad, click your picture at the bottom left, then “Profile” and “Token Access”.
+Ein Token anlegen, mit dem Recht „ticket.agent“.	Create a token with the permission “ticket.agent”.
+Zammad zeigt das Token nur einmal. Kopier es und füg es hier ein.	Zammad shows the token only once. Copy it and paste it here.
+Fehlt „Token-Zugriff“, muss es in Zammad erst jemand unter „System“ und „API“ erlauben.	If “Token Access” is missing, someone has to allow it in Zammad under “System” and “API” first.
+In Proxmox „Rechenzentrum“, dann „Berechtigungen“ und „API-Token“.	In Proxmox, open “Datacenter”, then “Permissions” and “API Tokens”.
+„Hinzufügen“ klicken, Benutzer wählen und als Token-ID zum Beispiel deskpulse eintragen.	Click “Add”, choose a user and enter a token ID, for example deskpulse.
+Der Name hier ist die ganze Token-ID, etwa name@pam!deskpulse. Das Geheimnis zeigt Proxmox nur einmal.	The name here is the full token ID, such as name@pam!deskpulse. Proxmox shows the secret only once.
+Unter „Berechtigungen“ braucht das Token eine Rolle. Zum Ansehen reicht PVEAuditor.	Under “Permissions” the token needs a role. PVEAuditor is enough for viewing.
+Gespeichert wird es in der Anmeldeinformationsverwaltung von Windows, nur für dich.	It's stored in Windows Credential Manager, only for you.
+In der Demo wird nichts verbunden und nichts gespeichert.	In the demo, nothing is connected and nothing is saved.
+Wo finde ich das?	Where do I find this?
+Die Demo läuft. Alle Mails und Termine sind erfunden.	The demo is running. All messages and events are made up.
+Ich suche dein Postfach.	Looking for your mailbox.
+Keine Verbindung: 	No connection: 
+Verbunden	Connected
+Angemeldet als	Signed in as
+Die Anmeldung steht unter „Mailserver“.	The sign-in is under “Mail server”.
+Die Anmeldung kommt von Windows, du musst nichts eingeben.	Windows signs you in, you don't have to enter anything.
+Neu verbinden	Reconnect
+Wie Windows	Same as Windows
+Hell	Light
+Dunkel	Dark
+Aussehen	Appearance
+Schrift und Knöpfe	Text and buttons
+Für diese Größe ist das Fenster zu klein. Zieh es größer.	The window is too small for this size. Make it larger.
+Auch mit Strg und Plus, Minus oder 0.	Also with Ctrl and plus, minus or 0.
+Farben	Colors
+Bewegung	Motion
+Ruhig	Calm
+Hoher Kontrast ist an. Dann gelten die Farben von Windows.	High contrast is on, so the Windows colors apply.
+Systeme	Systems
+Beim Start	At startup
+Zuerst öffnen	Open first
+Zeigen	Show
+Echtes Postfach	Real mailbox
+Gilt ab dem nächsten Start.	Applies from the next start.
+Mit Windows starten	Start with Windows
+Unter neue Mails	Below new messages
+Unter Antworten und Weitergeleitetes	Below replies and forwards
+Hinweise von Windows	Windows notifications
+Bei neuen Mails	For new mail
+Vor Terminen	Before events
+So lange vorher, wie es am Termin steht	As early as the event says
+Inhalt zeigen	Show content
+Absender, Betreff und Titel. Andere könnten mitlesen	Sender, subject and title. Others might read along
+Oberfläche: GPUI und GPUI Kit (Apache 2.0). Gestaltete Mails: webview2-com (MIT).	Interface: GPUI and GPUI Kit (Apache 2.0). Formatted mail: webview2-com (MIT).
+Schrift: Archivo Expanded (SIL Open Font License 1.1).	Font: Archivo Expanded (SIL Open Font License 1.1).
+Nirgends, Windows nennt keinen Ordner.	Nowhere, Windows doesn't provide a folder.
+Einstellungen und Fensterplatz	Settings and window position
+Ordner öffnen	Open folder
+Quelltext, neue Fassungen und Fehlerliste	Source code, new versions and known problems
+Lizenzen	Licenses
+Alle Texte öffnen	Open all texts
+Teil der Einstellungen	Settings section
+Einstellungen	Settings
+Beginnt, sobald die Verbindung steht.	Starts once the connection is up.
+{} Mails, {mb} MB. Alles da.	{} messages, {mb} MB. All there.
+{} von {} Mails, {mb} MB	{} of {} messages, {mb} MB
+„{alt}“ steht nicht im Wörterbuch.	“{alt}” isn't in the dictionary.
+Wort merken	Learn word
+Ausschneiden	Cut
+Einfügen	Paste
+Alles markieren	Select all
+Keine	None
+Zum Beginn	At the start
+5 Minuten vorher	5 minutes before
+15 Minuten vorher	15 minutes before
+30 Minuten vorher	30 minutes before
+1 Stunde vorher	1 hour before
+18 Stunden vorher	18 hours before
+1 Tag vorher	1 day before
+1 Woche vorher	1 week before
+Frei	Free
+Mit Vorbehalt	Tentative
+Beschäftigt	Busy
+Abwesend	Away
+Arbeitet woanders	Working elsewhere
+{} Minuten vorher	{} minutes before
+Das Datum beim Beginn passt nicht. Schreib es so: 24.12.2026.	The start date isn't valid. Write it like 24 Dec 2026.
+Der Beginn passt nicht. Schreib ihn so: 14:30.	The start time isn't valid. Write it like 14:30.
+Das Datum beim Ende passt nicht. Schreib es so: 24.12.2026.	The end date isn't valid. Write it like 24 Dec 2026.
+Das Ende passt nicht. Schreib es so: 15:30.	The end time isn't valid. Write it like 15:30.
+Beim Wiederholen fehlt eine Zahl.	The repeat needs a number.
+Das Ende der Serie passt nicht. Schreib es so: 24.12.2026.	The end of the series isn't valid. Write it like 24 Dec 2026.
+„{offen}“ ist noch nicht eingeladen. Wähle jemanden aus oder leere das Feld.	“{offen}” isn't invited yet. Choose someone or clear the field.
+{} und {} weitere	{} and {} more
+Der Tag passt nicht. Schreib ihn so: 28.12.2026.	The date isn't valid. Write it like 28 Dec 2026.
+Die Uhrzeit passt nicht. Schreib sie so: 8:00.	The time isn't valid. Write it like 8:00.
+Das ist die Zeit von jetzt. Trag eine andere ein.	That's the current time. Enter a different one.
+ganztägig	all day
+ganztägig bis {}	all day until {}
+{} bis {}, {}	{} to {}, {}
+keine Antwort	no reply
+mit Vorbehalt	tentative
+Nachricht zur Antwort	Message with your reply
+Nachricht dazu, wenn du magst	Add a message if you like
+Öffnen	Open
+Eingabe	Enter
+Bearbeiten	Edit
+Doppelklick	Double-click
+Löschen …	Delete …
+ Die Demo verschickt nichts wirklich.	 The demo doesn't really send anything.
+Termin gesichert.	Event saved.
+Termin gesichert, Einladung an {} gesendet.{demo}	Event saved, invitation sent to {}.{demo}
+Nur für diesen Tag gesichert, nicht für die Serie.	Saved for this day only, not for the series.
+Änderung gesichert.	Change saved.
+Änderung gesichert und gesendet.{demo}	Change saved and sent.{demo}
+Absage gesendet, Termin gelöscht.{demo}	Cancellation sent, event deleted.{demo}
+Termin gelöscht.	Event deleted.
+Einladung weitergeleitet an {}.{demo}	Invitation forwarded to {}.{demo}
+Antwort gesendet: {}. Dein Vorschlag: {tag}, {zeit}.{demo}	Reply sent: {}. Your suggestion: {tag}, {zeit}.{demo}
+Antwort gesendet: {}.{demo}	Reply sent: {}.{demo}
+Wird verschoben.	Moving.
+Jemand anderes	Someone else
+{wer} hat den Termin angesetzt. Verschieben kannst du ihn nicht.	{wer} scheduled this event. You can't move it.
+Ob {} frei ist, kommt gerade vom Server. Versuch es gleich noch einmal.	The server is still checking whether {} is free. Try again in a moment.
+{} ist dann belegt: {}, {}.	{} is taken then: {}, {}.
+Dein Kalender ist noch nicht verbunden.	Your calendar isn't connected yet.
+Titel	Title
+Worum geht es?	What is it about?
+Ort	Place
+Raum oder Adresse	Room or address
+Datum, Beginn	Date, start
+Uhrzeit, Beginn	Time, start
+Datum, Ende	Date, end
+Uhrzeit, Ende	Time, end
+Leute einladen	Invite people
+Name oder Mailadresse	Name or email address
+Abstand	Interval
+Letzter Termin	Last event
+ohne Ende	no end
+Niemand gefunden. Schreib die ganze Mailadresse.	Nobody found. Enter the full email address.
+Einladen geht hier nicht, das macht, wem der Kalender gehört.	You can't invite people here, only the owner of the calendar can.
+Termin	Event
+Schließen	Close
+So steht es im Kalender des Raums. Mehr zeigt der Server nicht.	This is what the room's calendar shows. The server doesn't reveal more.
+Aus dem Kalender von {wem}, nur zum Ansehen.	From {wem}'s calendar, view only.
+Einzelheiten werden geladen.	Loading details.
+Privat	Private
+Andere sehen dann nur, dass du belegt bist	Others only see that you're busy
+Einer aus einer Serie	One of a series
+Der Organisator	The organizer
+{organisator} hat den Termin abgesagt.	{organisator} canceled this event.
+Eingeladen von {organisator}	Invited by {organisator}
+Eingeladen	Invited
+kann dabei sein	optional
+Raum	Room
+Aus dem Kalender von {}.	From {}'s calendar.
+Anzeigen als	Show as
+Erinnerung	Reminder
+Mail an alle	Mail everyone
+Wird gesendet.	Sending.
+Weiterleiten	Forward
+Es geht nur um diesen einen Termin der Serie.	This is only about this one event of the series.
+Du darfst ihn ansehen, aber nicht ändern.	You can view it but not change it.
+Termine mit Gästen ändert nur, wem der Kalender gehört.	Only the owner of the calendar can change events with guests.
+Löschen	Delete
+Absagen	Decline
+Deine Antwort geht gleich an {organisator}.	Your reply goes straight to {organisator}.
+Du hast geantwortet: {}. Eine neue Antwort geht gleich an {organisator}.	You replied: {}. A new reply goes straight to {organisator}.
+Deine Antwort	Your reply
+Besser am	Better on
+Zusagen	Accept
+Ablehnen	Decline
+Doch keine andere Zeit	Keep the original time
+Andere Zeit vorschlagen	Suggest another time
+Nur bei mir entfernen	Remove only for me
+Vorschlag, Tag	Suggestion, date
+Weiterleiten an	Forward to
+Mailadresse	Email address
+Schreib die ganze Mailadresse, mehrere mit Komma.	Enter the full email address, separate several with commas.
+Termin entfernen?	Remove event?
+Er ist ohnehin abgesagt.	It's canceled anyway.
+Er verschwindet nur bei dir. {organisator} erfährt davon nichts.	It only disappears for you. {organisator} isn't told about it.
+Termin absagen?	Cancel event?
+Die Absage geht an {}.	The cancellation goes to {}.
+Absage senden	Send cancellation
+Termin löschen?	Delete event?
+Er liegt dann bei den gelöschten Elementen.	You'll then find it in the deleted items.
+Ablehnen?	Decline?
+Die Antwort geht an {organisator}.	The reply goes to {organisator}.
+Antworten?	Reply?
+ Die Änderung geht an {}.	 The change goes to {}.
+Termin verschieben?	Move event?
+Neu: {tag}, {zeit}.{an}	New: {tag}, {zeit}.{an}
+Verschieben	Move
+ Bei „Ganze Serie“ können einzeln geänderte Termine auf die Zeit der Serie zurückfallen.	 With “Whole series”, events you changed individually may fall back to the time of the series.
+ Er gehört zu einer Serie. Nur diesen einen oder alle?	 It belongs to a series. Only this one or all of them?
+Behalten	Keep
+{w}, senden	{w}, send
+Nur dieser	Only this one
+Ganze Serie	Whole series
+Uhrzeit	Time
+Wie bisher	As before
+Nie	Never
+Neuer Termin	New event
+Ganztägig	All day
+Wiederholen	Repeat
+Post bekommt nur, wer dazukommt oder wegfällt.	Only people who are added or removed get mail.
+Die Änderung	The change
+Die Einladung	The invitation
+{was} geht an {}.	{was} goes to {}.
+Sichern	Save
+Wird gesichert.	Saving.
+Zurück	Back
+Neu: {}. Das gilt für die ganze Serie, auch für vergangene Termine. Einzeln geänderte fallen auf die Serie zurück.	New: {}. This applies to the whole series, including past events. Events you changed individually fall back to the series.
+Ganze Serie ändern?	Change whole series?
+Ändern, senden	Change and send
+Ändern	Change
+Auf einen anderen Tag kommt nur dieser eine Termin der Serie.	Only this one event of the series can move to another day.
+Bei „Ganze Serie“ können einzeln geänderte Termine auf die Zeit der Serie zurückfallen.	With “Whole series”, events you changed individually may fall back to the time of the series.
+Der Termin gehört zu einer Serie.	This event belongs to a series.
+Nur dieser oder alle?	Only this one or all?
+Wird gesucht.	Searching.
+Niemand gefunden. Mit Eingabe nimmst du eine ganze Mailadresse.	Nobody found. Press Enter to use a full email address.
+Aus dem Adressbuch	From the address book
+{}, {mehr}, einladen	{}, {mehr}, invite
+wird nachgesehen	checking
+arbeitet woanders	working elsewhere
+vielleicht beschäftigt	maybe busy
+beschäftigt	busy
+{name} kann dabei sein, muss aber nicht	{name} is optional
+Muss oder kann dabei sein	Required or optional
+{name} nicht einladen	Don't invite {name}
+Nicht einladen	Don't invite
+In den nächsten zwei Wochen passt es nie allen.	There's no time that suits everyone in the next two weeks.
+Da können alle	Everyone is free
+nicht bekannt	unknown
+Raum buchen	Book a room
+Geprüft ist nur der erste Termin. Der Raum antwortet für jeden einzeln.	Only the first event was checked. The room replies to each one separately.
+Tag	Day
+Arbeitswoche	Work week
+Woche	Week
+Monat	Month
+Räume	Rooms
+Kalender von Kollegen, Mailadresse	Colleague's calendar, email address
+Schreib die ganze Mailadresse.	Enter the full email address.
+Dein eigener Kalender steht schon da.	Your own calendar is already there.
+Titel oder Ort	Title or place
+Sucht ein halbes Jahr zurück und ein Jahr voraus.	Searches six months back and one year ahead.
+Suche läuft.	Searching.
+Nichts gefunden, ein halbes Jahr zurück und ein Jahr voraus.	Nothing found, six months back and one year ahead.
+{} Treffer, hier die ersten {TREFFER}.	{} results, here are the first {TREFFER}.
+Ein Treffer	One result
+{t}. {} bis {}	{t} {} to {}
+Bild auf	Page up
+Weiter	Next
+Bild ab	Page down
+Suchen	Search
+Drucken	Print
+Ansicht	View
+Voriger Monat	Previous month
+Nächster Monat	Next month
+Kalender von Kollegen dazuholen	Add a colleague's calendar
+Räume gerade	Rooms right now
+lädt	loading
+belegt bis {}	taken until {}
+frei bis {}	free until {}
+, noch nicht beantwortet	, not answered yet
+, Serie	, series
+{}, {} Termine	{}, {} events
+Wird geladen	Loading
+Belegung nicht bekannt	Availability unknown
+{name}, {} frei, buchen	{name}, {} free, book
+Klick in eine Lücke, um den Raum zu buchen.	Click a gap to book the room.
+Suche	Search
+Woche {}	Week {}
+{woche}  Termine werden geladen.	{woche}  Loading events.
+Termin verworfen.	Event discarded.
+Firma	Company
+Telefon	Phone
+Handy	Mobile
+Der Name fehlt noch.	The name is missing.
+Die Mailadresse stimmt noch nicht.	The email address isn't right yet.
+Kontakt bearbeiten	Edit contact
+Neuer Kontakt	New contact
+Wirklich löschen	Really delete
+Bilder aus dem Netz sind aus. Sie verraten, dass du liest.	Pictures from the web are off. They reveal that you're reading.
+Knopf Ordner leeren	Empty folder button
+Knopf Ordner wirklich leeren	Really empty folder button
+Rot	Red
+Grün	Green
+Blau	Blue
+Große Schrift	Large text
+Kleine Schrift	Small text
+Fett	Bold
+Kursiv	Italic
+Unterstrichen	Underlined
+, für alle in „{p}“	, for everyone in “{p}”
+Ohne Verbindung kannst du nur lesen.	Without a connection you can only read.
+Alle Mails durchsuchen	Search all mail
+Mails suchen	Search mail
+, Stand {uhr} Uhr	, as of {uhr}
+, Stand {}, {uhr} Uhr	, as of {}, {uhr}
+Ohne Verbindung{}	Not connected{}
+Der Entwurf ließ sich nicht holen. Vielleicht ist er schon verschickt.	The draft couldn't be fetched. It may already have been sent.
+Das ging nicht, es ist wieder wie vorher. {}	That didn't work, everything is as before. {}
+In der Demo gibt es keine echten Dateien.	There are no real files in the demo.
+Downloads	Downloads
+Der Entwurf bleibt, wie er ist. „{}“ kam nicht an. {f}	The draft stays as it is. “{}” didn't arrive. {f}
+Gespeichert: {}	Saved: {}
+„{}“ kam nicht an. {f}	“{}” didn't arrive. {f}
+„{}“ wird geöffnet.	Opening “{}”.
+Die Antwort ging nicht hinaus. {}	The reply wasn't sent. {}
+Die Mail ist noch nicht da.	The message isn't here yet.
+Gesendet	Sent
+Anhänge	Attachments
+Die Vorschau geht hier nicht. Drucken kannst du trotzdem.	No preview available here. You can still print.
+Drucken geht auf diesem PC gerade nicht.	Printing isn't possible on this PC right now.
+Diese Seite lässt sich nicht zeigen. Drucken kannst du trotzdem.	This page can't be shown. You can still print.
+Seite {} von {seiten}	Page {} of {seiten}
+Die Vorschau kommt gleich.	The preview is on its way.
+Vorige Seite	Previous page
+Nächste Seite	Next page
+Speichern unter …	Save as …
+Alle speichern …	Save all …
+Diese Mail liegt nicht mehr dort, wo sie war. Such sie, dann kannst du antworten.	This message is no longer where it was. Search for it, then you can reply.
+Zu diesem Namen gibt es keine Mailadresse.	There's no email address for this name.
+Mailadresse kopiert.	Email address copied.
+Adressbuch durchsuchen	Search address book
+Name, Abteilung oder Mailadresse	Name, department or email address
+Vielleicht ist die automatische Antwort trotzdem geändert.	The automatic reply may have changed anyway.
+Die automatische Antwort ist noch wie vorher.	The automatic reply is as before.
+ab:{} bis:{heute}	ab:{} bis:{heute}
+Von …	From …
+Im Betreff …	In subject …
+Mit Anhang	With attachment
+Nur in diesem Ordner	Only in this folder
+Letzte 7 Tage	Last 7 days
+Letzte 30 Tage	Last 30 days
+Letztes Jahr	Last year
+Von Tag bis Tag …	Date range …
+Das geht erst, wenn die Verbindung steht.	That only works once you're connected.
+Neue E-Mail	New message
+Dafür bitte nur eine Mail auswählen.	Please select only one message for this.
+Die Antwort geht auf, sobald die Mail geladen ist.	The reply opens as soon as the message has loaded.
+Antworten	Reply
+Farbe und Größe …	Color and size …
+Textbausteine …	Text snippets …
+Lesebestätigung anfordern	Request read receipt
+Doch gleich senden	Send right away instead
+Senden am	Send on
+Senden um	Send at
+Dafür gibt es hier keinen Junk-Ordner.	There's no junk folder here.
+Liegt im Junk-Ordner. Weitere Mails von dort kommen auch dorthin.	It's in the junk folder. Further messages from this sender go there too.
+Liegt wieder im Posteingang. Der Absender ist nicht mehr gesperrt.	It's back in the inbox. The sender is no longer blocked.
+Auswahl als Baustein merken	Save selection as snippet
+Diesen Text als Baustein merken	Save this text as snippet
+Baustein löschen …	Delete snippet …
+Mehr Bausteine passen nicht ins Menü. Lösch erst einen.	The menu can't hold more snippets. Delete one first.
+Gemerkt als „{name}“.	Saved as “{name}”.
+Schreib erst etwas, das du dir merken willst.	Write something first that you want to save.
+„{name}“ ist gelöscht.	“{name}” is deleted.
+Jetzt	Now
+Unterhaltungen zusammen	Group conversations
+Alles in „{}“ endgültig löschen{}	Permanently delete everything in “{}”{}
+Wird geleert.	Emptying.
+Wird gelöscht.	Deleting.
+{n} Mails endgültig löschen	Permanently delete {n} messages
+Endgültig gelöscht.	Permanently deleted.
+{n} Mails endgültig gelöscht.	{n} messages permanently deleted.
+Von der Mail fehlt noch die Adresse. Öffne sie und versuch es noch einmal.	The message's address is still missing. Open it and try again.
+Zurückgeholt.	Taken back.
+Diese Woche	This week
+Nächste Woche	Next week
+Kein Datum	No date
+Als erledigt markieren	Mark as done
+Fahne entfernen	Remove flag
+Es gibt noch keine Kategorien. In den Einstellungen unter „Mails“ legst du welche an.	There are no categories yet. Create some in the settings under “Mail”.
+Alle entfernen	Remove all
+Erledigt	Done
+Nachverfolgen	Follow up
+Überfällig seit {t}	Overdue since {t}
+Nachverfolgen bis heute	Follow up by today
+Nachverfolgen bis morgen	Follow up by tomorrow
+Nachverfolgen bis {}, {t}	Follow up by {}, {t}
+Für alle aus „{von}“ herausnehmen	Take out of “{von}” for everyone
+Nach „{nach}“ verschieben, alle dort sehen es	Move to “{nach}”, everyone there can see it
+In das andere Postfach verschieben	Move to the other mailbox
+Archiv	Archive
+Gelöschte Elemente	Deleted Items
+In deinem Postfach	In your mailbox
+{wo} gibt es keinen Ordner „{name}“, den du benutzen darfst.	{wo} there's no folder “{name}” that you can use.
+Verschoben nach „{name}“	Moved to “{name}”
+{n} Mails nach „{name}“ verschoben	{n} messages moved to “{name}”
+, für alle in „{g}“.	, for everyone in “{g}”.
+Die Regel ging nicht. {f}	The rule didn't work. {f}
+Neue Mails von {von} kommen ab jetzt nach „{name}“. Ändern kannst du das in den Einstellungen.	From now on, new messages from {von} go to “{name}”. You can change that in the settings.
+Die Mails liegen in verschiedenen Postfächern. Verschieb sie bitte getrennt.	The messages are in different mailboxes. Please move them separately.
+Allen antworten	Reply all
+Strg+Umschalt+R	Ctrl+Shift+R
+Drucken …	Print …
+Als ungelesen markieren	Mark as unread
+Nachverfolgen …	Follow up …
+Einfg	Ins
+Kategorisieren …	Categorize …
+Verschieben …	Move …
+Strg+Umschalt+V	Ctrl+Shift+V
+Archivieren	Archive
+Rücktaste	Backspace
+Kein Junk	Not junk
+Junk, Absender sperren	Junk, block sender
+Entf	Del
+Immer verschieben …	Always move …
+Entwurf	Draft
+Bcc	Bcc
+Betreff	Subject
+„{name}“ lässt sich nicht lesen.	“{name}” can't be read.
+„{name}“ ist ein Ordner. Pack ihn vorher in eine Zip-Datei.	“{name}” is a folder. Put it in a zip file first.
+„{name}“ passt nicht mehr dazu. Mehr als 25 MB nimmt kaum ein Mailserver an.	“{name}” doesn't fit any more. Hardly any mail server accepts more than 25 MB.
+„{}“ lässt sich nicht lesen. Ist sie woanders noch offen?	“{}” can't be read. Is it still open somewhere else?
+Das eingefügte Bild fehlt im Entwurf, es war noch nicht fertig.	The pasted picture is missing from the draft, it wasn't ready yet.
+Dieses Bild lässt sich nicht einfügen.	This picture can't be pasted.
+Nicht gesendet. „{v}“ ist gerade nicht erreichbar. Prüf, von wem die Mail kommen soll.	Not sent. “{v}” isn't available right now. Check who the message should come from.
+Nicht gesendet.	Not sent.
+Senden zurückgeholt	Sending taken back
+Zurückgeholt, nichts ging hinaus.	Taken back, nothing was sent.
+Der Entwurf wird gesichert.	Saving the draft.
+Ohne Betreff	No subject
+Geht am {} hinaus. Bis dahin liegt sie unter „Entwürfe“.	Goes out on {}. Until then it's in “Drafts”.
+Gesendet.	Sent.
+Unter „Entwürfe“ gesichert. Zur geplanten Zeit geht sie erst nach „Senden“ hinaus.	Saved in “Drafts”. It only goes out at the planned time after you choose “Send”.
+Unter „Entwürfe“ gesichert.	Saved in “Drafts”.
+Der Entwurf ließ sich nicht sichern.	The draft couldn't be saved.
+Der Tag zum Senden passt nicht. Schreib ihn so: 28.12.2026.	The date to send isn't valid. Write it like 28 Dec 2026.
+Die Uhrzeit zum Senden passt nicht. Schreib sie so: 8:00.	The time to send isn't valid. Write it like 8:00.
+Die Zeit zum Senden ist schon vorbei.	The time to send has already passed.
+Verworfen.	Discarded.
+„{v}“ ist gerade nicht erreichbar, die Mail ginge von deinem eigenen Postfach aus.	“{v}” isn't available right now, the message would come from your own mailbox.
+Du schreibst von einem Anhang, es hängt aber keiner dran.	You mention an attachment, but nothing is attached.
+Das eingefügte Bild ist gleich so weit. Dann noch einmal „Senden“.	The pasted picture is almost ready. Then choose “Send” again.
+{frage} Noch einmal „Senden“ schickt sie so ab.	{frage} Choose “Send” again to send it anyway.
+Gerade ist keine Verbindung da. Sobald sie wieder steht, noch einmal „Senden“.	There's no connection right now. Choose “Send” again once it's back.
+Liegt unter „Gesendete Elemente“. Die Probe verschickt nichts wirklich.	It's in “Sent Items”. The trial doesn't really send anything.
+Diese Mail geht gleich hinaus. Unten kannst du sie zurückholen.	This message is about to go out. You can take it back below.
+Diese Mail ist gerade unterwegs zum Server.	This message is on its way to the server.
+An dieser Mail schreibst du schon. Sie kommt, wenn die andere fertig ist.	You're already writing this message. It appears when the other one is done.
+Der Entwurf wird geholt.	Fetching the draft.
+Die Mail lässt sich nicht gestaltet zeigen.	The message can't be shown with formatting.
+Links aus dem Junk-Ordner bleiben zu. Ist die Mail echt, verschieb sie zuerst.	Links from the junk folder stay closed. If the message is genuine, move it first.
+Schreib erst diese Mail fertig.	Finish this message first.
+Dieser Link führt nicht ins Netz und bleibt zu.	This link doesn't lead to the web and stays closed.
+In der Demo gibt es keine ganzen Mails zum Anhängen.	There are no complete messages to attach in the demo.
+Mehr als {ALS_ANHANG} Mails auf einmal gehen nicht.	You can't attach more than {ALS_ANHANG} messages at once.
+Wird geholt.	Fetching.
+WG: {} Mails	Fwd: {} messages
+Neuer Ordner …	New folder …
+Alle als gelesen markieren	Mark all as read
+Ordner leeren …	Empty folder …
+Umbenennen	Rename
+1 Mail	1 message
+1 Unterordner	1 subfolder
+endgültig 	permanently 
+„{}“{mit} {ganz}löschen{}	{ganz}delete “{}”{mit}{}
+Neuer Name	New name
+Name des neuen Ordners	Name of the new folder
+Wie soll er heißen?	What should it be called?
+Das ist zu lang.	That's too long.
+Die Ordner werden gerade neu geladen. Versuch es gleich noch einmal.	The folders are being reloaded. Try again in a moment.
+Ordner „{name}“ ist angelegt.	Folder “{name}” created.
+Alles gelesen.	All read.
+Der Ordner heißt jetzt „{name}“.	The folder is now called “{name}”.
+Der Ordner liegt jetzt unter „Gelöschte Elemente“.	The folder is now in “Deleted Items”.
+Ordner endgültig gelöscht.	Folder permanently deleted.
+Der Ordner ist leer.	The folder is empty.
+Vielleicht ist es trotzdem passiert, sieh gleich nach. {}	It may have happened anyway, check in a moment. {}
+Der Ordner ist noch wie vorher. {}	The folder is as before. {}
+Wird angelegt	Creating
+Wird umbenannt	Renaming
+Mail	Mail
+Ordner	Folders
+Fahne	Flag
+Adressbuch	Address book
+Strg+Umschalt+B	Ctrl+Shift+B
+Favoriten	Favorites
+{name}, {zahl} ungelesen	{name}, {zahl} unread
+Die Ordner sind gerade neu geladen. Zieh noch einmal.	The folders were just reloaded. Drag again.
+Ungelesen, 	Unread, 
+, wichtig	, important
+, mit Anhang	, with attachment
+, beantwortet	, replied
+, mit Fahne	, flagged
+, erledigt	, done
+, darin Ungelesenes	, contains unread
+, Unterhaltung mit {} Mails{neu}, {}	, conversation with {} messages{neu}, {}
+Unterhaltung zuklappen	Collapse conversation
+Unterhaltung aufklappen	Expand conversation
+Heute nachverfolgen	Follow up today
+Haken entfernen	Remove check mark
+Treffer	Results
+Ungelesen	Unread
+Mit Fahne	Flagged
+Kompakt, mehr Mails auf einmal	Compact, more messages at once
+Automatische Antwort ist eingestellt	Automatic reply is on
+Ausschalten	Turn off
+Nochmal versuchen	Try again
+Mails werden geladen.	Loading messages.
+Ich suche auf dem Server.	Searching on the server.
+Hier liegt nichts dazu. Die Suche auf dem Server ging nicht.	Nothing found here. The search on the server didn't work.
+Nichts gefunden. Versuch ein anderes Wort.	Nothing found. Try another word.
+Dieser Ordner ließ sich nicht laden.	This folder couldn't be loaded.
+Hier ist alles gelesen.	Everything here is read.
+Hier ist nichts mit Fahne markiert.	Nothing here is flagged.
+Dieser Ordner ist leer.	This folder is empty.
+{text}, frei oder beschäftigt?	{text}, free or busy?
+und {mehr} weitere	and {mehr} more
+Weniger zeigen	Show less
+Wird nachgesehen.	Checking.
+Mailadresse kopieren	Copy email address
+Weniger	Less
+wird geladen	loading
+Anhang {}, {unten}, öffnen	Attachment {}, {unten}, open
+Mehr zu {}	More about {}
+Der Link führt zu {host}	The link leads to {host}
+Vorsicht: {w}	Careful: {w}
+Link kopiert.	Link copied.
+Deine Kontakte. Tipp mindestens zwei Buchstaben, dann kommt die Firma dazu.	Your contacts. Type at least two letters to include the company.
+Tipp mindestens zwei Buchstaben.	Type at least two letters.
+Niemand gefunden.	Nobody found.
+Mindestens {TREFFER} Treffer. Tipp mehr, dann werden es weniger.	At least {TREFFER} results. Type more to narrow them down.
+frei oder beschäftigt?	free or busy?
+{n} Mails ausgewählt	{n} messages selected
+Esc	Esc
+Wähl links eine Mail aus.	Choose a message on the left.
+Weiterschreiben	Continue writing
+Bilder laden	Load pictures
+Die Prüfung im Mailserver ist fehlgeschlagen. Vielleicht kommt die Mail gar nicht von {wer}.	The mail server's check failed. The message may not be from {wer} at all.
+Zurück zur Liste	Back to the list
+Wichtig	Important
+Von außerhalb	External
+Kategorie {k}	Category {k}
+Junk: nur Text, Links und Bilder bleiben zu.	Junk: text only, links and pictures stay closed.
+Auf Weiß	On white
+Nur Text	Text only
+{f} Darum nur der Text.	{f} That's why you only see the text.
+Die Gestaltung kommt gleich.	The formatting is on its way.
+Mail wird geladen.	Loading message.
+Die ursprüngliche Mail hängt der Server beim Senden darunter.	The server adds the original message below when sending.
+Darunter kommt die Mail von {}, {}, {}	Below follows the message from {}, {}, {}
+Antwort wird gesendet.	Sending reply.
+Dieser Termin ist abgesagt.	This event is canceled.
+Du hast eingeladen.	You sent the invitation.
+Kommst du?	Are you coming?
+Du hast zugesagt.	You accepted.
+Du kommst vielleicht.	You might come.
+Du hast abgesagt.	You declined.
+Deine Antwort geht an {}, nicht an den Absender.	Your reply goes to {}, not to the sender.
+Datei anhängen	Attach file
+Später senden, Lesebestätigung	Send later, read receipt
+Farbe und Größe	Color and size
+Rechtschreibung	Spelling
+Verwerfen	Discard
+Control+Enter	Control+Enter
+Von {von}	From {von}
+Geht hinaus am	Goes out on
+Doch gleich	Send now
+In den Text	Into the text
+Die Spalten gehen als Tabelle hinaus.	The columns are sent as a table.
+Wie groß die Schrift ist, siehst du erst in der fertigen Mail.	You only see how large the text is in the finished message.
+in diesem Ordner	in this folder
+suche weiter auf dem Server	still searching on the server
+je Ordner nur die neuesten. Ein Wort mehr hilft	only the newest per folder. One more word helps
+in allen Ordnern	in all folders
+{wo}. 1 Ordner ließ sich nicht durchsuchen	{wo}. 1 folder couldn't be searched
+{wo}. {n} Ordner ließen sich nicht durchsuchen	{wo}. {n} folders couldn't be searched
+1 Ordner ließ sich nicht durchsuchen	1 folder couldn't be searched
+{n} Ordner ließen sich nicht durchsuchen	{n} folders couldn't be searched
+nicht alles durchsucht	not everything searched
+nur in den geladenen Mails	only in the loaded messages
+Geladen: {} von {}, ungelesen: {}	Loaded: {} of {}, unread: {}
+, weiter unten kommen mehr	, more further down
+Gezeigt: {}{mehr}	Shown: {}{mehr}
+Elemente: {}, ungelesen: {}	Items: {}, unread: {}
+Deine Mail geht gleich hinaus.	Your message is about to go out.
+{n} Mails gehen gleich hinaus.	{n} messages are about to go out.
+Zurückholen	Take back
+Nicht gesendet: „{betreff}“. Sie liegt unter „Entwürfe“.	Not sent: “{betreff}”. It's in “Drafts”.
+Entwürfe öffnen	Open drafts
+{n} Mails verworfen.	{n} messages discarded.
+Kontakt verworfen.	Contact discarded.
+Ich sehe nach, ob der Server wieder da ist.	Checking whether the server is back.
+Mail im Original	Original message
+Die Mail ließ sich nicht laden. Ohne sie geht keine Antwort auf.	The message couldn't be loaded. Without it, no reply can be opened.
+Links aus dem Junk-Ordner bleiben zu.	Links from the junk folder stay closed.
+Die Prüfung im Mailserver ist fehlgeschlagen. Vielleicht kommt die Mail von jemand anderem.	The mail server's check failed. The message may be from someone else.
+Anhang {}, {}, öffnen	Attachment {}, {}, open
+Eine Änderung am Kalender kam nicht an.	A calendar change didn't arrive.
+Die Kategorie ließ sich nicht anlegen.	The category couldn't be created.
+Die Aufgabe ließ sich nicht ändern.	The task couldn't be changed.
+Der Kontakt ließ sich nicht ändern.	The contact couldn't be changed.
+Die Regel ließ sich nicht ändern.	The rule couldn't be changed.
+Die automatische Antwort ließ sich nicht ändern.	The automatic reply couldn't be changed.
+Eine Mail ging nicht hinaus	A message wasn't sent
+Sie liegt noch bei deinen Mails.	It's still with your messages.
+Bereiche	Sections
+Control+{}	Control+{}
+Verkleinern	Restore
+Maximieren	Maximize
+Minimieren	Minimize
+Neue Fassung {nummer}	New version {nummer}
+Fehler melden (F1)	Report a problem (F1)
+, danach noch {n}	, then {n} more
+In 5 Minuten	In 5 minutes
+Start mit Demo	Started with demo
+Start mit erfundenem Server	Started with made-up server
+Start mit echtem Postfach	Started with real mailbox
+Alle Mails	All messages
+Mails {}	Messages {}
+nach „{n}“	to “{n}”
+in einen Ordner, den es hier nicht gibt	to a folder that doesn't exist here
+Diese Regeln verwaltet Outlook. Ändern kannst du sie nur dort.	Outlook manages these rules. You can only change them there.
+Noch keine Regeln.	No rules yet.
+Wird geändert.	Changing.
+Neue Kategorie	New category
+Schreib erst einen Namen.	Enter a name first.
+Komma und Strichpunkt gehen im Namen nicht.	The name can't contain commas or semicolons.
+Der Name ist zu lang.	The name is too long.
+Wird angelegt.	Creating.
+Der Tag als Pulslinie. {} offen.	The day as a pulse line. {} open.
+{v} {} von {} bis {}.	{v} {} from {} to {}.
+Dein Tag	Your day
+Termine sind noch nicht geladen	Events aren't loaded yet
+Gerade ist nichts offen. Neues steht hier von selbst.	Nothing is open right now. New things appear here on their own.
+Was dich gerade braucht	What needs you now
+{} zurückstellen	Snooze {}
+Später	Later
+1 Sache zurückgestellt	1 thing snoozed
+{ruht} Sachen zurückgestellt	{ruht} things snoozed
+Wieder zeigen	Show again
+Noch nicht geladen.	Not loaded yet.
+Keine Termine mit Uhrzeit.	No events with a time.
+Vorbei	Over
+Der Server sagt nicht, welche Räume frei sind.	The server doesn't say which rooms are free.
+Bei einem Raum ist es nicht bekannt.	Unknown for one room.
+Bei {n} Räumen ist es nicht bekannt.	Unknown for {n} rooms.
+Ich frage die Räume.	Asking the rooms.
+Gerade ist kein Raum frei.	No room is free right now.
+Jetzt frei	Free now
+den Rest des Tages	for the rest of the day
+{name}, frei {wert}	{name}, free {wert}
+Alle {} freien Räume	All {} free rooms
+Offen	Open
+Neu starten?	Restart?
+Der Webserver ist kurz nicht erreichbar.	The web server is briefly unavailable.
+Webserver	Web server
+Zustand	Status
+Läuft, eben neu gestartet	Running, just restarted
+Läuft	Running
+Backup	Backup
+Zuletzt gestern um 22 Uhr.	Last run yesterday at 22:00.
+Backup läuft {}	Backup running {}
+Du kannst weiterarbeiten.	You can keep working.
+Backup ist fertig	Backup is done
+Alles gesichert.	Everything is saved.
+Fortschritt vom Backup	Backup progress
+Jetzt sichern	Back up now
+1 ungelesene Mail	1 unread message
+{n} ungelesene Mails	{n} unread messages
+Windows lässt das nicht zu. Vielleicht sperrt es eine Richtlinie.	Windows doesn't allow this. A policy may be blocking it.
+Startet	Starting
+Fährt herunter	Shutting down
+Ist aus	Is off
+Startet neu	Restarting
+Neu gestartet	Restarted
+Wird ausgeschaltet	Turning off
+Backup läuft	Backup running
+Snapshot wird erstellt	Creating snapshot
+Snapshot ist fertig	Snapshot is done
+Wird zurückgesetzt	Rolling back
+Zurückgesetzt	Rolled back
+Snapshot wird gelöscht	Deleting snapshot
+Snapshot ist gelöscht	Snapshot is deleted
+Nicht verbunden.	Not connected.
+Angenommen. Der Server startet jetzt neu.	Accepted. The server is restarting now.
+Angenommen. Der Server fährt jetzt herunter.	Accepted. The server is shutting down now.
+{} Ob es geklappt hat, zeigt Proxmox.	{} Proxmox shows whether it worked.
+Die Verbindung ist abgerissen. Ob es geklappt hat, zeigt Proxmox.	The connection was lost. Proxmox shows whether it worked.
+Zurückgesetzt, startet wieder	Rolled back, starting again
+Zurückgesetzt, aber der Start ging nicht.{warum}	Rolled back, but it didn't start.{warum}
+Zurückgesetzt, aber der Start ging nicht	Rolled back, but it didn't start
+Hat nicht geklappt	Didn't work
+An die Hochverfügbarkeit übergeben, das dauert noch kurz	Handed over to high availability, this takes a moment
+{fertig}, mit Warnungen	{fertig}, with warnings
+Empfang	Reception
+Büro	Office
+Buchhaltung	Accounting
+Lagerplatz 2	Warehouse desk 2
+Lager	Warehouse
+Wiki	Wiki
+Windows nennt keinen Ordner zum Speichern.	Windows doesn't provide a folder to save in.
+Die Liste ließ sich nicht speichern.	The list couldn't be saved.
+Zum Beispiel Empfang	For example Reception
+Benutzer	User
+Kann leer bleiben	Can stay empty
+Gruppe	Group
+In der Demo startet nichts. Sonst öffnet sich jetzt {wie} für {}.	Nothing starts in the demo. Otherwise {wie} would now open for {}.
+SSH zu {titel} kam nicht zustande oder brach ab. Prüfe Adresse, Benutzer und Passwort.	SSH to {titel} couldn't connect or was cut off. Check address, user and password.
+{wie} für {} wird geöffnet.	Opening {wie} for {}.
+Rechner hinzufügen	Add computer
+Öffne Windows-PCs mit Remotedesktop und Server mit SSH. Das Passwort fragt Windows, die App speichert es nicht.	Open Windows PCs with Remote Desktop and servers with SSH. Windows asks for the password, the app doesn't store it.
+Dazu passt kein Rechner.	No computer matches this.
+Ohne Gruppe	No group
+Am Rechner ändert sich nichts. Nur der Eintrag verschwindet.	Nothing changes on the computer. Only the entry disappears.
+{} mit {} öffnen, {unten}	Open {} with {}, {unten}
+Adresse, mit Port nur wenn er abweicht	Address, with a port only if it differs
+Rechner bearbeiten	Edit computer
+Neuer Rechner	New computer
+Art	Type
+Die Adresse passt nicht. Schreib sie so: www.firma.example	The address isn't right. Write it like www.firma.example
+Webseite hinzufügen	Add website
+Webseiten	Websites
+Wird geprüft	Checking
+Erreichbar	Reachable
+Webseite bearbeiten	Edit website
+Neue Webseite	New website
+Fernzugriff	Remote access
+Stunde	Hour
+Gestern	Yesterday
+Wofür?	What for?
+Wofür? Zum Beispiel vor dem Update	What for? For example before the update
+Rechner suchen	Search computers
+{}: anderes Zertifikat als bisher	{}: different certificate than before
+{} ist nicht erreichbar	{} isn't reachable
+Stand holen	Fetch status
+Maschine schalten	Control machine
+Wird gesendet	Sending
+Übersicht, alle Server	Overview, all servers
+Übersicht	Overview
+{}, aus	{}, off
+Prozessor {}, Arbeitsspeicher {}	Processor {}, memory {}
+Verbinde Proxmox in den Einstellungen.	Connect Proxmox in the settings.
+Fernzugriff und Webseiten gehen auch ohne.	Remote access and websites work without it.
+Noch kein Server	No server yet
+Die Zahlen sind von {}.	The numbers are from {}.
+{} antwortet nicht wie erwartet	{} isn't responding as expected
+Verbinde mit {}.	Connecting to {}.
+Achtung, {adresse} hat sich geändert	Careful, {adresse} has changed
+Er zeigt ein anderes Zertifikat als beim letzten Mal. Hast du dort nichts erneuert, verbinde dich nicht. Dein Zugang wurde nicht gesendet.	It shows a different certificate than last time. If you didn't renew anything there, don't connect. Your sign-in wasn't sent.
+Trotzdem vertrauen	Trust anyway
+Ist das {adresse}?	Is this {adresse}?
+Windows kennt das Zertifikat nicht, bei Proxmox ist das normal. Vergleiche den Fingerabdruck mit dem in Proxmox unter Knoten, System, Zertifikate. Dein Zugang geht erst danach raus.	Windows doesn't know the certificate, that's normal for Proxmox. Compare the fingerprint with the one in Proxmox under Node, System, Certificates. Your sign-in is only sent after that.
+Vertrauen	Trust
+Bisher	Before
+Maschinen	Machines
+Speicher	Storage
+Nicht verfügbar	Not available
+Backups	Backups
+In den letzten Aufgaben steht kein Backup.	There's no backup among the recent tasks.
+Gerade nichts.	Nothing right now.
+Läuft seit {}	Up for {}
+{}, {unten}, Prozessor {c}, Arbeitsspeicher {r}, Platte {p}	{}, {unten}, processor {c}, memory {r}, disk {p}
+{}, offline	{}, offline
+Prozessor	Processor
+Platte	Disk
+Alle Systeme	All systems
+Arbeitsspeicher	Memory
+Festplatte	Hard disk
+Darauf läuft gerade nichts.	Nothing is running on it right now.
+1 laufende Maschine wird dabei beendet.	1 running machine will be stopped.
+{n} laufende Maschinen werden dabei beendet.	{n} running machines will be stopped.
+{alle} Bis der Server wieder da ist, dauert es einige Minuten.	{alle} It takes a few minutes until the server is back.
+{alle} Wieder einschalten kannst du den Server nur vor Ort.	{alle} You can only turn the server back on at its location.
+Das wirkt wie Stecker ziehen. Ungespeichertes geht verloren, im schlimmsten Fall werden Daten beschädigt.	This is like pulling the plug. Unsaved work is lost, and in the worst case data gets damaged.
+Alles, was darauf läuft, ist so lange nicht erreichbar.	Everything running on it is unavailable in the meantime.
+Steuern	Control
+Dieser Zugang darf nur ansehen. Zum Steuern braucht das Token in Proxmox mehr Rechte.	This sign-in can only view. To control things, the token needs more permissions in Proxmox.
+Starten	Start
+Herunterfahren	Shut down
+Sofort ausschalten	Turn off immediately
+Der Server ist aus. Einschalten geht nur vor Ort.	The server is off. It can only be turned on at its location.
+Diesen Server darf der Zugang nicht schalten.	This sign-in isn't allowed to control this server.
+Ich suche die Speicher.	Looking for storage.
+Auf diesem Server gibt es keinen Speicher für Backups, oder der Zugang sieht ihn nicht.	This server has no storage for backups, or the sign-in can't see it.
+Die Maschine läuft weiter. Ältere Backups bleiben.	The machine keeps running. Older backups stay.
+Wohin mit dem Backup?	Where should the backup go?
+Backup starten	Start backup
+Merkt sich den Stand, ohne den Arbeitsspeicher.	Remembers the current state, without memory.
+Snapshot erstellen	Create snapshot
+Wird geladen.	Loading.
+Noch keiner da. Mit einem Snapshot kannst du später zum heutigen Stand zurück.	None yet. With a snapshot you can return to today's state later.
+Alles, was seit dem Stand „{wann}“ dazugekommen ist, geht verloren. Das lässt sich nicht rückgängig machen.	Everything added since the state “{wann}” will be lost. This can't be undone.
+Zurücksetzen?	Roll back?
+Zurücksetzen	Roll back
+Danach kannst du nicht mehr zum Stand „{wann}“ zurück. Die Maschine selbst bleibt, wie sie ist.	After that you can't return to the state “{wann}”. The machine itself stays as it is.
+Snapshot löschen?	Delete snapshot?
+Noch kein Verlauf	No history yet
+Verlauf von {} bis {}, höchstens {}	History from {} to {}, at most {}
+, seit {}	, for {}
+Fortschritt	Progress
+Menü	Menu
+Anhang {stamm}	Attachment {stamm}
+zu viele Dateien mit diesem Namen	too many files with this name
+Ticket öffnen	Open ticket
+Ticket suchen	Search ticket
+Ticket ändern	Change ticket
+Ins Ticket schreiben	Write to ticket
+Ticket anlegen	Create ticket
+Keine Verbindung zu Zammad. Es ist nichts passiert.	No connection to Zammad. Nothing happened.
+Antwort vom Server	Reply from the server
+Die Datei ließ sich nicht speichern.	The file couldn't be saved.
+Angelegt, aber nicht mit dem alten Ticket verknüpft. {}	Created, but not linked to the old ticket. {}
+{text} Sieh nach, ob es angekommen ist, bevor du es nochmal schickst.	{text} Check whether it arrived before you send it again.
+Eine Datei wird noch gelesen. Versuch es gleich noch einmal.	A file is still being read. Try again in a moment.
+Nur für euch	Only for your team
+Auch der Kunde sieht das	The customer sees this too
+Antwort an den Kunden	Reply to the customer
+Worum ging es am Telefon?	What was the call about?
+Alle Anhänge zusammen dürfen höchstens {} MB groß sein.	All attachments together can be at most {} MB.
+Die Datei ließ sich nicht lesen.	The file couldn't be read.
+Datei	File
+Warte kurz, hier wird noch etwas gesendet.	Wait a moment, something is still being sent here.
+In #{} steht schon ein neuer Text. Verwirf erst den.	There's already new text in #{}. Discard that first.
+Das Letzte wird noch gesendet. Warte kurz.	The last one is still being sent. Wait a moment.
+Das neue Ticket wird noch angelegt.	The new ticket is still being created.
+Kopie	Cc
+Freiwillig	Optional
+Dein anderer Text liegt noch bei „{}“.	Your other text is still in “{}”.
+Schreib erst etwas.	Write something first.
+Diese Gruppe kann keine E-Mails senden.	This group can't send emails.
+Bei „An“ stimmt eine Adresse nicht.	An address in “To” isn't right.
+Bei „Kopie“ stimmt eine Adresse nicht.	An address in “Cc” isn't right.
+E-Mail an Zammad übergeben.	Email handed over to Zammad.
+Gespeichert.	Saved.
+ in #{}	 in #{}
+Nicht gesendet{nummer}: {f}	Not sent{nummer}: {f}
+Unklar, ob das noch angekommen ist. Sieh nach, bevor du es nochmal schickst.	It's unclear whether this arrived. Check before you send it again.
+Anhängen	Attach
+Bild.png	Picture.png
+Beginn erst eine Antwort oder ein Ticket, dann zieh die Datei hinein.	Start a reply or a ticket first, then drag the file into it.
+Nicht angehängt: {namen}. Die Antwort war schon zu.	Not attached: {namen}. The reply was already closed.
+Eine Datei wird gelesen.	Reading a file.
+Intern	Internal
+Öffentlich	Public
+Telefonat	Phone call
+Nur für euch. Der Kunde sieht das nicht.	Only for your team. The customer doesn't see this.
+Geht als E-Mail hinaus.	Goes out as an email.
+Keine E-Mail, aber der Kunde kann es in Zammad lesen.	No email, but the customer can read it in Zammad.
+Der Kunde kann es in Zammad lesen.	The customer can read it in Zammad.
+, Kopie an {cc}	, copy to {cc}
+Diese E-Mail geht an {an}{kopie}.	This email goes to {an}{kopie}.
+An Kunden senden	Send to customer
+Der Kunde kann das danach in Zammad lesen.	The customer can then read this in Zammad.
+Sichtbar speichern	Save visibly
+E-Mail senden?	Send email?
+Für den Kunden sichtbar?	Visible to the customer?
+Mit Anhang: {namen}	With attachment: {namen}
+Bleibt	Stays
+{} bis morgen 8 Uhr	{} until tomorrow 8:00
+Die Gruppe dieses Tickets hat in Zammad keine Absenderadresse. Darum kann sie keine E-Mails senden.	This ticket's group has no sender address in Zammad, so it can't send emails.
+Betreff: {}	Subject: {}
+Status danach	Status afterwards
+bis morgen 8 Uhr	until tomorrow 8:00
+Notiz speichern	Save note
+Beschreibung	Description
+Was ist passiert?	What happened?
+Kurz, worum es geht	In short, what it's about
+Kunde	Customer
+Name oder E-Mail	Name or email
+Mit Komma getrennt	Separated by commas
+Wähl einen Kunden aus oder gib seine Mailadresse ein.	Choose a customer or enter their email address.
+Der Titel fehlt.	The title is missing.
+Die Beschreibung fehlt.	The description is missing.
+Du darfst in keiner Gruppe Tickets anlegen.	You can't create tickets in any group.
+Ticket angelegt.	Ticket created.
+Der Kunde sieht diese Beschreibung nicht.	The customer doesn't see this description.
+Der Kunde kann das lesen. Je nach Einstellung schickt ihm Zammad dazu von selbst eine Mail.	The customer can read this. Depending on its settings, Zammad also emails them about it.
+Kunde: {}. {sagt}	Customer: {}. {sagt}
+Neues Ticket	New ticket
+Neues Ticket aus #{n}	New ticket from #{n}
+Sichtbar anlegen	Create visibly
+Anruf vom Kunden	Call from customer
+Öffentliche Notiz	Public note
+Interne Notiz	Internal note
+Kunde: {}	Customer: {}
+Zammad legt diesen Kunden neu an.	Zammad creates this customer.
+Priorität	Priority
+Bearbeiter	Owner
+Ticket wird geladen.	Loading ticket.
+Tag hinzufügen	Add tag
+Punkt hinzufügen	Add item
+Das angefangene Ticket liegt noch unter „Neues Ticket“.	The ticket you started is still under “New ticket”.
+Hier liegt noch ein Entwurf unter „{}“.	There's still a draft here under “{}”.
+Minuten	Minutes
+Anderes Ticket suchen	Search another ticket
+Nummer, Kunde oder Wort	Number, customer or word
+Gib eine ganze Zahl ein.	Enter a whole number.
+Das ist schon vorbei.	That has already passed.
+Schreib den Tag wie 24.12.2026 und die Uhrzeit wie 8:00.	Write the date like 24 Dec 2026 and the time like 8:00.
+Makro: {}	Macro: {}
+Titel ändern	Change title
+Mit Ticket verknüpfen	Link to ticket
+Zusammenführen	Merge
+Zeit erfassen	Log time
+Änderungsverlauf	Change history
+Telefonat festhalten	Log phone call
+In Zammad öffnen	Open in Zammad
+Unbekannt	Unknown
+Antwort {text}	Reply {text}
+Wartet bis {}	Waiting until {}
+Wartezeit ist seit {} um	Wait ended {} ago
+Details	Details
+bis …	until …
+Zammad zählt in der Einheit, die ihr dort eingestellt habt, meist Minuten.	Zammad counts in the unit you set there, usually minutes.
+Bis wann soll es warten?	Until when should it wait?
+Warten	Wait
+Noch keine Änderungen.	No changes yet.
+Tickets dieses Kunden	This customer's tickets
+Keine weiteren Tickets.	No other tickets.
+Zusammenführen?	Merge?
+Alle Beiträge wandern nach {} „{}“. Das lässt sich nicht rückgängig machen.	All entries move to {} “{}”. This can't be undone.
+Womit zusammenführen?	Merge with which?
+Womit verknüpfen?	Link to which?
+, der Kunde sieht das nicht	, the customer doesn't see this
+Als neues Ticket abspalten	Split into new ticket
+{art}, nur für euch	{art}, only for your team
+Ganz zeigen	Show all
+Klick speichert die Datei, öffnet sie aber nicht	Click saves the file but doesn't open it
+Klick öffnet die Datei	Click opens the file
+Anhang {}, {groesse}. {hilfe}	Attachment {}, {groesse}. {hilfe}
+{hilfe}. Rechtsklick für mehr.	{hilfe}. Right-click for more.
+Verlauf	History
+Verlauf wird geladen.	Loading history.
+{weg} ältere zeigen	Show {weg} older
+Details werden geladen.	Loading details.
+Tickets des Kunden	Customer's tickets
+Tag {t} entfernen	Remove tag {t}
+Checkliste	Checklist
+{} löschen	Delete {}
+Verknüpfungen	Links
+Verknüpfung mit {} lösen	Remove link to {}
+Ticket verknüpfen	Link ticket
+Mitteilungen	Notifications
+Du hörst, wenn sich hier etwas tut.	You're told when something happens here.
+Du hörst nur von deinen eigenen Tickets.	You're only told about your own tickets.
+Nicht mehr abonnieren	Unsubscribe
+Abonnieren	Subscribe
+Tickets suchen	Search tickets
+{} nicht mehr in der Liste und darum abgewählt.	{} no longer in the list and therefore deselected.
+„{name}“ ist gespeichert.	“{name}” is saved.
+„{name}“ wird geöffnet.	Opening “{name}”.
+{gut} von {} geändert. {f}	{gut} of {} changed. {f}
+{gut} Tickets geändert.	{gut} tickets changed.
+Zusammengeführt. Alles steht jetzt in dem anderen Ticket.	Merged. Everything is now in the other ticket.
+Hier wird gerade noch etwas gesendet.	Something is still being sent here.
+Hier werden gerade noch Tickets geändert.	Tickets are still being changed here.
+Das neue Ticket ist noch nicht angelegt.	The new ticket hasn't been created yet.
+Dein Text in #{} ist noch nicht gesendet.	Your text in #{} hasn't been sent yet.
+Kopiert.	Copied.
+„{}“ wird geladen.	Loading “{}”.
+{} werden geändert.	Changing {}.
+Übernehmen	Assign to me
+Bis morgen 8 Uhr warten	Wait until tomorrow 8:00
+Nicht mehr auswählen	Deselect
+Auswählen	Select
+Strg+Klick	Ctrl+click
+Nummer kopieren	Copy number
+, wird gespeichert	, saving
+Ansichten	Views
+Mehr	More
+Neuigkeiten, es gibt neue	News, there's something new
+Neuigkeiten	News
+Alle offenen	All open
+Gelöste	Solved
+nicht zugewiesen	unassigned
+Priorität {}	Priority {}
+geändert {alt}	changed {alt}
+ausgewählt	selected
+{status}, nicht zugewiesen	{status}, unassigned
+Tickets werden geladen.	Loading tickets.
+Hier wartet gerade nichts.	Nothing is waiting here.
+Sortieren: {}	Sort: {}
+{}: {text}?	{}: {text}?
+Klick Tickets an.	Click tickets.
+{n} ausgewählt	{n} selected
+{}, bis morgen 8 Uhr	{}, until tomorrow 8:00
+Status auf „{name}“ setzen	Set status to “{name}”
+Bearbeiter auf „{name}“ setzen	Set owner to “{name}”
+Priorität auf „{}“ setzen	Set priority to “{}”
+Makro	Macro
+Makro „{}“ ausführen	Run macro “{}”
+Niemand	Nobody
+Alle gelesen	Mark all read
+Nichts Neues. Hier steht, was sich an deinen Tickets tut.	Nothing new. This shows what happens with your tickets.
+Ticket {}	Ticket {}
+Neu, 	New, 
+, weitere folgen	, more to come
+Tickets: {}{mehr}	Tickets: {}{mehr}
+Ordner zeigen	Show folder
+Verbinde Zammad in den Einstellungen.	Connect Zammad in the settings.
+Ich verbinde mich mit Zammad.	Connecting to Zammad.
+1 Ticket	1 ticket
+Wähl links ein Ticket aus.	Choose a ticket on the left.
+Kein Virenprogramm hat geantwortet	No antivirus program responded
+Vom Virenprogramm gesperrt	Blocked by the antivirus program
+Zuletzt {}: {}	Last {}: {}
+Im Posteingang	In the inbox
+{}, mit Fahne	{}, flagged
+Noch 1 Mail mit Fahne	1 more flagged message
+Noch {rest} Mails mit Fahne	{rest} more flagged messages
+In 1 Minute	In 1 minute
+In {m} Minuten	In {m} minutes
+In 1 Stunde	In 1 hour
+In {s} Stunden	In {s} hours
+In {s} Std. {m} Min.	In {s} hr {m} min
+Läuft bis {}	Running until {}
+1 offenes Ticket	1 open ticket
+{n} offene Tickets	{n} open tickets
+In Zammad	In Zammad
+Bei deinen Systemen	With your systems
+Dein Postfach ist nicht verbunden	Your mailbox isn't connected
+Sie hat keinen Betreff.	It has no subject.
+„{betreff}“	“{betreff}”
+Eine	One
+Zwei	Two
+Drei	Three
+Vier	Four
+Fünf	Five
+Sechs	Six
+Sieben	Seven
+Acht	Eight
+Neun	Nine
+Alles ruhig	All quiet
+Eine Sache braucht dich	One thing needs you
+{} Sachen brauchen dich	{} things need you
+{n} Sachen brauchen dich	{n} things need you
+Seit gestern fällig	Due since yesterday
+Seit {} Tagen fällig	Due for {} days
+In einer Stunde	In an hour
+Heute Nachmittag	This afternoon
+Heute Abend	This evening
+Morgen früh	Tomorrow morning
+{} neue Mails	{} new messages
+Neue Mail	New message
+In deinem Posteingang.	In your inbox.
+In {n} Tagen	In {n} days
+, um {}	, at {}
+Bald ein Termin	Event coming up
+Montag	Monday
+Dienstag	Tuesday
+Mittwoch	Wednesday
+Donnerstag	Thursday
+Freitag	Friday
+Samstag	Saturday
+Sonntag	Sunday
+Januar	January
+Februar	February
+März	March
+April	April
+Mai	May
+Juni	June
+Juli	July
+August	August
+September	September
+Oktober	October
+November	November
+Dezember	December
+Die Adresse passt nicht. Schreib sie so: buero.firma.example	The address isn't right. Write it like buero.firma.example
+Der Port passt nicht. Er liegt zwischen 1 und 65535.	The port isn't right. It's between 1 and 65535.
+Der Benutzer passt nicht. Leerzeichen und Anführungszeichen gehen nicht, und er darf nicht mit - beginnen.	The user isn't right. Spaces and quotation marks aren't allowed, and it can't start with -.
+Name und Gruppe gehören in eine Zeile.	Name and group must each fit on one line.
+Frei, die nächsten {TAGE} Tage ist nichts eingetragen	Free, nothing is scheduled for the next {TAGE} days
+{wort}, mindestens die nächsten {TAGE} Tage	{wort}, at least for the next {TAGE} days
+{wort} bis heute Abend	{wort} until this evening
+{wort} bis einschließlich {}	{wort} through {}
+{wort} bis {}, {}	{wort} until {}, {}
+Montag früh	Monday morning
+Belegt	Busy
+Neueste zuerst	Newest first
+Älteste zuerst	Oldest first
+Nach Absender	By sender
+Nach Betreff	By subject
+In diesem Postfach fehlt der Ordner dafür.	This mailbox doesn't have the folder for that.
+(Ohne Betreff)	(No subject)
+Trag unter „An“ noch jemanden ein.	Add someone under “To”.
+Gib der Mail noch einen Betreff.	Give the message a subject.
+An wen geht die Mail? Trag eine Adresse ein.	Who is the message for? Enter an address.
+„{a}“ ist keine Mailadresse.	“{a}” isn't an email address.
+Letzte Woche	Last week
+Diesen Monat	This month
+Letzten Monat	Last month
+Älter	Older
+In der Adresse steht „{}“.	The greeting says “{}”.
+Die Mail geht an {ganz}, nicht an {}.	The message goes to {ganz}, not to {}.
+Den {t}.{m}. gibt es nicht.	There is no {t}.{m}.
+Der {d} ist ein {}.	{d} is a {}.
+„{}“ steht doppelt da.	“{}” appears twice.
+Das muss noch ausgefüllt werden.	This still has to be filled in.
+Hier leitet es einen Nebensatz ein.	Here it introduces a subordinate clause.
+Hier ist „das“ gemeint: „das ist“.	“das” is meant here, as in “das ist”.
+„Ihr seid“ schreibt man mit d.	“Ihr seid” is spelled with a d.
+Bei der Zeit schreibt man es mit t.	When it's about time, it's spelled with a t.
+Nach „mehr“, „besser“ und so weiter steht „als“.	After “mehr”, “besser” and so on, use “als”.
+In der Anrede groß.	Capitalized when addressing someone.
+Im Namen steht {w}, geschickt hat die Mail aber {adresse}.	The name says {w}, but the message was sent by {adresse}.
+{d} sieht aus wie {f}, ist aber eine fremde Adresse.	{d} looks like {f}, but it's a different address.
+Die Adresse täuscht vorne einen anderen Namen vor.	The start of the address pretends to be another name.
+Die Adresse enthält Sonderzeichen, die wie andere Buchstaben aussehen können.	The address contains special characters that can look like other letters.
+Der Link nennt nur eine Nummer statt eines Namens.	The link only shows a number instead of a name.
+Im Text steht {g}, der Link führt aber zu {h}.	The text says {g}, but the link leads to {h}.
+Täglich	Daily
+Jeden Arbeitstag	Every workday
+Wöchentlich	Weekly
+Monatlich	Monthly
+Jährlich	Yearly
+Alle wie viele Tage	Every how many days
+Alle wie viele Wochen	Every how many weeks
+Alle wie viele Monate	Every how many months
+Der Abstand muss zwischen 1 und 99 liegen.	The interval must be between 1 and 99.
+Die Serie endet vor dem ersten Termin.	The series ends before the first event.
+Der erste Termin muss ein Arbeitstag sein.	The first event must be on a workday.
+Alle {n} {viele}	Every {n} {viele}
+Jeden Tag	Every day
+Tage	days
+Jede Woche	Every week
+Wochen	weeks
+{} am {t}.	{} on day {t}
+Jeden Monat	Every month
+Monate	months
+Jedes Jahr am {t}. {}	Every year on {t} {}
+Wiederholt sich	Repeats
+{wann}, bis {d}	{wann}, until {d}
+{wann}, einmal	{wann}, once
+{wann}, {n}-mal	{wann}, {n} times
+Container {}	Container {}
+{}, läuft seit {}	{}, up for {}
+Neustart	Restart
+Harter Neustart	Hard reset
+Snapshot löschen	Delete snapshot
+Wiederherstellen	Restore
+Umzug	Migration
+Konsole	Console
+Paketliste holen	Fetch package list
+Updates einspielen	Install updates
+Alle starten	Start all
+Alle herunterfahren	Shut down all
+Datei kopieren	Copy file
+Datei löschen	Delete file
+Läuft gerade	Running now
+Fehlgeschlagen: {}	Failed: {}
+{} ist offline	{} is offline
+Proxmox erreicht diesen Server nicht.	Proxmox can't reach this server.
+{} läuft voll	{} is filling up
+{} belegt, noch {frei} frei.	{} used, {frei} left.
+Letztes Backup ist fehlgeschlagen	The last backup failed
+Zertifikat ist abgelaufen	Certificate has expired
+Zertifikat läuft heute ab	Certificate expires today
+Zertifikat noch 1 Tag	Certificate has 1 day left
+Zertifikat noch {t} Tage	Certificate has {t} days left
+{titel} antwortet nicht	{titel} isn't responding
+1 Tag	1 day
+unter 1 Min.	under 1 min
+{h} Std. {m} Min.	{h} hr {m} min
+Gerade braucht dich nichts	Nothing needs you right now
+1 Ding braucht dich	1 thing needs you
+{n} Dinge brauchen dich	{n} things need you
+Heute keine Termine mehr	No more events today
+Heute noch 1 Termin	1 more event today
+Heute noch {n} Termine	{n} more events today
+(Ohne Absender)	(No sender)
+(Ohne Titel)	(No title)
+Unter Vorbehalt	Tentative
+Es ist nicht klar, zu wem das Postfach gehört.	It's not clear who the mailbox belongs to.
+nichts über die Abwesenheit	nothing about the automatic reply
+keine Zeit zur Abwesenheit	no time for the automatic reply
+Der Text ist zu lang.	The text is too long.
+keine Antwort zur Abwesenheit	no answer about the automatic reply
+Ein Termin einer Serie kann nicht vor den vorigen oder hinter den nächsten rutschen.	An event in a series can't move before the previous one or after the next one.
+Der Termin dauert länger als der Abstand der Serie.	The event is longer than the interval of the series.
+Eine der Adressen stimmt nicht. Es ging nichts hinaus.	One of the addresses isn't right. Nothing was sent.
+So kann sich der Termin nicht wiederholen.	The event can't repeat like that.
+Das Ende muss nach dem Beginn liegen.	The end must be after the start.
+Der Termin wurde abgesagt.	The event was canceled.
+Das ist dein eigener Termin.	This is your own event.
+Dein Postfach ist voll.	Your mailbox is full.
+{}. Vielleicht ist es trotzdem angekommen. Sieh nach, bevor du es noch einmal versuchst.	{}. It may have arrived anyway. Check before you try again.
+So eine Serie legt die App nicht an.	The app can't create a series like that.
+ein Termin ohne Uhrzeit	an event without a time
+nichts zum Termin	nothing about the event
+Eine Antwort lässt sich nicht zurücknehmen.	A reply can't be taken back.
+nichts zu den Regeln	nothing about the rules
+Mehr Regeln passen nicht in dein Postfach.	Your mailbox can't hold more rules.
+Deine Regeln verwaltet Outlook. Ändere sie dort, sonst gingen welche verloren.	Outlook manages your rules. Change them there, otherwise some would be lost.
+im Betreff „{}“	“{}” in the subject
+“ oder „	” or “
+im Text „{}“	“{}” in the text
+mit Anhang	with attachment
+weitere Bedingungen	further conditions
+mit Ausnahmen	with exceptions
+löschen	delete
+weiterleiten an {}	forward to {}
+als gelesen merken	mark as read
+keine Kennung	no ID
+Der Server hat mittendrin aufgehört.	The server stopped halfway through.
+keine Bestätigung	no confirmation
+Dafür fehlt dem Konto das Recht.	The account doesn't have permission for that.
+Die alte Mail dazu wurde verschoben oder gelöscht. Schließ hier, dann liegt dein Text bei den Entwürfen und geht von dort hinaus.	The original message was moved or deleted. Close this, then your text is in the drafts and can be sent from there.
+Mail nicht lesbar	message unreadable
+Anhang ohne Inhalt	attachment without content
+Anhang nicht lesbar	attachment unreadable
+Die Mail ist größer, als euer Mailserver annimmt.	The message is larger than your mail server accepts.
+Zu dieser Anmeldung gibt es kein Postfach.	There's no mailbox for this sign-in.
+Du darfst nicht im Namen dieses Postfachs senden. Frag deine IT.	You can't send on behalf of this mailbox. Ask your IT department.
+Der Server ist gerade überlastet.	The server is overloaded right now.
+Der Server antwortet gerade nicht.	The server isn't responding right now.
+Kategorien nicht lesbar	categories unreadable
+nichts über den Kalender	nothing about the calendar
+Dieser Kalender ist nicht freigegeben.	This calendar isn't shared.
+keine Ordner	no folders
+Die Anmeldung passt nicht zu deinem Postfach. Vielleicht hat Windows für den Mailserver eine andere gespeichert.	The sign-in doesn't match your mailbox. Windows may have stored a different one for the mail server.
+Dieses Postfach gibt es nicht, oder es ist nicht für dich freigegeben.	This mailbox doesn't exist, or it isn't shared with you.
+keine Meldungen	no notifications
+Unter dieser Adresse gibt es kein EWS.	There's no EWS at this address.
+EWS ist für dieses Konto gesperrt.	EWS is blocked for this account.
+Exchange ist gerade nicht erreichbar ({status}).	Exchange isn't reachable right now ({status}).
+kein EWS	no EWS
+mehr als 1000 Termine auf einmal	more than 1000 events at once
+Privater Termin	Private event
+Dort liegt schon ein Ordner mit diesem Namen. Benenne diesen erst um.	There's already a folder with this name there. Rename this one first.
+Einen Ordner mit diesem Namen gibt es dort schon.	A folder with this name already exists there.
+Diesen Ordner braucht das Postfach, er bleibt.	The mailbox needs this folder, it stays.
+Exchange {}, Anmeldung: {}	Exchange {}, sign-in: {}
+Die Kategorie gibt es schon.	The category already exists.
+nichts zur Kategorie	nothing about the category
+nicht zu jedem Ordner etwas	not something for every folder
+keine Mail	no message
+Auf dem Server sind keine Raumlisten angelegt.	There are no room lists on the server.
+Windows nennt seinen Programmordner nicht.	Windows doesn't provide its program folder.
+Die Datei für Remotedesktop ließ sich nicht schreiben.	The file for Remote Desktop couldn't be written.
+Auf diesem PC fehlt Remotedesktop.	Remote Desktop is missing on this PC.
+Windows hat das Programm nicht gestartet.	Windows didn't start the program.
+Die Domäne nennt keinen Exchange-Server.	The domain doesn't name an Exchange server.
+Kein Server genannt.	No server given.
+Exchange ist gerade nicht erreichbar ({}).	Exchange isn't reachable right now ({}).
+Exchange nennt für dieses Postfach keine Adresse.	Exchange doesn't provide an address for this mailbox.
+keine Aufgabe	no task
+Die Aufgabe wurde inzwischen geändert.	The task has been changed in the meantime.
+In diesem Konto gibt es keinen Kalender für Aufgaben.	This account has no calendar for tasks.
+Die Aufgabe gibt es nicht mehr.	The task no longer exists.
+In diesem Konto gibt es keinen Kalender.	This account has no calendar.
+Zugesagt	Accepted
+Abgelehnt	Declined
+Mein Vorschlag: {}\n\n{brief}	My suggestion: {}\n\n{brief}
+Der Termin ist erledigt, aber dein Text ging nicht hinaus. {}	The event is done, but your text wasn't sent. {}
+Der Server zeigt diesem Konto keine Räume.	The server doesn't show this account any rooms.
+Personen	People
+Diese Person kennt der Server nicht.	The server doesn't know this person.
+keine Zeiten	no times
+Zeiten nicht lesbar	times unreadable
+Das Skript „deskpulse“ auf dem Server hat jemand von Hand geändert.	Someone changed the “deskpulse” script on the server by hand.
+Regeln gehen nur in Ordner deines eigenen Postfachs.	Rules only work with folders in your own mailbox.
+Diese Kategorie gibt es schon.	This category already exists.
+In diesem Konto gibt es kein Adressbuch.	This account has no address book.
+Den Kontakt gibt es nicht mehr.	The contact no longer exists.
+Zu viele Mails in kurzer Zeit. Versuch es später noch einmal.	Too many messages in a short time. Try again later.
+Der Server sagt: {}	The server says: {}
+Nicht angekommen bei {wer}. {grund}	Not delivered to {wer}. {grund}
+Mit diesem Absender darfst du nicht senden.	You can't send with this sender.
+Die Mail, auf die du antwortest, gibt es nicht mehr.	The message you're replying to no longer exists.
+keine Kennung zur Mail	no ID for the message
+Der Name dieser Kategorie ist zu lang.	This category's name is too long.
+Das gibt es auf dem Server nicht mehr.	That no longer exists on the server.
+der Server ändert die Mails nicht	the server doesn't change the messages
+Diesen Ordner braucht das Postfach.	The mailbox needs this folder.
+Das ist größer, als der Server erlaubt.	That's larger than the server allows.
+Diesen Namen gibt es dort schon.	That name already exists there.
+Die Mail ist schon unterwegs.	The message is already on its way.
+Der Server schickt weiter zu {}.	The server redirects to {}.
+Unter dieser Adresse gibt es kein JMAP.	There's no JMAP at this address.
+Der Server bietet {name} nicht über JMAP an.	The server doesn't offer {name} over JMAP.
+{m} würde etwas ändern.	{m} would change something.
+kein JSON	not JSON
+nichts zu {m}	nothing about {m}
+Der Server kennt {m} nicht.	The server doesn't know {m}.
+Der Server nimmt keine Dateien an.	The server doesn't accept files.
+Zu viele Dateien in kurzer Zeit. Versuch es später noch einmal.	Too many files in a short time. Try again later.
+keine Kennung zur Datei	no ID for the file
+keine Mailadresse zu diesem Konto	no email address for this account
+Dem Postfach fehlt ein Ordner, den es dafür braucht.	The mailbox is missing a folder it needs for this.
+Posteingang	Inbox
+Entwürfe	Drafts
+Gesendete Elemente	Sent Items
+Junk-E-Mail	Junk Email
+Der Server ist gerade nicht erreichbar ({status}).	The server isn't reachable right now ({status}).
+Der Server meldet nichts von sich aus.	The server doesn't report anything on its own.
+{}JMAP, Mails {}, Kalender {}, Räume {}, Anmeldung: {}	{}JMAP, mail {}, calendar {}, rooms {}, sign-in: {}
+{} über 	{} via 
+Dieses Postfach ist für dich nicht freigegeben.	This mailbox isn't shared with you.
+Ein Ordner lässt sich nicht in ein anderes Postfach legen.	A folder can't be moved to another mailbox.
+Diese Mail gibt es nicht mehr.	This message no longer exists.
+Auf diesem PC ließ sich nichts speichern: {e}	Nothing could be stored on this PC: {e}
+Windows öffnet die Datei nicht	Windows can't open the file
+Das steht nur auf dem Server.	This is only on the server.
+Mails auf diesem PC	Mail on this PC
+Diese Mail liegt noch nicht auf diesem PC.	This message isn't on this PC yet.
+Anhänge bleiben auf dem Server.	Attachments stay on the server.
+Keine Verbindung: {s}	No connection: {s}
+Nicht sicher: {s}	Not secure: {s}
+Der Server nimmt diese Anmeldung nicht an.	The server doesn't accept this sign-in.
+Geht hier nicht: {s}	Not possible here: {s}
+Unerwartete Antwort: {s}	Unexpected answer: {s}
+Der Server lehnt ab: {k} {s}	The server refuses: {k} {s}
+Dieser Server kennt keine geteilten Postfächer.	This server doesn't support shared mailboxes.
+Dieser Server kann nicht sortieren und filtern.	This server can't sort and filter.
+Dieser Server kann nicht suchen.	This server can't search.
+Mehr zeigt dieser Server zu Terminen noch nicht.	This server doesn't show more about events yet.
+Auf diesem Server lassen sich Termine noch nicht ändern.	Events can't be changed on this server yet.
+Dieser Server zeigt nicht, wer frei ist.	This server doesn't show who is free.
+Dieser Server kennt keine Regeln.	This server doesn't support rules.
+Dieser Server kennt keine Aufgaben.	This server doesn't support tasks.
+Dieser Server kennt keine eigenen Kontakte.	This server doesn't support personal contacts.
+Dieser Server kennt keine automatischen Antworten.	This server doesn't support automatic replies.
+Die Adresse stimmt nicht.	The address isn't right.
+Diesen Server gibt es nicht.	This server doesn't exist.
+Der Server nimmt keine Verbindung an.	The server doesn't accept connections.
+Windows vertraut dem Zertifikat des Servers nicht.	Windows doesn't trust the server's certificate.
+Windows meldet Fehler {n}.	Windows reports error {n}.
+Die Anfrage ist zu groß.	The request is too large.
+Der Server beendet die Anmeldung nicht.	The server doesn't finish the sign-in.
+Der Server bietet keine Anmeldung an, die hier passt.	The server doesn't offer a sign-in that works here.
+viel zu groß	much too large
+Name und Passwort (Basic)	Name and password (Basic)
+Windows speichert die Bestätigung nicht.	Windows can't store the confirmation.
+Der Server zeigt kein Zertifikat.	The server doesn't show a certificate.
+{s} Fehlt der Port? Bei Proxmox ist es meist :8006.	{s} Is the port missing? With Proxmox it's usually :8006.
+Das ist kein Fingerabdruck.	That's not a fingerprint.
+Das ist keine Liste.	That's not a list.
+Proxmox nennt keine Aufgabe.	Proxmox doesn't name a task.
+Dieser Zugang darf das in Proxmox nicht.	This sign-in isn't allowed to do that in Proxmox.
+Unter dieser Adresse antwortet kein Proxmox.	No Proxmox responds at this address.
+Proxmox ist gerade nicht erreichbar ({status}).	Proxmox isn't reachable right now ({status}).
+Das ist kein vollständiges API-Token. Der Name sieht so aus: benutzer@pve!deskpulse	That's not a complete API token. The name looks like this: benutzer@pve!deskpulse
+Der Fingerabdruck ist unlesbar.	The fingerprint is unreadable.
+Der Server zeigt ein anderes Zertifikat als bisher.	The server shows a different certificate than before.
+Das Zertifikat ist selbst ausgestellt und noch nicht bestätigt.	The certificate is self-signed and not confirmed yet.
+Der Zugang sieht keinen Server. Gib dem Token in Proxmox die Rolle PVEAuditor.	The sign-in can't see any server. Give the token the PVEAuditor role in Proxmox.
+Rechte unlesbar.	Permissions unreadable.
+Einen Server kannst du nur neu starten oder herunterfahren.	You can only restart or shut down a server.
+Proxmox nennt kein Ergebnis.	Proxmox doesn't name a result.
+Der Stand der Aufgabe ist unlesbar.	The task status is unreadable.
+Die Adresse passt nicht.	The address isn't right.
+Das Zertifikat ist abgelaufen.	The certificate has expired.
+Seite nicht gefunden (404)	Page not found (404)
+Server meldet Fehler {status}	Server reports error {status}
+kein Status	no status
+Der Server zeigt ein anderes Zertifikat als bisher. Die Anmeldung blieb hier.	The server shows a different certificate than before. The sign-in was not sent.
+Hier gibt es nur Termine.	There are only events here.
+Den Kalender siehst du hier nicht.	You can't see that calendar here.
+Worum geht es? Gib dem Termin einen Namen.	What is it about? Give the event a name.
+{}, ganztägig	{}, all day
+{}, {} bis {}	{}, {} to {}
+{}, {} bis {}, {}	{}, {} to {}, {}
+{wann}, wiederholt sich	{wann}, repeats
+nicht aus der Firma	not from the company
+Den Termin gibt es nicht mehr.	The event no longer exists.
+Der Termin wurde inzwischen geändert. Öffne ihn noch einmal, dann siehst du den neuen Stand.	The event has been changed in the meantime. Open it again to see the latest state.
+Dieser Termin liegt anders als der Rest der Serie. Seine Uhrzeit lässt sich nur für ihn allein ändern.	This event is at a different time than the rest of the series. Its time can only be changed for this one.
+Dieser Termin liegt anders als der Rest der Serie. Öffne einen anderen daraus und ändere die Serie dort.	This event is at a different time than the rest of the series. Open another one from it and change the series there.
+In diesen Kalender darfst du nichts eintragen. Das kann ändern, wem er gehört.	You can't add anything to this calendar. Its owner can change that.
+Auf einen anderen Tag lässt sich nur ein einzelner Termin der Serie legen.	Only a single event of the series can be moved to another day.
+Windows speichert den Zugang nicht, Fehler {}.	Windows can't store the sign-in, error {}.
+Dieser PC erreicht keine Firmen-Domäne.	This PC can't reach a company domain.
+Die Domäne lässt sich nicht verschlüsselt fragen.	The domain can't be queried with encryption.
+Das Adressbuch meldet Fehler {r}.	The address book reports error {r}.
+Du bist nicht mit einem Firmenkonto an Windows angemeldet.	You're not signed in to Windows with a company account.
+Zu deinem Windows-Konto gibt es keine Mailadresse.	There's no email address for your Windows account.
+1 Platz	1 seat
+{p} Plätze	{p} seats
+kein lesbares XML	not readable XML
+Zammad nimmt den Zugang nicht mehr an. Prüfe ihn in den Einstellungen.	Zammad no longer accepts the sign-in. Check it in the settings.
+Webformular	Web form
+Neu	New
+Wartet auf Erinnerung	Waiting for reminder
+Schließt automatisch	Closes automatically
+Geschlossen	Closed
+Zusammengeführt	Merged
+Niedrig	Low
+Hoch	High
+Schließen und als Spam markieren	Close and mark as spam
+Meine	Mine
+Nicht zugewiesen	Unassigned
+Meine fälligen	My due ones
+Abonniert	Subscribed
+Fällig	Due
+Eskaliert	Escalated
+Wartet	Waiting
+Zuletzt geändert	Last changed
+Wichtigste zuerst	Most important first
+Frist	Deadline
+Übergeordnet	Parent
+Untergeordnet	Child
+Verwandt	Related
+E-Mail an Kunden	Email to customer
+gerade eben	just now
+fällig in {}	due in {}
+jetzt fällig	due now
+seit {} fällig	{} overdue
+Unter dieser Adresse läuft kein Zammad.	No Zammad is running at this address.
+Das Ticket kam nicht zurück.	The ticket didn't come back.
+Zammad hat das nicht übernommen.	Zammad didn't apply that.
+Die Verbindung brach beim Senden ab. Schau im Verlauf nach, bevor du es noch mal versuchst.	The connection was lost while sending. Check the history before you try again.
+Die Verbindung brach ab. Schau in der Liste nach, bevor du es noch mal versuchst.	The connection was lost. Check the list before you try again.
+Die beiden Tickets lassen sich nicht zusammenführen.	These two tickets can't be merged.
+Geändert	Changed
+Wartezeit ist um	Wait has ended
+Eskaliert bald	Escalates soon
+Reaktion	Reaction
+Neuigkeit	News
+Zammad hat abgelehnt	Zammad refused
+Dein Zammad-Konto darf das nicht, oder die Funktion ist in Zammad ausgeschaltet.	Your Zammad account isn't allowed to do that, or the feature is turned off in Zammad.
+Zammad hat das nicht gefunden.	Zammad couldn't find that.
+Zammad bekommt gerade zu viele Anfragen. Warte kurz.	Zammad is getting too many requests right now. Wait a moment.
+Zammad hat mit einem Fehler geantwortet ({status}).	Zammad responded with an error ({status}).
+Zammad hat mit einem Fehler geantwortet ({s}).	Zammad responded with an error ({s}).
+Ticket angelegt	Ticket created
+Beitrag geschrieben	Entry written
+Checkliste: {nach} ergänzt	Checklist: {nach} added
+Tag {nach} hinzugefügt	Tag {nach} added
+Tag {} entfernt	Tag {} removed
+Checkliste: {von} {}	Checklist: {von} {}
+wieder offen	open again
+In ein anderes Ticket verschoben	Moved to another ticket
+Ein anderes Ticket kam dazu	Another ticket was added
+Strg+A	Ctrl+A
+Strg+B	Ctrl+B
+Strg+C	Ctrl+C
+Strg+F	Ctrl+F
+Strg+I	Ctrl+I
+Strg+N	Ctrl+N
+Strg+P	Ctrl+P
+Strg+Q	Ctrl+Q
+Strg+R	Ctrl+R
+Strg+U	Ctrl+U
+Strg+V	Ctrl+V
+Strg+X	Ctrl+X
+Die automatische Antwort ist noch nicht gespeichert. Schließt du DeskPulse noch einmal, ist die Änderung weg.	The automatic reply isn't saved yet. If you close DeskPulse again, the change is lost.
+An	To
+Cc	Cc
+Verbinden	Connect
+Diese Mail kann DeskPulse nicht lesen.	DeskPulse can't read this message.
+Mails	Mail
+Kalender	Calendar
+Kalender eines anderen laden	Load someone else's calendar
+Postfach	Mailbox
+Viele Grüße\nDein Name	Kind regards\nYour name
+Größe in DeskPulse	Size in DeskPulse
+Die Adresse muss mit https beginnen, sonst ginge der Zugang offen durchs Netz.	The address must start with https, otherwise your sign-in would travel unprotected.
+Gilt, sobald DeskPulse neu startet.	Applies once DeskPulse restarts.
+DeskPulse neu starten	Restart DeskPulse
+{} verbinden	Connect {}
+{host} trennen	Disconnect {host}
+Dieser Server zeigt ein anderes Zertifikat als beim letzten Mal. Hat es niemand erneuert, gibt sich vielleicht jemand für ihn aus. Vergleich den Fingerabdruck, bevor du weitermachst.	This server shows a different certificate than last time. If nobody renewed it, someone may be impersonating the server. Compare the fingerprint before you continue.
+Nur, wenn DeskPulse offen, aber nicht vorne ist	Only when DeskPulse is open but not in front
+Neue Fassung von DeskPulse	New version of DeskPulse
+Sieht einmal am Tag bei GitHub nach. Geladen wird nichts	Checks GitHub once a day. Nothing is downloaded
+Über DeskPulse	About DeskPulse
+Windows, Anmeldeinformationsverwaltung, unter „DeskPulse“	Windows Credential Manager, under “DeskPulse”
+DeskPulse-Lizenzen.txt	DeskPulse licenses.txt
+Mit fester Größe gestartet: Was du hier änderst, gilt nur, bis du DeskPulse schließt.	Started with a fixed size: what you change here only applies until you close DeskPulse.
+Senden	Send
+Text	Text
+ Auf einen anderen Tag kommt nur dieser eine Termin der Serie.	 Only this one event of the series moves to another day.
+Termin ändern	Change event
+Im Kalender suchen	Search calendar
+{} Treffer	{} results
+{} entfernen	Remove {}
+Der Kontakt ist noch nicht gespeichert. Schließt du DeskPulse noch einmal, ist er weg.	The contact isn't saved yet. If you close DeskPulse again, it's lost.
+Endgültig löschen	Delete permanently
+In „{}“	In “{}”
+In eigenem Fenster	In its own window
+Als Anhang weiterleiten	Forward as attachment
+DeskPulse: Fehler	DeskPulse: problem
+ Schließt du DeskPulse trotzdem, ist er weg.	 If you close DeskPulse anyway, it's lost.
+Wird noch gesichert. Danach schließt DeskPulse von selbst.	Still saving. DeskPulse then closes on its own.
+WebView2 antwortet nicht.	WebView2 isn't responding.
+{} Mails	{} messages
+{innen} Unterordnern	{innen} subfolders
+Suche eingrenzen	Narrow search
+{n} Mails	{n} messages
+Filter	Filter
+Sortieren	Sort
+{} weitere	{} more
+Auswahl aufheben	Clear selection
+Original	Original
+Absender wählen	Choose sender
+Text gestalten	Format text
+{name} entfernen	Remove {name}
+Textbausteine	Text snippets
+Der Termin ist noch nicht gesichert. Schließt du DeskPulse noch einmal, ist er weg.	The event isn't saved yet. If you close DeskPulse again, it's lost.
+Was du beim Termin geschrieben hast, ist noch nicht gesendet. Schließt du DeskPulse noch einmal, ist es weg.	What you wrote for the event hasn't been sent yet. If you close DeskPulse again, it's lost.
+DeskPulse {nummer} ist da	DeskPulse {nummer} is here
+Klick hier, um sie auf GitHub zu laden.	Click here to get it from GitHub.
+Neue Fassung {nummer}, auf GitHub ansehen	New version {nummer}, view on GitHub
+Auf GitHub ansehen und laden	View and download on GitHub
+Regeln	Rules
+Eine neue legst du mit Rechtsklick auf eine Mail an: „Immer verschieben …“. Sie gilt auch, wenn DeskPulse zu ist.	Create one by right-clicking a message: “Always move …”. It also applies when DeskPulse is closed.
+Angefangenes wird gesichert.	Saving what you started.
+Hier ist noch etwas nicht gesichert.	Something here isn't saved yet.
+Im Task-Manager ist der Autostart für DeskPulse aus. Schalte ihn dort wieder ein.	Startup for DeskPulse is turned off in Task Manager. Turn it back on there.
+{} entfernen?	Remove {}?
+Das Passwort fragt Windows beim Verbinden. DeskPulse speichert es nicht.	Windows asks for the password when connecting. DeskPulse doesn't store it.
+DeskPulse prüft jede Minute, ob deine Seiten antworten, und warnt 14 Tage bevor ein Zertifikat abläuft.	DeskPulse checks every minute whether your sites respond, and warns you 14 days before a certificate expires.
+DeskPulse schaut dann nicht mehr nach ihr.	DeskPulse then stops checking it.
+Adresse, ohne etwas davor gilt https	Address, https is used if nothing is in front
+{} auf {}	{} on {}
+{} Kerne	{} cores
+Schließt du DeskPulse jetzt, startet die Maschine danach nicht von selbst.	If you close DeskPulse now, the machine won't start again on its own.
+Der Entwurf bleibt bei diesem Ticket, bis du DeskPulse schließt.	The draft stays with this ticket until you close DeskPulse.
+#{}: Unklar, ob das noch angekommen ist. Sieh nach, bevor du es nochmal schickst.	#{}: It's unclear whether this arrived. Check before you send it again.
+Tags	Tags
+{n} Byte	{n} bytes
+Byte	bytes
+Status	Status
+Text kopieren	Copy text
+An {}	To {}
+{name} {wert} kopieren	Copy {name} {wert}
+E-Mail	Email
+„{name}“ ist nur gespeichert. Das kann ein Programm sein, darum öffnet DeskPulse es nicht.	“{name}” is only saved. It could be a program, so DeskPulse doesn't open it.
+{text} Schließt du DeskPulse noch einmal, ist es weg.	{text} If you close DeskPulse again, it's lost.
+bei {wer}	with {wer}
+{n} Tickets	{n} tickets
+Dein Virenprogramm warnt vor dieser Datei. DeskPulse hat sie nicht gespeichert.	Your antivirus program warns about this file. DeskPulse didn't save it.
+Kein Platz für die Dateien von WebView2	No room for the WebView2 files
+WebView2 startet nicht.	WebView2 doesn't start.
+WebView2 ist nicht installiert	WebView2 isn't installed
+Remotedesktop	Remote Desktop
+Bild {}.{art}	Picture {}.{art}
+Pascal	Pascal
+(Nichts dazu geschrieben)	(Nothing written)
+Was ging schief?\n{was}\n\nTechnik\n{technik}	What went wrong?\n{was}\n\nTechnical details\n{technik}
+\nProtokoll\n	\nLog\n
+(Leer)\n	(Empty)\n
+{} Min.	{} min
+{m} Min.	{m} min
+{h} Std.	{h} hr
+{} Std.	{} hr
+{t} Tagen	{t} days
+{} Tagen	{} days
+vor {}	{} ago
+Auf diesem PC fehlt der OpenSSH-Client. Du findest ihn in Windows unter Optionale Features.	The OpenSSH client is missing on this PC. You'll find it in Windows under Optional features.
+So eine wiederkehrende Aufgabe kann DeskPulse nicht abhaken.	DeskPulse can't check off a repeating task like this.
+Der Server bietet Aufgaben nicht über CalDAV an.	The server doesn't offer tasks over CalDAV.
+Auf dem Server läuft schon ein eigenes Sieve-Skript. DeskPulse schaltet es nicht ab.	Another Sieve script is already running on the server. DeskPulse won't turn it off.
+Ohne https ginge das Passwort offen durchs Netz.	Without https, your password would travel unprotected.
+GitHub antwortet mit {n}.	GitHub responds with {n}.
+Die Antwort von GitHub passt nicht.	GitHub's response isn't as expected.
+Vor Proxmox sitzt eine andere Anmeldung. Damit kann DeskPulse nicht umgehen.	There's another sign-in in front of Proxmox. DeskPulse can't handle that.
+Ohne https gibt es kein Zertifikat.	Without https there's no certificate.
+Der Server leitet weiter. Trag in den Einstellungen die genaue Adresse mit https:// ein.	The server redirects. Enter the exact address with https:// in the settings.
+Normal	Normal
+Dazu windows, serde, serde_json, futures, anyhow, base64, image, raw-window-handle (MIT oder Apache 2.0) und quick-xml (MIT). Was diese Pakete selbst benutzen, steht unter MIT, Apache 2.0, BSD, Zlib, Unicode oder ähnlich freien Lizenzen.	Also windows, serde, serde_json, futures, anyhow, base64, image, raw-window-handle (MIT or Apache 2.0) and quick-xml (MIT). What these packages use themselves is licensed under MIT, Apache 2.0, BSD, Zlib, Unicode or similarly free licenses.
+Nordwind, seit 9:10 Uhr	Nordwind, since 9:10
+Nordwind, seit gestern	Nordwind, since yesterday
+Dringend	Urgent
+Wochenrunde	Weekly meeting
+Anruf mit Nordwind	Call with Nordwind
+Neues Notebook für Jana	New laptop for Jana
+Drucker im Lager druckt nicht	Warehouse printer isn't printing
+Lager Süd	Warehouse South
+Hausverwaltung Groß	Gross Property Management
+Zoë 🌿 Gärtnerei	Zoë 🌿 Gardening
+Neues Notebook	New laptop
+Kann ich das Notebook morgen früh bei dir abholen?	Can I pick up the laptop from you tomorrow morning?
+Küche im Büro	Office kitchen
+Die Spülmaschine ist wieder heil. Bitte räumt eure Tassen ein.	The dishwasher works again. Please put your cups in.
+Drucker im Lager	Printer in the warehouse
+Er zieht das Papier schief ein und bleibt dann stehen.	It pulls the paper in at an angle and then stops.
+Rückfrage zum Angebot	Question about the quote
+Passt der Preis auch bei zwölf Stück?	Is the price the same for twelve units?
+Schlüssel für den Keller	Key for the basement
+Der zweite Schlüssel liegt jetzt vorne am Empfang.	The second key is now at the front desk.
+Termin am Freitag	Meeting on Friday
+Können wir auf 10 Uhr schieben? Der Zug kommt später.	Can we move it to 10:00? The train is running late.
+Kunden	Customers
+Gärtnerei Zoë	Zoë's Gardening
+Projekte	Projects
+Rechnungen	Invoices
+Nordwind Neuigkeiten	Nordwind News
+Dein Rückblick im Dezember	Your December review
+Zahlen, neue Geräte und die Öffnungszeiten über die Feiertage.	Numbers, new devices and the opening hours over the holidays.
+Planung fürs neue Jahr	Planning for the new year
+Eine Stunde, danach gibt es Kuchen.	One hour, then there's cake.
+Hallo zusammen,\n\neine Stunde für den Plan, danach gibt es Kuchen.\n\nJana	Hi everyone,\n\none hour for the plan, then there's cake.\n\nJana
+{}, 10:00 bis 11:00	{}, 10:00 to 11:00
+Hallo Pascal,\n\n{satz}\n\nFalls du Fragen hast, melde dich einfach. Ich bin heute bis 16 Uhr da, danach erreichst du mich am besten morgen früh.\n\nViele Grüße\n{von}	Hi Pascal,\n\n{satz}\n\nIf you have any questions, just let me know. I'm here until 16:00 today, after that tomorrow morning is best.\n\nKind regards\n{von}
+Wichtiger Kunde	Key customer
+Angebot Januar.pdf	Quote January.pdf
+Stückliste.xlsx	Parts list.xlsx
+Werkbank.jpg	Workbench.jpg
+Team	Team
+Feiertage	Holidays
+8 Plätze, Bildschirm	8 seats, screen
+6 Plätze, Bildschirm	6 seats, screen
+12 Plätze, Kamera	12 seats, camera
+Telefonbox	Phone booth
+Wochenstart	Week kickoff
+Angebot Nordwind	Nordwind quote
+Server umziehen	Move server
+Bewerbungsgespräch	Job interview
+Technikrunde	Tech meeting
+Kurz abstimmen	Quick sync
+Planung Januar	Planning January
+Rückruf Mia Köhler	Call back Mia Köhler
+Heiligabend	Christmas Eve
+Letzte Sicherung prüfen	Check last backup
+1. Weihnachtstag	Christmas Day
+2. Weihnachtstag	Boxing Day
+Jahresabschluss	Year-end closing
+Notebook für Jana einrichten	Set up laptop for Jana
+Neujahr	New Year's Day
+Windows kennt das Zertifikat dieses Servers nicht. Das ist bei Proxmox im eigenen Haus normal. Vergleich den Fingerabdruck mit dem in Proxmox: Server anklicken, dann „System“ und „Zertifikate“.	Windows doesn't know this server's certificate. That's normal for a Proxmox in your own network. Compare the fingerprint with the one in Proxmox: click the server, then “System” and “Certificates”.
+Einkauf	Purchasing
+Vertrieb	Sales
+Support	Support
+Infrastruktur	Infrastructure
+Lösen	Solve
+Selbst übernehmen	Take over
+Begrüßung	Greeting
+Hallo #{ticket.customer.firstname},<br><br>danke für deine Nachricht.	Hello #{ticket.customer.firstname},<br><br>thank you for your message.
+Starte das Gerät bitte einmal neu und sag mir, ob es danach klappt.	Please restart the device and tell me whether it works afterwards.
+Speichern auf Laufwerk D: nicht möglich	Can't save to drive D:
+Hallo, seit heute Morgen kann die ganze Buchhaltung nicht mehr auf Laufwerk D: speichern. Es kommt „Nicht genügend Speicherplatz“.	Hello, since this morning nobody in accounting can save to drive D: any more. It says “Not enough disk space”.
+Der Monatsabschluss muss heute noch raus.	The monthly report has to go out today.
+Scanner im Lager liest keine Etiketten	Warehouse scanner doesn't read labels
+Moin, der Handscanner an Tor 2 piept nur noch, liest aber nichts. Der Akku ist voll.	Hi, the handheld scanner at gate 2 only beeps but doesn't read anything. The battery is full.
+Arbeitsplatz für neue Kollegin einrichten	Set up desk for new colleague
+<p>Guten Morgen,</p><p>am Ersten f&auml;ngt eine neue Kollegin im Einkauf an. Sie braucht:</p><ul><li>Laptop und Dockingstation</li><li>ein Konto</li><li>Zugang zur Warenwirtschaft</li></ul><p>Viele Gr&uuml;&szlig;e<br>Mia</p>	<p>Good morning,</p><p>a new colleague starts in purchasing on the first. She needs:</p><ul><li>laptop and docking station</li><li>an account</li><li>access to inventory</li></ul><p>Kind regards<br>Mia</p>
+Hallo Mia, das klappt. Ich sage Bescheid, sobald alles bereitsteht.	Hi Mia, no problem. I'll let you know as soon as everything is ready.
+Konto ist angelegt, der Laptop kommt morgen. Den alten bitte vorher noch löschen.	The account is created, the laptop arrives tomorrow. Please wipe the old one first.
+Super, vielen Dank!	Great, thank you!
+Ausstattung.txt	Equipment.txt
+Einrichten.exe	Setup.exe
+Konto anlegen	Create account
+Laptop einrichten	Set up laptop
+Zugang zur Warenwirtschaft	Access to inventory
+Kein Netz im Besprechungsraum Elbe	No network in meeting room Elbe
+Seit der letzten Woche fällt dort ständig das WLAN aus. Am Kabel geht es.	The Wi-Fi there has kept dropping since last week. It works with a cable.
+Ich tausche heute den Zugangspunkt.	I'm replacing the access point today.
+Zertifikat für den Fernzugang erneuern	Renew certificate for remote access
+Das Zertifikat läuft Ende des Monats ab.	The certificate expires at the end of the month.
+Das neue ist beantragt, Antwort in zwei Tagen.	The new one is requested, answer in two days.
+Drucker im 3. Stock zieht kein Papier ein	Printer on the 3rd floor doesn't feed paper
+Der Drucker neben der Küche zieht kein Papier mehr.	The printer next to the kitchen no longer feeds paper.
+Die Einzugsrolle ist bestellt und kommt morgen.	The feed roller is ordered and arrives tomorrow.
+Neue Lizenz für die Zeichensoftware	New license for the drawing software
+Unsere Lizenz endet bald. Könnt ihr ein Angebot einholen?	Our license ends soon. Can you get a quote?
+Passwort vergessen	Forgot password
+Ich komme nach dem Urlaub nicht mehr rein.	I can't sign in after my vacation.
+Neues Passwort gesetzt, Anmeldung klappt wieder.	New password set, signing in works again.
+Maus tauschen	Replace mouse
+Zugang zum Ordner Projekte	Access to the Projects folder
+Bildschirm flackert	Screen flickers
+Telefon klingelt nicht	Phone doesn't ring
+Programm startet nicht	Program doesn't start
+Könnt ihr euch das bitte ansehen?	Can you please have a look at this?
+Ist erledigt.	It's done.
+kein Platz mehr	no space left
+Vor dem Update auf die neue Version	Before the update to the new version
+Webseite	Website
+Kundenportal	Customer portal
+Webmail	Webmail
+zugesagt	accepted
+abgelehnt	declined
+gebucht	booked
+abwesend	away
+aufgeklappt	expanded
+zugeklappt	collapsed
+niemand	nobody
+kann	optional
+muss	required
+belegt, {}	taken, {}
+Backup, {}	Backup, {}
+\n\n\n________________________________\nVon: {} <{}>\nGesendet: {}, {}\nAn: {}\nBetreff: {}\n\n{text}	\n\n\n________________________________\nFrom: {} <{}>\nSent: {}, {}\nTo: {}\nSubject: {}\n\n{text}
+verbunden	connected
+getrennt	disconnected
+ab: bis:	since: until:
+Absagen#leiter	Cancel event
+Alle#mails	All
+Zurück#blaettern	Previous
+ja	yes
+nein	no
+heute	today
+morgen	tomorrow
+gestern	yesterday
+frei	free
+belegt	taken
+unbekannt	unknown
+ (aus)	 (off)
+ mit {}	 with {}
+ und 	 and 
+ oder 	 or 
+{} und {hinten}	{} and {hinten}
+{} und {}	{} and {}
+{} bis {}	{} to {}
+{} bis heute	{} to today
+{} von {}	{} of {}
+von {}	from {}
+an {}	to {}
+bis {}	until {}
+noch {mehr}	{mehr} more
+{} gefunden, {wo}	{} found, {wo}
+{} am {}	{} on {}
+{} am {wie} {}	{} on the {wie} {}
+geht hier nicht	not possible here
+von:	from:
+betreff:	subject:
+ab:	since:
+bis:	until:
+mit:anhang	has:attachment
+in:ordner	in:folder
+abgehakt	checked off
+Dabei ging in DeskPulse etwas schief. Sieh nach, ob es trotzdem angekommen ist.	Something went wrong in DeskPulse. Check whether it arrived anyway.
+Bei diesem Server liest DeskPulse bisher nur.	DeskPulse can only read on this server so far.
+{t}. {} {j}	{t} {} {j}
+{}, {t}. {}	{}, {t} {}
+{wort} bis {}	{wort} until {}
+ersten	first
+zweiten	second
+dritten	third
+vierten	fourth
+letzten	last
+niemanden	nobody
+WG: 	Fwd: 
+AW: 	Re: 
+WG: {}	Fwd: {}
+eben	a moment
+{t}. bis {}	{t} to {}
+Sprache	Language
+{} von {seiten}	{} of {seiten}
+Kalender#mehrere	Calendars
+Server#mehrere	Servers

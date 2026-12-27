@@ -4,7 +4,7 @@ use super::{KalenderSeite, MailAn};
 use crate::stil::px;
 use crate::{echt::Auftrag, feld, stil::*, teile::*};
 use deskpulse_kern::{
-    datum::{Datum, Minute, WOCHENTAGE, uhr, uhr_lesen},
+    datum::{Datum, Minute, uhr, uhr_lesen, wochentag, wochentag_kurz},
     einstellungen,
     frei::{self, Lage, Zeitraum},
     kalender::{BELEGUNG, Raum, Stand, Termin},
@@ -12,6 +12,7 @@ use deskpulse_kern::{
     serie::{Art as SerienArt, Ende, Takt},
     text::zeigbar,
 };
+use deskpulse_kern::{t, tf};
 use deskpulse_konto::{
     Erg, Fehler, Person,
     speicher::einfach,
@@ -71,17 +72,17 @@ type Punkte = Vec<(Wahl, String)>;
 /// Was es bei „Erinnerung“ und „Anzeigen als“ zu wählen gibt.
 fn wahlen() -> (Punkte, Punkte) {
     (
-        ERINNERUNGEN.iter().map(|(m, t)| (Wahl::Erinnerung(*m), (*t).to_string())).collect(),
-        ZEIGEN.iter().map(|(l, t)| (Wahl::Zeigen(*l), (*t).to_string())).collect(),
+        ERINNERUNGEN.iter().map(|(m, t)| (Wahl::Erinnerung(*m), t!(*t).to_string())).collect(),
+        ZEIGEN.iter().map(|(l, t)| (Wahl::Zeigen(*l), t!(*t).to_string())).collect(),
     )
 }
 
 fn erinnerung_text(m: Option<u32>) -> String {
-    ERINNERUNGEN.iter().find(|(x, _)| *x == m).map_or_else(|| format!("{} Minuten vorher", m.unwrap_or(0)), |(_, t)| (*t).into())
+    ERINNERUNGEN.iter().find(|(x, _)| *x == m).map_or_else(|| tf!("{} Minuten vorher", m.unwrap_or(0)), |(_, t)| t!(*t).into())
 }
 
 fn zeigen_text(l: Lage) -> &'static str {
-    ZEIGEN.iter().find(|(x, _)| *x == l).map_or("Beschäftigt", |(_, t)| t)
+    ZEIGEN.iter().find(|(x, _)| *x == l).map_or(t!("Beschäftigt"), |(_, t)| t!(*t))
 }
 
 /// Der Satz zu einem Fehler. Was nicht geht, steht schon ganz im Grund.
@@ -204,11 +205,11 @@ impl Formular {
 
     fn beginn(&self, heute: Datum, cx: &App) -> Result<Zeit, String> {
         let tag = Datum::lesen(&Self::wert(&self.tag, cx), heute)
-            .ok_or("Das Datum beim Beginn passt nicht. Schreib es so: 24.12.2026.")?;
+            .ok_or(t!("Das Datum beim Beginn passt nicht. Schreib es so: 24.12.2026."))?;
         if self.ganztags {
             return Ok(Zeit::neu(tag, 0));
         }
-        let m = uhr_lesen(&Self::wert(&self.von, cx)).ok_or("Der Beginn passt nicht. Schreib ihn so: 14:30.")?;
+        let m = uhr_lesen(&Self::wert(&self.von, cx)).ok_or(t!("Der Beginn passt nicht. Schreib ihn so: 14:30."))?;
         Ok(Zeit::neu(tag, m).plus(0))
     }
 
@@ -216,11 +217,11 @@ impl Formular {
         // Ohne Jahr zählt es ab dem Beginn.
         let ab = Datum::lesen(&Self::wert(&self.tag, cx), heute).unwrap_or(heute);
         let tag = Datum::lesen(&Self::wert(&self.bis_tag, cx), ab)
-            .ok_or("Das Datum beim Ende passt nicht. Schreib es so: 24.12.2026.")?;
+            .ok_or(t!("Das Datum beim Ende passt nicht. Schreib es so: 24.12.2026."))?;
         if self.ganztags {
             return Ok(Zeit::neu(tag + 1, 0));
         }
-        let m = uhr_lesen(&Self::wert(&self.bis, cx)).ok_or("Das Ende passt nicht. Schreib es so: 15:30.")?;
+        let m = uhr_lesen(&Self::wert(&self.bis, cx)).ok_or(t!("Das Ende passt nicht. Schreib es so: 15:30."))?;
         Ok(Zeit::neu(tag, m).plus(0))
     }
 
@@ -244,18 +245,18 @@ impl Formular {
             None => vorher.and_then(|p| p.serie.clone()),
             Some(art) => {
                 let alle = if art.einheit().is_some() { Self::wert(&self.abstand, cx) } else { "1".into() };
-                let alle = alle.parse().map_err(|_| "Beim Wiederholen fehlt eine Zahl.")?;
+                let alle = alle.parse().map_err(|_| t!("Beim Wiederholen fehlt eine Zahl."))?;
                 let ende = Self::wert(&self.serie_bis, cx);
                 let ende = match ende.as_str() {
                     "" => None,
-                    e => Some(Datum::lesen(e, von.tag).ok_or("Das Ende der Serie passt nicht. Schreib es so: 24.12.2026.")?),
+                    e => Some(Datum::lesen(e, von.tag).ok_or(t!("Das Ende der Serie passt nicht. Schreib es so: 24.12.2026."))?),
                 };
                 Some(art.serie(von.tag, alle, ende)?)
             }
         };
         let offen = Self::wert(&self.leute, cx);
         if !offen.is_empty() {
-            return Err(format!("„{offen}“ ist noch nicht eingeladen. Wähle jemanden aus oder leere das Feld."));
+            return Err(tf!("„{offen}“ ist noch nicht eingeladen. Wähle jemanden aus oder leere das Feld."; offen));
         }
         let raum = |w: &Wer| {
             let schon = vorher.and_then(|p| p.gaeste.iter().find(|g| g.rolle == Rolle::Raum && g.wer.adresse == w.adresse));
@@ -285,52 +286,52 @@ impl Formular {
 fn namen(gaeste: &[Gast]) -> String {
     let n: Vec<String> = gaeste.iter().map(|g| zeigbar(g.wer.text())).collect();
     match n.len() {
-        0 => "niemanden".into(),
+        0 => t!("niemanden").into(),
         1 => n[0].clone(),
-        l @ 2..=4 => format!("{} und {}", n[..l - 1].join(", "), n[l - 1]),
-        l => format!("{} und {} weitere", n[..3].join(", "), l - 3),
+        l @ 2..=4 => tf!("{} und {}", n[..l - 1].join(", "), n[l - 1]),
+        l => tf!("{} und {} weitere", n[..3].join(", "), l - 3),
     }
 }
 
 fn tag_text(d: Datum) -> String {
-    format!("{}, {}", WOCHENTAGE[d.wochentag()], d.lang())
+    format!("{}, {}", wochentag(d.wochentag()), d.lang())
 }
 
 /// Tag und Uhrzeit in zwei Zeilen, auch über mehrere Tage.
 fn vorschlag_lesen([tag, von, bis]: &[Entity<InputState>; 3], bisher: (Zeit, Zeit), cx: &App) -> Result<(Zeit, Zeit), String> {
     let wert = |e: &Entity<InputState>| e.read(cx).value().to_string();
-    let tag = Datum::lesen(&wert(tag), bisher.0.tag).ok_or("Der Tag passt nicht. Schreib ihn so: 28.12.2026.")?;
-    let zeit = |e| uhr_lesen(&wert(e)).ok_or("Die Uhrzeit passt nicht. Schreib sie so: 8:00.");
+    let tag = Datum::lesen(&wert(tag), bisher.0.tag).ok_or(t!("Der Tag passt nicht. Schreib ihn so: 28.12.2026."))?;
+    let zeit = |e| uhr_lesen(&wert(e)).ok_or(t!("Die Uhrzeit passt nicht. Schreib sie so: 8:00."));
     let (von, bis) = (zeit(von)?, zeit(bis)?);
     if bis <= von {
-        return Err("Das Ende liegt vor dem Beginn.".into());
+        return Err(t!("Das Ende liegt vor dem Beginn.").into());
     }
     let neu = (Zeit::neu(tag, von), Zeit::neu(tag, bis));
-    if neu == bisher { Err("Das ist die Zeit von jetzt. Trag eine andere ein.".into()) } else { Ok(neu) }
+    if neu == bisher { Err(t!("Das ist die Zeit von jetzt. Trag eine andere ein.").into()) } else { Ok(neu) }
 }
 
 fn wann_text(von: Zeit, bis: Zeit, ganztags: bool) -> (String, String) {
     if ganztags {
         let letzter = bis.tag + -1;
         return if letzter <= von.tag {
-            (tag_text(von.tag), "ganztägig".into())
+            (tag_text(von.tag), t!("ganztägig").into())
         } else {
-            (tag_text(von.tag), format!("ganztägig bis {}", tag_text(letzter)))
+            (tag_text(von.tag), tf!("ganztägig bis {}", tag_text(letzter)))
         };
     }
     if von.tag == bis.tag || (bis.minute == 0 && bis.tag == von.tag + 1) {
         let ende: Minute = if bis.tag == von.tag { bis.minute } else { 1440 };
-        return (tag_text(von.tag), format!("{} bis {}", uhr(von.minute), uhr(ende)));
+        return (tag_text(von.tag), tf!("{} bis {}", uhr(von.minute), uhr(ende)));
     }
-    (tag_text(von.tag), format!("{} bis {}, {}", uhr(von.minute), tag_text(bis.tag), uhr(bis.minute)))
+    (tag_text(von.tag), tf!("{} bis {}, {}", uhr(von.minute), tag_text(bis.tag), uhr(bis.minute)))
 }
 
 pub fn zusage_text(z: Zusage) -> &'static str {
     match z {
-        Zusage::Offen => "keine Antwort",
-        Zusage::Ja => "zugesagt",
-        Zusage::Vorbehalt => "mit Vorbehalt",
-        Zusage::Nein => "abgelehnt",
+        Zusage::Offen => t!("keine Antwort"),
+        Zusage::Ja => t!("zugesagt"),
+        Zusage::Vorbehalt => t!("mit Vorbehalt"),
+        Zusage::Nein => t!("abgelehnt"),
     }
 }
 
@@ -495,7 +496,7 @@ impl KalenderSeite {
         let id = t.schluessel.clone();
         // Ein Klick daneben soll nicht wegwerfen, was schon dasteht.
         let schon = self.notizen.get(&id).cloned().unwrap_or_default();
-        let notiz = eingabe("Nachricht zur Antwort", &schon, "Nachricht dazu, wenn du magst", window, cx);
+        let notiz = eingabe(t!("Nachricht zur Antwort"), &schon, t!("Nachricht dazu, wenn du magst"), window, cx);
         let von = id.clone();
         self._notiz = Some(cx.subscribe(&notiz, move |this, n, e: &InputEvent, cx| {
             if matches!(e, InputEvent::Change) {
@@ -567,10 +568,10 @@ impl KalenderSeite {
     /// Rechtsklick auf einen Termin.
     pub(super) fn termin_menue(&mut self, id: usize, ort: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(t) = self.buch.termin(id) else { return };
-        let mut p = vec![Punkt::neu(zeichen::OEFFNEN, "Öffnen", "Eingabe", Wahl::Auf(id, Gleich::Ansehen))];
+        let mut p = vec![Punkt::neu(zeichen::OEFFNEN, t!("Öffnen"), t!("Eingabe"), Wahl::Auf(id, Gleich::Ansehen))];
         if !t.schluessel.is_empty() {
-            p.push(Punkt::neu(zeichen::STIFT, "Bearbeiten", "Doppelklick", Wahl::Auf(id, Gleich::Bearbeiten)));
-            p.push(Punkt::neu(zeichen::LOESCHEN, "Löschen …", "", Wahl::Auf(id, Gleich::Loeschen)));
+            p.push(Punkt::neu(zeichen::STIFT, t!("Bearbeiten"), t!("Doppelklick"), Wahl::Auf(id, Gleich::Bearbeiten)));
+            p.push(Punkt::neu(zeichen::LOESCHEN, t!("Löschen …"), "", Wahl::Auf(id, Gleich::Loeschen)));
         }
         self.menue_auf(ort, p, window, cx);
     }
@@ -605,24 +606,24 @@ impl KalenderSeite {
                     self.offen = None;
                 }
                 self.fokus_gleich |= formular || offen;
-                let demo = if self.draht.is_none() { " Die Demo verschickt nichts wirklich." } else { "" };
+                let demo = if self.draht.is_none() { t!(" Die Demo verschickt nichts wirklich.") } else { "" };
                 self.meldung = Some(
                     match tun {
-                        Tun::Anlegen(p) if p.gaeste.is_empty() => "Termin gesichert.".into(),
-                        Tun::Anlegen(p) => format!("Termin gesichert, Einladung an {} gesendet.{demo}", namen(&p.gaeste)),
+                        Tun::Anlegen(p) if p.gaeste.is_empty() => t!("Termin gesichert.").into(),
+                        Tun::Anlegen(p) => tf!("Termin gesichert, Einladung an {} gesendet.{demo}", namen(&p.gaeste); demo),
                         Tun::Aendern { vorher, neu, .. } => match neu.versand(Some(vorher)) {
-                            Versand::Niemand if serie && !formular => "Nur für diesen Tag gesichert, nicht für die Serie.".into(),
-                            Versand::Niemand => "Änderung gesichert.".into(),
-                            _ => format!("Änderung gesichert und gesendet.{demo}"),
+                            Versand::Niemand if serie && !formular => t!("Nur für diesen Tag gesichert, nicht für die Serie.").into(),
+                            Versand::Niemand => t!("Änderung gesichert.").into(),
+                            _ => tf!("Änderung gesichert und gesendet.{demo}"; demo),
                         },
-                        Tun::Loeschen { absagen: true, .. } => format!("Absage gesendet, Termin gelöscht.{demo}"),
-                        Tun::Loeschen { .. } => "Termin gelöscht.".into(),
-                        Tun::Weiterleiten { an, .. } => format!("Einladung weitergeleitet an {}.{demo}", an.join(", ")),
+                        Tun::Loeschen { absagen: true, .. } => tf!("Absage gesendet, Termin gelöscht.{demo}"; demo),
+                        Tun::Loeschen { .. } => t!("Termin gelöscht.").into(),
+                        Tun::Weiterleiten { an, .. } => tf!("Einladung weitergeleitet an {}.{demo}", an.join(", "); demo),
                         Tun::Antworten { zusage, vorschlag: Some((von, bis)), .. } => {
                             let (tag, zeit) = wann_text(*von, *bis, false);
-                            format!("Antwort gesendet: {}. Dein Vorschlag: {tag}, {zeit}.{demo}", zusage_text(*zusage))
+                            tf!("Antwort gesendet: {}. Dein Vorschlag: {tag}, {zeit}.{demo}", zusage_text(*zusage); tag, zeit, demo)
                         }
-                        Tun::Antworten { zusage, .. } => format!("Antwort gesendet: {}.{demo}", zusage_text(*zusage)),
+                        Tun::Antworten { zusage, .. } => tf!("Antwort gesendet: {}.{demo}", zusage_text(*zusage); demo),
                     }
                     .into(),
                 );
@@ -671,7 +672,7 @@ impl KalenderSeite {
             return;
         }
         self.offen = None;
-        self.meldung = Some("Wird verschoben.".into());
+        self.meldung = Some(t!("Wird verschoben.").into());
         let id = t.schluessel.clone();
         self.zug = Some(Verlegung { termin: t, minuten });
         self.fragen(Frage::Oeffnen(id), cx);
@@ -687,8 +688,8 @@ impl KalenderSeite {
             Err(f) => return self.meldung = Some(grund(&f).into()),
         };
         if !d.ich_leite {
-            let wer = d.organisator.as_ref().map_or("Jemand anderes".into(), |w| zeigbar(w.text()));
-            self.meldung = Some(format!("{wer} hat den Termin angesetzt. Verschieben kannst du ihn nicht.").into());
+            let wer = d.organisator.as_ref().map_or(t!("Jemand anderes").into(), |w| zeigbar(w.text()));
+            self.meldung = Some(tf!("{wer} hat den Termin angesetzt. Verschieben kannst du ihn nicht."; wer).into());
             return;
         }
         let mut neu = d.plan.clone();
@@ -704,14 +705,14 @@ impl KalenderSeite {
         let tun =
             Tun::Aendern { id: z.termin.schluessel.clone(), umfang: Umfang::Dieser, vorher: d.plan.into(), neu: neu.into() };
         self.zug = Some(z);
-        self.meldung = Some("Wird verschoben.".into());
+        self.meldung = Some(t!("Wird verschoben.").into());
         self.tun_senden(tun, cx);
     }
 
     /// Das Feld für die Nachricht braucht ein Fenster, das gibt es erst beim Zeichnen.
     pub(super) fn nachholen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((termin, d, neu)) = self.zeigen_mit_frage.take() {
-            let notiz = eingabe("Nachricht zur Antwort", "", "", window, cx);
+            let notiz = eingabe(t!("Nachricht zur Antwort"), "", "", window, cx);
             self.offen = Some(Offen {
                 termin,
                 ort: window.mouse_position(),
@@ -739,14 +740,14 @@ impl KalenderSeite {
             let monat = neu.von.tag.monatsanfang();
             let schon = alt.is_some_and(|(_, p)| p.hat_raum(&r.adresse) && (p.von, p.bis) == (neu.von, neu.bis));
             if !schon && self.gefragt.contains(&monat) && self.buch.stand(i, neu.von.tag) == Stand::Laedt {
-                return Some(format!("Ob {} frei ist, kommt gerade vom Server. Versuch es gleich noch einmal.", r.name));
+                return Some(tf!("Ob {} frei ist, kommt gerade vom Server. Versuch es gleich noch einmal.", r.name));
             }
             // Wer nur den Text ändert, bucht nichts neu.
             if schon {
                 return None;
             }
             let t = self.buch.belegt(r, punkt(neu.von), punkt(neu.bis), mein)?;
-            Some(format!("{} ist dann belegt: {}, {}.", r.name, t.titel, t.spanne()))
+            Some(tf!("{} ist dann belegt: {}, {}.", r.name, t.titel, t.spanne()))
         })
     }
 
@@ -754,7 +755,7 @@ impl KalenderSeite {
 
     pub fn anlegen(&mut self, tag: Datum, von: Minute, dauer: Minute, raum: &str, window: &mut Window, cx: &mut Context<Self>) {
         if self.draht.is_some() && self.buch.kalender.is_empty() {
-            self.meldung = Some("Dein Kalender ist noch nicht verbunden.".into());
+            self.meldung = Some(t!("Dein Kalender ist noch nicht verbunden.").into());
             return cx.notify();
         }
         let von = Zeit::neu(tag, von);
@@ -780,23 +781,23 @@ impl KalenderSeite {
         // Ganztägiges hat keine Uhrzeit. Schaltet man um, steht etwas Brauchbares da.
         let (von, bis) = if p.ganztags { (9 * 60, 10 * 60) } else { (p.von.minute, p.bis.minute) };
         let bis_tag = if p.ganztags { p.bis.tag + -1 } else { p.bis.tag };
-        let titel = eingabe("Titel", &p.titel, "Worum geht es?", window, cx);
-        let ort = eingabe("Ort", &p.ort, "Raum oder Adresse", window, cx);
-        let tag = eingabe("Datum, Beginn", &p.von.tag.to_string(), "24.12.2026", window, cx);
-        let von = eingabe("Uhrzeit, Beginn", &uhr(von), "14:00", window, cx);
-        let bis_tag = eingabe("Datum, Ende", &bis_tag.to_string(), "24.12.2026", window, cx);
-        let bis = eingabe("Uhrzeit, Ende", &uhr(bis), "15:00", window, cx);
-        let leute = eingabe("Leute einladen", "", "Name oder Mailadresse", window, cx);
+        let titel = eingabe(t!("Titel"), &p.titel, t!("Worum geht es?"), window, cx);
+        let ort = eingabe(t!("Ort"), &p.ort, t!("Raum oder Adresse"), window, cx);
+        let tag = eingabe(t!("Datum, Beginn"), &p.von.tag.to_string(), "24.12.2026", window, cx);
+        let von = eingabe(t!("Uhrzeit, Beginn"), &uhr(von), "14:00", window, cx);
+        let bis_tag = eingabe(t!("Datum, Ende"), &bis_tag.to_string(), "24.12.2026", window, cx);
+        let bis = eingabe(t!("Uhrzeit, Ende"), &uhr(bis), "15:00", window, cx);
+        let leute = eingabe(t!("Leute einladen"), "", t!("Name oder Mailadresse"), window, cx);
         // Bei einer Serie steht da, was jetzt gilt. Sonst fiele ihr Ende beim Ändern unbemerkt weg.
         let takt = p.serie.as_ref().map(|s| &s.takt);
         let alle = takt.map_or(1, |t| if let Takt::Tage(n) | Takt::Wochen(n, _) | Takt::Monate(n, _) = t { *n } else { 1 });
         let ende =
             p.serie.as_ref().map_or(String::new(), |s| if let Ende::Am(d) = s.ende { d.to_string() } else { String::new() });
-        let abstand = eingabe("Abstand", &alle.to_string(), "1", window, cx);
-        let serie_bis = eingabe("Letzter Termin", &ende, "ohne Ende", window, cx);
+        let abstand = eingabe(t!("Abstand"), &alle.to_string(), "1", window, cx);
+        let serie_bis = eingabe(t!("Letzter Termin"), &ende, t!("ohne Ende"), window, cx);
         let text = cx.new(|cx| {
             let mut t = TextareaState::new(window, cx).default_value(p.text.clone());
-            t.set_accessibility(InputAccessibility::new(Some(Role::MultilineTextInput)).with_label(Some("Text".into())));
+            t.set_accessibility(InputAccessibility::new(Some(Role::MultilineTextInput)).with_label(Some(t!("Text").into())));
             feld::mit_menue(&mut t, cx);
             t
         });
@@ -987,7 +988,7 @@ impl KalenderSeite {
             vec![Wer { name: p.name.clone(), adresse: p.adresse.clone() }]
         } else {
             if !text.is_empty() {
-                f.fehler = Some("Niemand gefunden. Schreib die ganze Mailadresse.".into());
+                f.fehler = Some(t!("Niemand gefunden. Schreib die ganze Mailadresse.").into());
             }
             return cx.notify();
         };
@@ -1036,7 +1037,7 @@ impl KalenderSeite {
         }
         // Eine Einladung aus dem Kalender eines anderen ginge in dessen Namen hinaus.
         if (f.fremd || !p.wo.is_empty()) && !p.gaeste.is_empty() {
-            return Err("Einladen geht hier nicht, das macht, wem der Kalender gehört.".into());
+            return Err(t!("Einladen geht hier nicht, das macht, wem der Kalender gehört.").into());
         }
         Ok(p)
     }
@@ -1150,7 +1151,7 @@ impl KalenderSeite {
         div()
             .id(id)
             .role(rolle)
-            .aria_label("Termin")
+            .aria_label(t!("Termin"))
             .h_full()
             .overflow_y_scroll()
             .px(px(ABSTAND_XL))
@@ -1176,12 +1177,12 @@ impl KalenderSeite {
                     .child(ueberschrift("termin", t.titel.clone(), SCHRIFT_SECTION, 1).flex_1().min_w_0())
                     .child(
                         knopf("termin-zu", "", Art::Ruhig, cx)
-                            .accessibility_label("Schließen")
+                            .accessibility_label(t!("Schließen"))
                             .size(px(28.))
                             .px(px(0.))
                             .flex_none()
                             .child(kleinzeichen(zeichen::WEG, 10.))
-                            .tooltip(kurzhilfe("Schließen"))
+                            .tooltip(kurzhilfe(t!("Schließen")))
                             .on_click(cx.listener(|this, _, window, cx| this.schliessen(window, cx))),
                     ),
             )
@@ -1196,15 +1197,17 @@ impl KalenderSeite {
                     .when(!t.ort.is_empty(), |d| d.child(zeile("termin-ort", t.ort.clone(), s.soft))),
             );
         d = match &o.details {
-            _ if t.kalender == BELEGUNG => {
-                d.child(zeile("termin-fremd", "So steht es im Kalender des Raums. Mehr zeigt der Server nicht.".into(), s.soft))
-            }
+            _ if t.kalender == BELEGUNG => d.child(zeile(
+                "termin-fremd",
+                t!("So steht es im Kalender des Raums. Mehr zeigt der Server nicht.").into(),
+                s.soft,
+            )),
             // Ohne Freigabe weiß der Server nur, wann jemand beschäftigt ist.
             None | Some(Err(_)) if self.buch.nur_ansehen(t) && (t.schluessel.is_empty() || o.details.is_some()) => {
                 let wem = self.wem(t);
-                d.child(zeile("termin-kollege", format!("Aus dem Kalender von {wem}, nur zum Ansehen."), s.soft))
+                d.child(zeile("termin-kollege", tf!("Aus dem Kalender von {wem}, nur zum Ansehen."; wem), s.soft))
             }
-            None => d.child(zeile("termin-laedt", "Einzelheiten werden geladen.".into(), s.soft)),
+            None => d.child(zeile("termin-laedt", t!("Einzelheiten werden geladen.").into(), s.soft)),
             Some(Err(text)) => d.child(zeile("termin-fehlt", text.clone(), s.alert)),
             Some(Ok(e)) => self.einzelheiten(d, o, e, s, window, cx),
         };
@@ -1214,8 +1217,8 @@ impl KalenderSeite {
 
     /// Andere sehen von einem privaten Termin nur, dass die Zeit belegt ist.
     fn privat_haken(&self, an: bool, s: Stil, cx: &mut Context<Self>) -> Button {
-        self.haken(("privat", 0), "Privat", an, s.accent, s)
-            .tooltip(kurzhilfe("Andere sehen dann nur, dass du belegt bist"))
+        self.haken(("privat", 0), t!("Privat"), an, s.accent, s)
+            .tooltip(kurzhilfe(t!("Andere sehen dann nur, dass du belegt bist")))
             .on_click(cx.listener(move |this, _, window, cx| this.menue_tun(Wahl::Privat(!an), window, cx)))
     }
 
@@ -1236,31 +1239,32 @@ impl KalenderSeite {
         let p = &e.plan;
         let fremd = self.buch.nur_ansehen(&o.termin);
         let klein = |id: &'static str, text: String| satz(id, text, SCHRIFT_SECONDARY, s.soft).flex_none();
-        let serie = e.in_serie.then(|| p.serie.as_ref().map_or("Einer aus einer Serie".into(), |s| s.text()));
-        let organisator = e.organisator.as_ref().map_or("Der Organisator".into(), |w| zeigbar(w.text()));
+        let serie = e.in_serie.then(|| p.serie.as_ref().map_or(t!("Einer aus einer Serie").into(), |s| s.text()));
+        let organisator = e.organisator.as_ref().map_or(t!("Der Organisator").into(), |w| zeigbar(w.text()));
         let d = d
             .children(serie.map(|t| klein("termin-serie", t)))
             .when(e.abgesagt, |d| {
                 d.child(
-                    satz("termin-abgesagt", format!("{organisator} hat den Termin abgesagt."), SCHRIFT_BODY, s.alert).flex_none(),
+                    satz("termin-abgesagt", tf!("{organisator} hat den Termin abgesagt."; organisator), SCHRIFT_BODY, s.alert)
+                        .flex_none(),
                 )
             })
-            .when(!e.ich_leite, |d| d.child(klein("termin-organisator", format!("Eingeladen von {organisator}"))))
+            .when(!e.ich_leite, |d| d.child(klein("termin-organisator", tf!("Eingeladen von {organisator}"; organisator))))
             .when(!p.text.is_empty(), |d| {
                 d.child(satz("termin-text", p.text.clone(), SCHRIFT_BODY, s.ink).flex_none().whitespace_normal())
             })
             .when(!p.gaeste.is_empty(), |d| {
-                d.child(ueberschrift("gaeste", "Eingeladen", SCHRIFT_HEADLINE, 2).flex_none().mt(px(ABSTAND_S))).children(
+                d.child(ueberschrift("gaeste", t!("Eingeladen"), SCHRIFT_HEADLINE, 2).flex_none().mt(px(ABSTAND_S))).children(
                     p.gaeste.iter().enumerate().map(|(i, g)| {
                         let name = zeigbar(g.wer.text());
                         let rolle = match g.rolle {
                             Rolle::Muss => "",
-                            Rolle::Kann => "kann dabei sein",
-                            Rolle::Raum => "Raum",
+                            Rolle::Kann => t!("kann dabei sein"),
+                            Rolle::Raum => t!("Raum"),
                         };
                         let antwort = match (g.rolle, g.zusage) {
                             // Räume antworten von selbst.
-                            (Rolle::Raum, Zusage::Ja) => "gebucht",
+                            (Rolle::Raum, Zusage::Ja) => t!("gebucht"),
                             (_, z) => zusage_text(z),
                         };
                         // Von anderen Gästen nennt Exchange nur dem Organisator die Antwort.
@@ -1288,12 +1292,12 @@ impl KalenderSeite {
                     }),
                 )
             })
-            .when(fremd, |d| d.child(klein("termin-wessen", format!("Aus dem Kalender von {}.", self.wem(&o.termin)))));
+            .when(fremd, |d| d.child(klein("termin-wessen", tf!("Aus dem Kalender von {}.", self.wem(&o.termin)))));
         let nur_ich = |d: Stateful<Div>, cx: &mut Context<Self>| {
             let (erinnerungen, lagen) = wahlen();
             let (jetzt_e, jetzt_z) = (Wahl::Erinnerung(p.erinnerung), Wahl::Zeigen(p.zeigen));
-            d.child(self.auswahl("zeigen", "Anzeigen als", zeigen_text(p.zeigen).into(), lagen, jetzt_z, s, cx))
-                .child(self.auswahl("erinnerung", "Erinnerung", erinnerung_text(p.erinnerung), erinnerungen, jetzt_e, s, cx))
+            d.child(self.auswahl("zeigen", t!("Anzeigen als"), zeigen_text(p.zeigen).into(), lagen, jetzt_z, s, cx))
+                .child(self.auswahl("erinnerung", t!("Erinnerung"), erinnerung_text(p.erinnerung), erinnerungen, jetzt_e, s, cx))
                 .child(self.privat_haken(p.privat, s, cx))
         };
         // Räume lesen keine Post.
@@ -1304,14 +1308,14 @@ impl KalenderSeite {
             .collect();
         let betreff = p.titel.clone();
         let schreiben = (!leute.is_empty() && !e.abgesagt && o.frage.is_none() && !o.laeuft).then(|| {
-            knopf("allen-schreiben", "Mail an alle", Art::Ruhig, cx).on_click(cx.listener(move |this, _, _, cx| {
+            knopf("allen-schreiben", t!("Mail an alle"), Art::Ruhig, cx).on_click(cx.listener(move |this, _, _, cx| {
                 this.offen = None;
                 cx.emit(MailAn(leute.clone(), betreff.clone()));
                 cx.notify();
             }))
         });
         if o.laeuft {
-            return d.child(satz("termin-laeuft", "Wird gesendet.", SCHRIFT_BODY, s.ink).flex_none());
+            return d.child(satz("termin-laeuft", t!("Wird gesendet."), SCHRIFT_BODY, s.ink).flex_none());
         }
         if let Some(n) = &o.frage {
             return d.child(self.nachfrage(n, e, s, cx));
@@ -1324,43 +1328,43 @@ impl KalenderSeite {
         let reihe = || div().flex().flex_none().flex_wrap().gap(px(ABSTAND_S));
         if let Some(f) = &o.weiter {
             return d
-                .child(ueberschrift("weiter", "Weiterleiten", SCHRIFT_HEADLINE, 2).flex_none().mt(px(ABSTAND_S)))
-                .child(feld("An", f, window, cx).flex_none())
+                .child(ueberschrift("weiter", t!("Weiterleiten"), SCHRIFT_HEADLINE, 2).flex_none().mt(px(ABSTAND_S)))
+                .child(feld(t!("An"), f, window, cx).flex_none())
                 .child(feld("", &o.notiz, window, cx).flex_none())
-                .when(e.in_serie, |d| d.child(klein("weiter-serie", "Es geht nur um diesen einen Termin der Serie.".into())))
+                .when(e.in_serie, |d| d.child(klein("weiter-serie", t!("Es geht nur um diesen einen Termin der Serie.").into())))
                 .child(
                     reihe()
                         .child(
-                            knopf("weiter-senden", "Senden", Art::Voll, cx)
+                            knopf("weiter-senden", t!("Senden"), Art::Voll, cx)
                                 .on_click(cx.listener(|this, _, _, cx| this.weiter_senden(cx))),
                         )
                         .child(
-                            knopf("weiter-zu", "Abbrechen", Art::Ruhig, cx)
+                            knopf("weiter-zu", t!("Abbrechen"), Art::Ruhig, cx)
                                 .on_click(cx.listener(|this, _, window, cx| this.weiterleiten(window, cx))),
                         ),
                 );
         }
         let weiterleiten = |cx: &mut Context<Self>| {
-            knopf("termin-weiter", "Weiterleiten", Art::Ruhig, cx)
+            knopf("termin-weiter", t!("Weiterleiten"), Art::Ruhig, cx)
                 .on_click(cx.listener(|this, _, window, cx| this.weiterleiten(window, cx)))
         };
         if fremd && (!p.gaeste.is_empty() || !(e.darf_aendern || e.darf_loeschen)) {
             // Sonst ginge Post im Namen eines anderen hinaus.
             let text = if p.gaeste.is_empty() || !e.darf_aendern {
-                "Du darfst ihn ansehen, aber nicht ändern."
+                t!("Du darfst ihn ansehen, aber nicht ändern.")
             } else {
-                "Termine mit Gästen ändert nur, wem der Kalender gehört."
+                t!("Termine mit Gästen ändert nur, wem der Kalender gehört.")
             };
             return d.child(klein("termin-nur-ansehen", text.into()));
         }
         if e.ich_leite || fremd {
-            let weg = if p.gaeste.is_empty() { "Löschen" } else { "Absagen" };
+            let weg = if p.gaeste.is_empty() { t!("Löschen") } else { t!("Absagen#leiter") };
             let d = if fremd { d } else { nur_ich(d, cx) };
             return d.child(
                 reihe()
                     .when(e.darf_aendern, |d| {
                         d.child(
-                            knopf("termin-aendern", "Bearbeiten", Art::Voll, cx)
+                            knopf("termin-aendern", t!("Bearbeiten"), Art::Voll, cx)
                                 .on_click(cx.listener(|this, _, window, cx| this.bearbeiten(window, cx))),
                         )
                     })
@@ -1370,7 +1374,7 @@ impl KalenderSeite {
             );
         }
         if e.abgesagt {
-            return d.child(reihe().child(loeschen("Entfernen", cx)));
+            return d.child(reihe().child(loeschen(t!("Entfernen"), cx)));
         }
         let antwort = |id: &'static str, text: &'static str, z: Zusage, cx: &mut Context<Self>| {
             let art = if e.meine == z {
@@ -1383,20 +1387,20 @@ impl KalenderSeite {
             knopf(id, text, art, cx).on_click(cx.listener(move |this, _, _, cx| this.antworten(z, cx)))
         };
         let stand = match e.meine {
-            Zusage::Offen => format!("Deine Antwort geht gleich an {organisator}."),
-            z => format!("Du hast geantwortet: {}. Eine neue Antwort geht gleich an {organisator}.", zusage_text(z)),
+            Zusage::Offen => tf!("Deine Antwort geht gleich an {organisator}."; organisator),
+            z => tf!("Du hast geantwortet: {}. Eine neue Antwort geht gleich an {organisator}.", zusage_text(z); organisator),
         };
         let d = d
-            .child(ueberschrift("antwort", "Deine Antwort", SCHRIFT_HEADLINE, 2).flex_none().mt(px(ABSTAND_S)))
+            .child(ueberschrift("antwort", t!("Deine Antwort"), SCHRIFT_HEADLINE, 2).flex_none().mt(px(ABSTAND_S)))
             .child(feld("", &o.notiz, window, cx).flex_none())
             .children(o.vorschlag.as_ref().map(|[tag, von, bis]| {
                 div()
                     .flex()
                     .flex_none()
                     .gap(px(ABSTAND_S))
-                    .child(feld("Besser am", tag, window, cx).flex_1())
-                    .child(feld("Von", von, window, cx).w(px(76.)))
-                    .child(feld("Bis", bis, window, cx).w(px(76.)))
+                    .child(feld(t!("Besser am"), tag, window, cx).flex_1())
+                    .child(feld(t!("Von"), von, window, cx).w(px(76.)))
+                    .child(feld(t!("Bis"), bis, window, cx).w(px(76.)))
             }))
             .children(
                 o.fehler
@@ -1406,15 +1410,15 @@ impl KalenderSeite {
             )
             .child(
                 reihe()
-                    .when(o.vorschlag.is_none(), |d| d.child(antwort("zusagen", "Zusagen", Zusage::Ja, cx)))
-                    .child(antwort("vorbehalt", "Mit Vorbehalt", Zusage::Vorbehalt, cx))
-                    .child(antwort("ablehnen", "Ablehnen", Zusage::Nein, cx)),
+                    .when(o.vorschlag.is_none(), |d| d.child(antwort("zusagen", t!("Zusagen"), Zusage::Ja, cx)))
+                    .child(antwort("vorbehalt", t!("Mit Vorbehalt"), Zusage::Vorbehalt, cx))
+                    .child(antwort("ablehnen", t!("Ablehnen"), Zusage::Nein, cx)),
             )
             .child(
                 reihe().child(
                     knopf(
                         "vorschlagen",
-                        if o.vorschlag.is_some() { "Doch keine andere Zeit" } else { "Andere Zeit vorschlagen" },
+                        if o.vorschlag.is_some() { t!("Doch keine andere Zeit") } else { t!("Andere Zeit vorschlagen") },
                         Art::Ruhig,
                         cx,
                     )
@@ -1422,7 +1426,7 @@ impl KalenderSeite {
                 ),
             )
             .child(klein("antwort-an", stand));
-        nur_ich(d, cx).child(reihe().children(schreiben).child(weiterleiten(cx)).child(loeschen("Nur bei mir entfernen", cx)))
+        nur_ich(d, cx).child(reihe().children(schreiben).child(weiterleiten(cx)).child(loeschen(t!("Nur bei mir entfernen"), cx)))
     }
 
     fn vorschlagen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1434,7 +1438,7 @@ impl KalenderSeite {
         } else {
             let (von, bis) = (d.plan.von, d.plan.bis);
             let mut f = |name: &'static str, wert: String| eingabe(name, &wert, "", window, cx);
-            Some([f("Vorschlag, Tag", von.tag.to_string()), f("Von", uhr(von.minute)), f("Bis", uhr(bis.minute))])
+            Some([f(t!("Vorschlag, Tag"), von.tag.to_string()), f(t!("Von"), uhr(von.minute)), f(t!("Bis"), uhr(bis.minute))])
         };
         cx.notify();
     }
@@ -1442,7 +1446,8 @@ impl KalenderSeite {
     fn weiterleiten(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(o) = &mut self.offen else { return };
         (o.vorschlag, o.fehler) = (None, None);
-        o.weiter = if o.weiter.is_some() { None } else { Some(eingabe("Weiterleiten an", "", "Mailadresse", window, cx)) };
+        o.weiter =
+            if o.weiter.is_some() { None } else { Some(eingabe(t!("Weiterleiten an"), "", t!("Mailadresse"), window, cx)) };
         if let Some(f) = &o.weiter {
             f.focus_handle(cx).focus(window, cx);
         }
@@ -1456,7 +1461,7 @@ impl KalenderSeite {
         let an: Option<Vec<String>> =
             text.split([',', ';']).filter(|t| !t.trim().is_empty()).map(einstellungen::mailadresse).collect();
         let Some(an) = an.filter(|a| !a.is_empty()) else {
-            o.fehler = Some("Schreib die ganze Mailadresse, mehrere mit Komma.".into());
+            o.fehler = Some(t!("Schreib die ganze Mailadresse, mehrere mit Komma.").into());
             return cx.notify();
         };
         let text = o.notiz.read(cx).value().trim().to_string();
@@ -1508,35 +1513,37 @@ impl KalenderSeite {
     fn nachfrage(&self, n: &Nachfrage, e: &Details, s: Stil, cx: &mut Context<Self>) -> Stateful<Div> {
         let p = &e.plan;
         let post = !p.gaeste.is_empty();
-        let organisator = e.organisator.as_ref().map_or("Der Organisator".into(), |w| zeigbar(w.text()));
+        let organisator = e.organisator.as_ref().map_or(t!("Der Organisator").into(), |w| zeigbar(w.text()));
         let (titel, mut text, knopftext, art) = match n {
             Nachfrage::Loeschen if !e.ich_leite => (
-                "Termin entfernen?",
+                t!("Termin entfernen?"),
                 if e.abgesagt {
-                    "Er ist ohnehin abgesagt.".into()
+                    t!("Er ist ohnehin abgesagt.").into()
                 } else {
-                    format!("Er verschwindet nur bei dir. {organisator} erfährt davon nichts.")
+                    tf!("Er verschwindet nur bei dir. {organisator} erfährt davon nichts."; organisator)
                 },
-                "Entfernen",
+                t!("Entfernen"),
                 Art::Riskant,
             ),
             Nachfrage::Loeschen if post => {
-                ("Termin absagen?", format!("Die Absage geht an {}.", namen(&p.gaeste)), "Absage senden", Art::Riskant)
+                (t!("Termin absagen?"), tf!("Die Absage geht an {}.", namen(&p.gaeste)), t!("Absage senden"), Art::Riskant)
             }
             Nachfrage::Loeschen => {
-                ("Termin löschen?", "Er liegt dann bei den gelöschten Elementen.".into(), "Löschen", Art::Riskant)
+                (t!("Termin löschen?"), t!("Er liegt dann bei den gelöschten Elementen.").into(), t!("Löschen"), Art::Riskant)
             }
             Nachfrage::Antworten(Zusage::Nein) => {
-                ("Ablehnen?", format!("Die Antwort geht an {organisator}."), "Ablehnen", Art::Voll)
+                (t!("Ablehnen?"), tf!("Die Antwort geht an {organisator}."; organisator), t!("Ablehnen"), Art::Voll)
             }
-            Nachfrage::Antworten(_) => ("Antworten?", format!("Die Antwort geht an {organisator}."), "Senden", Art::Voll),
+            Nachfrage::Antworten(_) => {
+                (t!("Antworten?"), tf!("Die Antwort geht an {organisator}."; organisator), t!("Senden"), Art::Voll)
+            }
             Nachfrage::Verschieben(neu) => {
                 let (tag, zeit) = wann_text(neu.von, neu.bis, neu.ganztags);
-                let an = if post { format!(" Die Änderung geht an {}.", namen(&p.gaeste)) } else { String::new() };
+                let an = if post { tf!(" Die Änderung geht an {}.", namen(&p.gaeste)) } else { String::new() };
                 (
-                    "Termin verschieben?",
-                    format!("Neu: {tag}, {zeit}.{an}"),
-                    if post { "Senden" } else { "Verschieben" },
+                    t!("Termin verschieben?"),
+                    tf!("Neu: {tag}, {zeit}.{an}"; tag, zeit, an),
+                    if post { t!("Senden") } else { t!("Verschieben") },
                     Art::Voll,
                 )
             }
@@ -1544,24 +1551,24 @@ impl KalenderSeite {
         let anderer_tag = matches!(n, Nachfrage::Verschieben(neu) if neu.von.tag != p.von.tag);
         if e.in_serie {
             text += if anderer_tag {
-                " Auf einen anderen Tag kommt nur dieser eine Termin der Serie."
+                t!(" Auf einen anderen Tag kommt nur dieser eine Termin der Serie.")
             } else if matches!(n, Nachfrage::Verschieben(_)) {
-                " Bei „Ganze Serie“ können einzeln geänderte Termine auf die Zeit der Serie zurückfallen."
+                t!(" Bei „Ganze Serie“ können einzeln geänderte Termine auf die Zeit der Serie zurückfallen.")
             } else {
-                " Er gehört zu einer Serie. Nur diesen einen oder alle?"
+                t!(" Er gehört zu einer Serie. Nur diesen einen oder alle?")
             };
         }
         let los = |id: &'static str, text: SharedString, art: Art, umfang: Umfang, cx: &mut Context<Self>| {
             let n = n.clone();
             knopf(id, text, art, cx).on_click(cx.listener(move |this, _, _, cx| this.geklaert(n.clone(), umfang, cx)))
         };
-        let zurueck = if matches!(n, Nachfrage::Loeschen) { "Behalten" } else { "Abbrechen" };
+        let zurueck = if matches!(n, Nachfrage::Loeschen) { t!("Behalten") } else { t!("Abbrechen") };
         let knoepfe = div().flex().flex_wrap().gap(px(ABSTAND_S));
         let knoepfe = if e.in_serie && !anderer_tag {
-            let wort = |w: &str| SharedString::from(if post && e.ich_leite { format!("{w}, senden") } else { w.into() });
-            knoepfe.child(los("nur-dieser", wort("Nur dieser"), art, Umfang::Dieser, cx)).child(los(
+            let wort = |w: &str| SharedString::from(if post && e.ich_leite { tf!("{w}, senden"; w) } else { w.into() });
+            knoepfe.child(los("nur-dieser", wort(t!("Nur dieser")), art, Umfang::Dieser, cx)).child(los(
                 "alle-termine",
-                wort("Ganze Serie"),
+                wort(t!("Ganze Serie")),
                 Art::Ruhig,
                 Umfang::Alle,
                 cx,
@@ -1634,25 +1641,30 @@ impl KalenderSeite {
                 .flex_none()
                 .gap(px(ABSTAND_S))
                 .child(feld(name, tag, window, cx).flex_1().min_w_0())
-                .when(!f.ganztags, |d| d.child(feld("Uhrzeit", uhrzeit, window, cx).w(px(84.)).flex_none()))
+                .when(!f.ganztags, |d| d.child(feld(t!("Uhrzeit"), uhrzeit, window, cx).w(px(84.)).flex_none()))
         };
-        let jetzt = vorher.and_then(|p| p.serie.as_ref()).map_or("Einer aus einer Serie".into(), |s| s.text());
-        let (serie_wert, ohne) = if in_serie { (jetzt, "Wie bisher") } else { ("Nie".into(), "Nie") };
+        let jetzt = vorher.and_then(|p| p.serie.as_ref()).map_or(t!("Einer aus einer Serie").into(), |s| s.text());
+        let (serie_wert, ohne) = if in_serie { (jetzt, t!("Wie bisher")) } else { (t!("Nie").into(), t!("Nie")) };
         let serie_wert = f.serie.map_or(serie_wert, |a| a.name().into());
         let serie_punkte = std::iter::once((Wahl::Serie(None), ohne.to_string()))
             .chain(SerienArt::ALLE.iter().map(|a| (Wahl::Serie(Some(*a)), a.name().to_string())))
             .collect();
         let mut d = Self::blatt("felder", Role::Group)
             .child(
-                ueberschrift("termin", if f.alt.is_some() { "Termin ändern" } else { "Neuer Termin" }, SCHRIFT_SECTION, 1)
-                    .flex_none(),
+                ueberschrift(
+                    "termin",
+                    if f.alt.is_some() { t!("Termin ändern") } else { t!("Neuer Termin") },
+                    SCHRIFT_SECTION,
+                    1,
+                )
+                .flex_none(),
             )
-            .child(feld("Titel", &f.titel, window, cx).flex_none())
-            .child(zeile("Beginn", &f.tag, &f.von, cx))
-            .child(zeile("Ende", &f.bis_tag, &f.bis, cx))
+            .child(feld(t!("Titel"), &f.titel, window, cx).flex_none())
+            .child(zeile(t!("Beginn"), &f.tag, &f.von, cx))
+            .child(zeile(t!("Ende"), &f.bis_tag, &f.bis, cx))
             .child(
                 div().flex().flex_none().child(
-                    knopf("ganztags", "Ganztägig", if f.ganztags { Art::Gewaehlt } else { Art::Ruhig }, cx)
+                    knopf("ganztags", t!("Ganztägig"), if f.ganztags { Art::Gewaehlt } else { Art::Ruhig }, cx)
                         .role(Role::Switch)
                         .aria_toggled(if f.ganztags { Toggled::True } else { Toggled::False })
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -1679,7 +1691,7 @@ impl KalenderSeite {
                         })),
                 ),
             );
-        d = d.child(self.auswahl("wiederholen", "Wiederholen", serie_wert, serie_punkte, Wahl::Serie(f.serie), s, cx));
+        d = d.child(self.auswahl("wiederholen", t!("Wiederholen"), serie_wert, serie_punkte, Wahl::Serie(f.serie), s, cx));
         if let Some(art) = f.serie {
             d = d.child(
                 div()
@@ -1687,7 +1699,7 @@ impl KalenderSeite {
                     .flex_none()
                     .gap(px(ABSTAND_S))
                     .when_some(art.einheit(), |d, name| d.child(feld(name, &f.abstand, window, cx).flex_1().min_w_0()))
-                    .child(feld("Letzter Termin", &f.serie_bis, window, cx).flex_1().min_w_0()),
+                    .child(feld(t!("Letzter Termin"), &f.serie_bis, window, cx).flex_1().min_w_0()),
             );
         }
         // Ob man bei anderen eintragen darf, sagt der Server erst beim Sichern. Umziehen kann ein Termin dort nicht.
@@ -1698,12 +1710,12 @@ impl KalenderSeite {
                     .flex_col()
                     .flex_none()
                     .gap(px(ABSTAND_XS))
-                    .child(div().schrift(SCHRIFT_SMALL).text_color(s.soft).child("Kalender"))
+                    .child(div().schrift(SCHRIFT_SMALL).text_color(s.soft).child(t!("Kalender")))
                     .child(
                         div()
                             .id("kalenderwahl")
                             .role(Role::RadioGroup)
-                            .aria_label("Kalender")
+                            .aria_label(t!("Kalender"))
                             .flex()
                             .flex_none()
                             .flex_wrap()
@@ -1724,7 +1736,7 @@ impl KalenderSeite {
             );
         }
         let d = self.leute_zeigen(d, f, zeit, s, window, cx).children(self.freie_zeiten_zeigen(f, zeit, s, cx));
-        let d = d.child(feld("Ort", &f.ort, window, cx).flex_none());
+        let d = d.child(feld(t!("Ort"), &f.ort, window, cx).flex_none());
         let d = self.raeume_zeigen(d, f, zeit, s, cx);
         let text_an = f.text.focus_handle(cx).is_focused(window);
         let (erinnerungen, lagen) = wahlen();
@@ -1735,7 +1747,7 @@ impl KalenderSeite {
                     .flex_col()
                     .flex_none()
                     .gap(px(ABSTAND_XS))
-                    .child(div().schrift(SCHRIFT_SMALL).text_color(s.soft).child("Text"))
+                    .child(div().schrift(SCHRIFT_SMALL).text_color(s.soft).child(t!("Text")))
                     .child(
                         div()
                             .h(px(110.))
@@ -1750,20 +1762,20 @@ impl KalenderSeite {
             )
             .child(self.auswahl(
                 "erinnerung",
-                "Erinnerung",
+                t!("Erinnerung"),
                 erinnerung_text(f.erinnerung),
                 erinnerungen,
                 Wahl::Erinnerung(f.erinnerung),
                 s,
                 cx,
             ))
-            .child(self.auswahl("zeigen", "Anzeigen als", zeigen_text(f.zeigen).into(), lagen, Wahl::Zeigen(f.zeigen), s, cx))
+            .child(self.auswahl("zeigen", t!("Anzeigen als"), zeigen_text(f.zeigen).into(), lagen, Wahl::Zeigen(f.zeigen), s, cx))
             .child(self.privat_haken(f.privat, s, cx));
         // Die Knöpfe bleiben stehen, auch wenn die Felder nicht ganz auf die Seite passen.
         div()
             .id("formular")
             .role(Role::Form)
-            .aria_label("Termin")
+            .aria_label(t!("Termin"))
             .h_full()
             .flex()
             .flex_col()
@@ -1795,13 +1807,13 @@ impl KalenderSeite {
         };
         let hinweis = match versand {
             Versand::Niemand => None,
-            Versand::Geaenderte => Some("Post bekommt nur, wer dazukommt oder wegfällt.".to_string()),
+            Versand::Geaenderte => Some(t!("Post bekommt nur, wer dazukommt oder wegfällt.").to_string()),
             Versand::Alle => {
-                let was = if vorher.is_some_and(|v| !v.gaeste.is_empty()) { "Die Änderung" } else { "Die Einladung" };
-                plan.map(|p| format!("{was} geht an {}.", wer(p)))
+                let was = if vorher.is_some_and(|v| !v.gaeste.is_empty()) { t!("Die Änderung") } else { t!("Die Einladung") };
+                plan.map(|p| tf!("{was} geht an {}.", wer(p); was))
             }
         };
-        let was = if post { "Senden" } else { "Sichern" };
+        let was = if post { t!("Senden") } else { t!("Sichern") };
         let unten = div()
             .flex()
             .flex_col()
@@ -1812,13 +1824,13 @@ impl KalenderSeite {
         if f.laeuft {
             return unten.child(satz(
                 "termin-laeuft",
-                if post { "Wird gesendet." } else { "Wird gesichert." },
+                if post { t!("Wird gesendet.") } else { t!("Wird gesichert.") },
                 SCHRIFT_BODY,
                 s.ink,
             ));
         }
         if f.fragt {
-            let zurueck = knopf("doch-nicht", "Zurück", Art::Ruhig, cx).on_click(cx.listener(|this, _, window, cx| {
+            let zurueck = knopf("doch-nicht", t!("Zurück"), Art::Ruhig, cx).on_click(cx.listener(|this, _, window, cx| {
                 if let Some(f) = &mut this.formular {
                     f.fragt = false;
                 }
@@ -1828,12 +1840,12 @@ impl KalenderSeite {
             let zeit_neu = plan.zip(vorher).is_some_and(|(p, v)| (p.von, p.bis) != (v.von, v.bis));
             let takt = plan.zip(vorher).filter(|(p, v)| p.takt_neu(v)).and_then(|(p, _)| p.serie.as_ref());
             if let Some(serie) = takt {
-                let text = format!(
+                let text = tf!(
                     "Neu: {}. Das gilt für die ganze Serie, auch für vergangene Termine. Einzeln geänderte fallen auf die Serie zurück.",
                     serie.text()
                 );
                 return unten.child(
-                    karte("serie-frage", "Ganze Serie ändern?", cx)
+                    karte("serie-frage", t!("Ganze Serie ändern?"), cx)
                         .p(px(ABSTAND_L))
                         .child(satz("serie-fragetext", text, SCHRIFT_BODY, s.soft))
                         .child(
@@ -1842,7 +1854,7 @@ impl KalenderSeite {
                                 .flex_wrap()
                                 .gap(px(ABSTAND_S))
                                 .child(
-                                    knopf("alle-termine", if post { "Ändern, senden" } else { "Ändern" }, Art::Voll, cx)
+                                    knopf("alle-termine", if post { t!("Ändern, senden") } else { t!("Ändern") }, Art::Voll, cx)
                                         .on_click(cx.listener(|this, _, _, cx| this.aendern(Umfang::Alle, cx))),
                                 )
                                 .child(zurueck),
@@ -1850,15 +1862,15 @@ impl KalenderSeite {
                 );
             }
             let text = if anderer_tag {
-                "Auf einen anderen Tag kommt nur dieser eine Termin der Serie."
+                t!("Auf einen anderen Tag kommt nur dieser eine Termin der Serie.")
             } else if zeit_neu {
-                "Bei „Ganze Serie“ können einzeln geänderte Termine auf die Zeit der Serie zurückfallen."
+                t!("Bei „Ganze Serie“ können einzeln geänderte Termine auf die Zeit der Serie zurückfallen.")
             } else {
-                "Der Termin gehört zu einer Serie."
+                t!("Der Termin gehört zu einer Serie.")
             };
-            let wort = |w: &str| if post { format!("{w}, senden") } else { w.to_string() };
+            let wort = |w: &str| if post { tf!("{w}, senden"; w) } else { w.to_string() };
             return unten.child(
-                karte("serie-frage", "Nur dieser oder alle?", cx)
+                karte("serie-frage", t!("Nur dieser oder alle?"), cx)
                     .p(px(ABSTAND_L))
                     .child(satz("serie-fragetext", text, SCHRIFT_BODY, s.soft))
                     .child(
@@ -1867,12 +1879,12 @@ impl KalenderSeite {
                             .flex_wrap()
                             .gap(px(ABSTAND_S))
                             .child(
-                                knopf("nur-dieser", wort("Nur dieser"), Art::Voll, cx)
+                                knopf("nur-dieser", wort(t!("Nur dieser")), Art::Voll, cx)
                                     .on_click(cx.listener(|this, _, _, cx| this.aendern(Umfang::Dieser, cx))),
                             )
                             .when(!anderer_tag, |d| {
                                 d.child(
-                                    knopf("alle-termine", wort("Ganze Serie"), Art::Ruhig, cx)
+                                    knopf("alle-termine", wort(t!("Ganze Serie")), Art::Ruhig, cx)
                                         .on_click(cx.listener(|this, _, _, cx| this.aendern(Umfang::Alle, cx))),
                                 )
                             })
@@ -1884,12 +1896,14 @@ impl KalenderSeite {
             div()
                 .flex()
                 .gap(px(ABSTAND_S))
-                .child(knopf("termin-weg", "Abbrechen", Art::Ruhig, cx).flex_1().on_click(cx.listener(|this, _, window, cx| {
-                    if this.formular_weg(cx) {
-                        this.fokus.focus(window, cx);
-                    }
-                    cx.notify();
-                })))
+                .child(knopf("termin-weg", t!("Abbrechen"), Art::Ruhig, cx).flex_1().on_click(cx.listener(
+                    |this, _, window, cx| {
+                        if this.formular_weg(cx) {
+                            this.fokus.focus(window, cx);
+                        }
+                        cx.notify();
+                    },
+                )))
                 .child(
                     knopf("termin-sichern", was, Art::Voll, cx).flex_1().on_click(cx.listener(|this, _, _, cx| this.sichern(cx))),
                 ),
@@ -1909,12 +1923,12 @@ impl KalenderSeite {
         let sucht = Formular::wert(&f.leute, cx).chars().count() >= 2;
         let leer = match &f.treffer {
             _ if !sucht || f.zu || !vorschlaege.is_empty() => None,
-            None => Some("Wird gesucht.".to_string()),
+            None => Some(t!("Wird gesucht.").to_string()),
             Some(Err(t)) => Some(t.clone()),
-            Some(Ok(_)) => Some("Niemand gefunden. Mit Eingabe nimmst du eine ganze Mailadresse.".into()),
+            Some(Ok(_)) => Some(t!("Niemand gefunden. Mit Eingabe nimmst du eine ganze Mailadresse.").into()),
         };
         let eigene = f.alt.as_ref().map(|(_, d)| (punkt(d.plan.von), punkt(d.plan.bis)));
-        let leute = feld("Leute einladen", &f.leute, window, cx)
+        let leute = feld(t!("Leute einladen"), &f.leute, window, cx)
             .flex_none()
             .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
                 if this.vorschlag_pfeil(true, window, cx) {
@@ -1933,7 +1947,7 @@ impl KalenderSeite {
                     div()
                         .id("vorschlaege")
                         .role(Role::ListBox)
-                        .aria_label("Aus dem Adressbuch")
+                        .aria_label(t!("Aus dem Adressbuch"))
                         .flex()
                         .flex_col()
                         .flex_none()
@@ -1949,7 +1963,7 @@ impl KalenderSeite {
                                 format!("{}, {}", p.abteilung, p.adresse)
                             };
                             Button::new(("vorschlag", i))
-                                .accessibility_label(format!("{}, {mehr}, einladen", p.name))
+                                .accessibility_label(tf!("{}, {mehr}, einladen", p.name; mehr))
                                 .role(Role::ListBoxOption)
                                 .aria_selected(i == f.wahl)
                                 .when(i == f.wahl, |b| b.bg(s.hauch(0.16)))
@@ -1979,14 +1993,14 @@ impl KalenderSeite {
                 let (name, wer) = (zeigbar(g.wer.text()), g.wer.adresse.clone());
                 let (stand, farbe) = match f.zeiten.get(&g.wer.adresse).map(|z| &z.2).zip(zeit) {
                     None => (String::new(), s.soft),
-                    Some((None, _)) => ("wird nachgesehen".into(), s.soft),
+                    Some((None, _)) => (t!("wird nachgesehen").into(), s.soft),
                     Some((Some(Err(t)), _)) => (t.clone(), s.soft),
                     Some((Some(Ok(z)), (von, bis))) => match frei::waehrend(z, punkt(von), punkt(bis), eigene) {
-                        Lage::Frei => ("frei".into(), s.good),
-                        Lage::Anderswo => ("arbeitet woanders".into(), s.ink),
-                        Lage::Vorbehalt => ("vielleicht beschäftigt".into(), s.ink),
-                        Lage::Beschaeftigt => ("beschäftigt".into(), s.alert),
-                        Lage::Abwesend => ("abwesend".into(), s.alert),
+                        Lage::Frei => (t!("frei").into(), s.good),
+                        Lage::Anderswo => (t!("arbeitet woanders").into(), s.ink),
+                        Lage::Vorbehalt => (t!("vielleicht beschäftigt").into(), s.ink),
+                        Lage::Beschaeftigt => (t!("beschäftigt").into(), s.alert),
+                        Lage::Abwesend => (t!("abwesend").into(), s.alert),
                     },
                 };
                 let kann = g.rolle == Rolle::Kann;
@@ -2007,7 +2021,7 @@ impl KalenderSeite {
                     )
                     .child(
                         Button::new(("kann", i))
-                            .accessibility_label(format!("{name} kann dabei sein, muss aber nicht"))
+                            .accessibility_label(tf!("{name} kann dabei sein, muss aber nicht"; name))
                             .role(Role::CheckBox)
                             .aria_toggled(if kann { Toggled::True } else { Toggled::False })
                             .flex()
@@ -2020,8 +2034,8 @@ impl KalenderSeite {
                             .text_color(if kann { s.ink } else { s.soft })
                             .drueber(s, move |b| b.bg(s.hauch(0.16)))
                             .focus_visible(move |b| ring(b, s.ground, s.accent))
-                            .child(if kann { "kann" } else { "muss" })
-                            .tooltip(kurzhilfe("Muss oder kann dabei sein"))
+                            .child(if kann { t!("kann") } else { t!("muss") })
+                            .tooltip(kurzhilfe(t!("Muss oder kann dabei sein")))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if let Some(g) = this.formular.as_mut().and_then(|f| f.gaeste.get_mut(i)) {
                                     g.rolle = if g.rolle == Rolle::Kann { Rolle::Muss } else { Rolle::Kann };
@@ -2032,7 +2046,7 @@ impl KalenderSeite {
                     .child(
                         Button::new(("ausladen", i))
                             .tasten_bleiben()
-                            .accessibility_label(format!("{name} nicht einladen"))
+                            .accessibility_label(tf!("{name} nicht einladen"; name))
                             .flex()
                             .flex_none()
                             .items_center()
@@ -2043,7 +2057,7 @@ impl KalenderSeite {
                             .drueber(s, move |b| b.bg(s.hauch(0.16)))
                             .focus_visible(move |b| ring(b, s.ground, s.accent))
                             .child(kleinzeichen("\u{E711}", 12.))
-                            .tooltip(kurzhilfe("Nicht einladen"))
+                            .tooltip(kurzhilfe(t!("Nicht einladen")))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if let Some(f) =
                                     this.formular.as_mut().filter(|f| f.gaeste.get(i).is_some_and(|g| g.wer.adresse == wer))
@@ -2111,7 +2125,7 @@ impl KalenderSeite {
     fn freie_zeiten_zeigen(&self, f: &Formular, zeit: Option<(Zeit, Zeit)>, s: Stil, cx: &mut Context<Self>) -> Option<Div> {
         let l = self.freie_zeiten(f, zeit)?;
         let jetzt = zeit.map(|(von, _)| punkt(von));
-        let text = if l.is_empty() { "In den nächsten zwei Wochen passt es nie allen." } else { "Da können alle" };
+        let text = if l.is_empty() { t!("In den nächsten zwei Wochen passt es nie allen.") } else { t!("Da können alle") };
         Some(
             div()
                 .flex()
@@ -2120,8 +2134,7 @@ impl KalenderSeite {
                 .gap(px(ABSTAND_XS))
                 .child(satz("freie-zeiten", text, SCHRIFT_SMALL, s.soft))
                 .child(div().flex().flex_wrap().gap(px(ABSTAND_XS)).children(l.into_iter().enumerate().map(|(i, p)| {
-                    let (_, m, t) = p.0.teile();
-                    let name = format!("{} {t}.{m}., {}", &deskpulse_kern::datum::WOCHENTAGE[p.0.wochentag()][..2], uhr(p.1));
+                    let name = format!("{} {}, {}", wochentag_kurz(p.0.wochentag()), p.0.kurz(), uhr(p.1));
                     knopf(("freie-zeit", i), name, if jetzt == Some(p) { Art::Gewaehlt } else { Art::Ruhig }, cx)
                         .h(px(30.))
                         .px(px(ABSTAND_M))
@@ -2136,13 +2149,13 @@ impl KalenderSeite {
         let mein = f.alt.as_ref().filter(|(_, d)| d.plan.hat_raum(&r.adresse)).map(|(t, _)| t);
         let staende = [self.buch.stand(i, von.tag), self.buch.stand(i, bis.plus(-1).tag)];
         if let Some(t) = self.buch.belegt(r, punkt(von), punkt(bis), mein) {
-            (format!("belegt, {}", t.spanne()), s.alert)
+            (tf!("belegt, {}", t.spanne()), s.alert)
         } else if staende.contains(&Stand::Unbekannt) {
-            ("nicht bekannt".into(), s.soft)
+            (t!("nicht bekannt").into(), s.soft)
         } else if staende.contains(&Stand::Laedt) {
-            ("wird nachgesehen".into(), s.soft)
+            (t!("wird nachgesehen").into(), s.soft)
         } else {
-            ("frei".into(), s.good)
+            (t!("frei").into(), s.good)
         }
     }
 
@@ -2161,12 +2174,12 @@ impl KalenderSeite {
         let da = |r: &Raum| f.raeume.iter().any(|w| w.adresse.eq_ignore_ascii_case(&r.adresse));
         let mut raeume: Vec<_> =
             self.buch.raeume.iter().enumerate().map(|(i, r)| (i, r, da(r), self.raum_stand(i, r, f, zeit, s))).collect();
-        raeume.sort_by_key(|(_, _, an, (stand, _))| (!an, stand != "frei"));
+        raeume.sort_by_key(|(_, _, an, (stand, _))| (!an, stand != t!("frei")));
         d.child(
             div()
                 .id("raumwahl")
                 .role(Role::Group)
-                .aria_label("Raum buchen")
+                .aria_label(t!("Raum buchen"))
                 .flex()
                 .flex_col()
                 .flex_none()
@@ -2216,7 +2229,7 @@ impl KalenderSeite {
             d.child(
                 satz(
                     "raum-serie",
-                    "Geprüft ist nur der erste Termin. Der Raum antwortet für jeden einzeln.",
+                    t!("Geprüft ist nur der erste Termin. Der Raum antwortet für jeden einzeln."),
                     SCHRIFT_SMALL,
                     s.soft,
                 )

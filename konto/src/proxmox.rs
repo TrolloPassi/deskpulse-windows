@@ -29,6 +29,7 @@ use deskpulse_kern::{
     systeme::{Art, Aufgabe, Farm, Maschine, Punkt, Schnappschuss},
     text::zeigbar,
 };
+use deskpulse_kern::{t, tf};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashSet},
@@ -60,7 +61,7 @@ fn stelle(a: &Adresse) -> String {
 static DATEI: Mutex<()> = Mutex::new(());
 
 fn aendern(datei: Option<&Path>, f: impl FnOnce(&mut BTreeMap<String, String>)) -> Erg<()> {
-    let nein = || Fehler::Fehlt("Windows speichert die Bestätigung nicht.".into());
+    let nein = || Fehler::Fehlt(t!("Windows speichert die Bestätigung nicht.").into());
     let datei = datei.ok_or_else(nein)?;
     let _allein = DATEI.lock().unwrap_or_else(|e| e.into_inner());
     let mut alle = ablage::laden(datei);
@@ -88,12 +89,10 @@ fn abdruck(a: &Adresse) -> Erg<Option<String>> {
             let b = siegel::ansehen(a, false);
             match b.zertifikat {
                 Some(z) => Ok(Some(siegel::als_text(&z.abdruck))),
-                None => Err(b.status.err().unwrap_or(Fehler::Unsicher("Der Server zeigt kein Zertifikat.".into()))),
+                None => Err(b.status.err().unwrap_or(Fehler::Unsicher(t!("Der Server zeigt kein Zertifikat.").into()))),
             }
         }
-        Err(Fehler::Netz(s)) if a.port == 443 => {
-            Err(Fehler::Netz(format!("{s} Fehlt der Port? Bei Proxmox ist es meist :8006.")))
-        }
+        Err(Fehler::Netz(s)) if a.port == 443 => Err(Fehler::Netz(tf!("{s} Fehlt der Port? Bei Proxmox ist es meist :8006."; s))),
         r => r.map(|_| None),
     }
 }
@@ -105,7 +104,7 @@ pub fn bestaetigen(adresse: &str, abdruck: &str) -> Erg<()> {
 
 fn bestaetigen_in(datei: Option<&Path>, adresse: &str, abdruck: &str) -> Erg<()> {
     let a = Adresse::lesen(adresse)?;
-    let abdruck = siegel::aus_text(abdruck).ok_or(Fehler::Antwort("Das ist kein Fingerabdruck.".into()))?;
+    let abdruck = siegel::aus_text(abdruck).ok_or(Fehler::Antwort(t!("Das ist kein Fingerabdruck.").into()))?;
     aendern(datei, |m| {
         m.insert(stelle(&a), siegel::als_text(&abdruck));
     })
@@ -223,21 +222,21 @@ fn wort(v: &Value) -> String {
 }
 
 fn liste(v: &Value) -> Erg<&Vec<Value>> {
-    v.as_array().ok_or(Fehler::Antwort("Das ist keine Liste.".into()))
+    v.as_array().ok_or(Fehler::Antwort(t!("Das ist keine Liste.").into()))
 }
 
 /// Die Kennung einer Aufgabe.
 fn kennung(v: Value) -> Erg<String> {
-    v.as_str().map(String::from).ok_or(Fehler::Antwort("Proxmox nennt keine Aufgabe.".into()))
+    v.as_str().map(String::from).ok_or(Fehler::Antwort(t!("Proxmox nennt keine Aufgabe.").into()))
 }
 
 fn fehler_aus(status: u32, text: &str) -> Fehler {
     match status {
-        300..=399 => Fehler::Fehlt("Vor Proxmox sitzt eine andere Anmeldung. Damit kann DeskPulse nicht umgehen.".into()),
+        300..=399 => Fehler::Fehlt(t!("Vor Proxmox sitzt eine andere Anmeldung. Damit kann DeskPulse nicht umgehen.").into()),
         401 => Fehler::Anmeldung,
-        403 => Fehler::Fehlt("Dieser Zugang darf das in Proxmox nicht.".into()),
-        404 | 501 => Fehler::Fehlt("Unter dieser Adresse antwortet kein Proxmox.".into()),
-        502..=504 | 520..=530 | 595..=599 => Fehler::Netz(format!("Proxmox ist gerade nicht erreichbar ({status}).")),
+        403 => Fehler::Fehlt(t!("Dieser Zugang darf das in Proxmox nicht.").into()),
+        404 | 501 => Fehler::Fehlt(t!("Unter dieser Adresse antwortet kein Proxmox.").into()),
+        502..=504 | 520..=530 | 595..=599 => Fehler::Netz(tf!("Proxmox ist gerade nicht erreichbar ({status})."; status)),
         _ => {
             let v: Value = serde_json::from_str(text).unwrap_or_default();
             let einzeln = v["errors"].as_object().into_iter().flatten().map(|(k, v)| format!("{k}: {}", wort(v)));
@@ -255,7 +254,7 @@ impl Client {
         let sauber = |t: &str| t.contains('!') && t.contains('@') && t.chars().all(|c| !c.is_control() && c != ' ' && c != '=');
         if !sauber(&z.name) || z.geheim.leer() || z.geheim.zeichen().iter().any(|c| *c <= 32) {
             return Err(Fehler::Fehlt(
-                "Das ist kein vollständiges API-Token. Der Name sieht so aus: benutzer@pve!deskpulse".into(),
+                t!("Das ist kein vollständiges API-Token. Der Name sieht so aus: benutzer@pve!deskpulse").into(),
             ));
         }
         let kopf = z.geheim.mit(&format!("PVEAPIToken={}=", z.name));
@@ -264,13 +263,13 @@ impl Client {
             None => Box::new(WinHttp::neu(&a, Anmeldung::Kopf(kopf))?),
             Some(neu) => match urteil(Some(neu.clone()), gemerkt(datei.as_deref(), &a)) {
                 Vertrauen::Bestaetigt => {
-                    let fest = siegel::aus_text(&neu).ok_or(Fehler::Unsicher("Der Fingerabdruck ist unlesbar.".into()))?;
+                    let fest = siegel::aus_text(&neu).ok_or(Fehler::Unsicher(t!("Der Fingerabdruck ist unlesbar.").into()))?;
                     Box::new(Fest::neu(&a, fest, kopf)?)
                 }
                 Vertrauen::Geaendert { .. } => {
-                    return Err(Fehler::Unsicher("Der Server zeigt ein anderes Zertifikat als bisher.".into()));
+                    return Err(Fehler::Unsicher(t!("Der Server zeigt ein anderes Zertifikat als bisher.").into()));
                 }
-                _ => return Err(Fehler::Unsicher("Das Zertifikat ist selbst ausgestellt und noch nicht bestätigt.".into())),
+                _ => return Err(Fehler::Unsicher(t!("Das Zertifikat ist selbst ausgestellt und noch nicht bestätigt.").into())),
             },
         };
         Ok(Self::mit(leitung, &a.pfad))
@@ -291,8 +290,8 @@ impl Client {
         if !(200..300).contains(&a.status) {
             return Err(fehler_aus(a.status, &a.text));
         }
-        let mut v: Value =
-            serde_json::from_str(&a.text).map_err(|_| Fehler::Antwort("Unter dieser Adresse antwortet kein Proxmox.".into()))?;
+        let mut v: Value = serde_json::from_str(&a.text)
+            .map_err(|_| Fehler::Antwort(t!("Unter dieser Adresse antwortet kein Proxmox.").into()))?;
         Ok(v["data"].take())
     }
 
@@ -303,7 +302,9 @@ impl Client {
     fn wer(&mut self, name: &str) -> Erg<String> {
         let da = self.holen("cluster/resources")?;
         if !liste(&da)?.iter().any(|v| v["type"] == "node") {
-            return Err(Fehler::Fehlt("Der Zugang sieht keinen Server. Gib dem Token in Proxmox die Rolle PVEAuditor.".into()));
+            return Err(Fehler::Fehlt(
+                t!("Der Zugang sieht keinen Server. Gib dem Token in Proxmox die Rolle PVEAuditor.").into(),
+            ));
         }
         Ok(name.split('!').next().unwrap_or(name).into())
     }
@@ -385,7 +386,7 @@ impl Client {
         let da = self.holen("access/permissions")?;
         let alle: HashSet<&str> = da
             .as_object()
-            .ok_or(Fehler::Antwort("Rechte unlesbar.".into()))?
+            .ok_or(Fehler::Antwort(t!("Rechte unlesbar.").into()))?
             .values()
             .filter_map(Value::as_object)
             .flat_map(|o| o.keys().map(String::as_str))
@@ -422,7 +423,7 @@ impl Client {
     pub fn schalten(&mut self, m: &Maschine, was: Schalten) -> Erg<Option<String>> {
         if m.art == Art::Server {
             if !matches!(was, Schalten::NeuStarten | Schalten::Herunterfahren) {
-                return Err(Fehler::Fehlt("Einen Server kannst du nur neu starten oder herunterfahren.".into()));
+                return Err(Fehler::Fehlt(t!("Einen Server kannst du nur neu starten oder herunterfahren.").into()));
             }
             self.rufen("POST", &format!("{}/status", pfad(m)), Some(&[("command", was.wort())]))?;
             return Ok(None);
@@ -490,9 +491,9 @@ impl Client {
             Some("running") => Ok(None),
             Some("stopped") => {
                 let t = wort(&da["exitstatus"]);
-                Ok(Some(if t.is_empty() { "Proxmox nennt kein Ergebnis.".into() } else { t }))
+                Ok(Some(if t.is_empty() { t!("Proxmox nennt kein Ergebnis.").into() } else { t }))
             }
-            _ => Err(Fehler::Antwort("Der Stand der Aufgabe ist unlesbar.".into())),
+            _ => Err(Fehler::Antwort(t!("Der Stand der Aufgabe ist unlesbar.").into())),
         }
     }
 

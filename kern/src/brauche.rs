@@ -3,11 +3,12 @@
 
 use crate::{
     ablage,
-    datum::{Datum, Minute, WOCHENTAGE, uhr, uhr_lesen},
+    datum::{Datum, Minute, uhr, uhr_lesen, wochentag},
     einstellungen::VORLAUF,
     kalender::{Buch, Stand, Termin},
     mail::{Art, Fahne, Mail, Postfach},
 };
+use crate::{t, tf};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
@@ -79,11 +80,11 @@ pub fn mails(p: &Postfach) -> Vec<Sache> {
         aus.push(Sache {
             id: "ungelesen".into(),
             stufe: neueste.map_or(0, wann),
-            titel: if n == 1 { "1 ungelesene Mail".into() } else { format!("{n} ungelesene Mails") },
+            titel: if n == 1 { t!("1 ungelesene Mail").into() } else { tf!("{n} ungelesene Mails"; n) },
             text: match neueste {
                 Some(m) if n == 1 => format!("{}: {}", m.von, m.betreff),
-                Some(m) => format!("Zuletzt {}: {}", m.von, m.betreff),
-                None => "Im Posteingang".into(),
+                Some(m) => tf!("Zuletzt {}: {}", m.von, m.betreff),
+                None => t!("Im Posteingang").into(),
             },
             wert: neueste.map_or(String::new(), zeit),
             dringend: false,
@@ -98,7 +99,7 @@ pub fn mails(p: &Postfach) -> Vec<Sache> {
         id: format!("fahne/{}", m.id),
         stufe: 0,
         titel: m.betreff.clone(),
-        text: format!("{}, mit Fahne", m.von),
+        text: tf!("{}, mit Fahne", m.von),
         wert: zeit(m),
         dringend: false,
         seit: Some(wann(m)),
@@ -108,8 +109,8 @@ pub fn mails(p: &Postfach) -> Vec<Sache> {
         aus.push(Sache {
             id: "fahnen".into(),
             stufe: rest as i64,
-            titel: if rest == 1 { "Noch 1 Mail mit Fahne".into() } else { format!("Noch {rest} Mails mit Fahne") },
-            text: "Im Posteingang".into(),
+            titel: if rest == 1 { t!("Noch 1 Mail mit Fahne").into() } else { tf!("Noch {rest} Mails mit Fahne"; rest) },
+            text: t!("Im Posteingang").into(),
             wert: String::new(),
             dringend: false,
             seit: None,
@@ -122,12 +123,12 @@ pub fn mails(p: &Postfach) -> Vec<Sache> {
 /// „In 25 Minuten", „In 2 Stunden", „In 1 Std. 15 Min."
 fn in_minuten(m: Minute) -> String {
     match (m / 60, m % 60) {
-        (0, 0) => "Jetzt".into(),
-        (0, 1) => "In 1 Minute".into(),
-        (0, m) => format!("In {m} Minuten"),
-        (1, 0) => "In 1 Stunde".into(),
-        (s, 0) => format!("In {s} Stunden"),
-        (s, m) => format!("In {s} Std. {m} Min."),
+        (0, 0) => t!("Jetzt").into(),
+        (0, 1) => t!("In 1 Minute").into(),
+        (0, m) => tf!("In {m} Minuten"; m),
+        (1, 0) => t!("In 1 Stunde").into(),
+        (s, 0) => tf!("In {s} Stunden"; s),
+        (s, m) => tf!("In {s} Std. {m} Min."; s, m),
     }
 }
 
@@ -135,7 +136,7 @@ fn in_minuten(m: Minute) -> String {
 pub fn bis_dahin(t: &Termin, jetzt: Minute) -> Option<String> {
     match t {
         t if t.von > jetzt => Some(in_minuten(t.von - jetzt)),
-        t if t.bis > jetzt => Some(format!("Läuft bis {}", uhr(t.bis))),
+        t if t.bis > jetzt => Some(tf!("Läuft bis {}", uhr(t.bis))),
         _ => None,
     }
 }
@@ -167,8 +168,8 @@ pub fn tickets(offen: Option<usize>) -> Option<Sache> {
     Some(Sache {
         id: "tickets".into(),
         stufe: n as i64,
-        titel: if n == 1 { "1 offenes Ticket".into() } else { format!("{n} offene Tickets") },
-        text: "In Zammad".into(),
+        titel: if n == 1 { t!("1 offenes Ticket").into() } else { tf!("{n} offene Tickets"; n) },
+        text: t!("In Zammad").into(),
         wert: String::new(),
         dringend: false,
         seit: None,
@@ -181,7 +182,7 @@ pub fn systeme(probleme: &[String]) -> Vec<Sache> {
         id: format!("system/{p}"),
         stufe: 0,
         titel: p.clone(),
-        text: "Bei deinen Systemen".into(),
+        text: t!("Bei deinen Systemen").into(),
         wert: String::new(),
         dringend: true,
         seit: None,
@@ -194,7 +195,7 @@ pub fn getrennt(grund: &str) -> Sache {
     Sache {
         id: "postfach".into(),
         stufe: 0,
-        titel: "Dein Postfach ist nicht verbunden".into(),
+        titel: t!("Dein Postfach ist nicht verbunden").into(),
         text: grund.into(),
         wert: String::new(),
         dringend: true,
@@ -205,11 +206,11 @@ pub fn getrennt(grund: &str) -> Sache {
 
 /// Eine Mail, die hinaus sollte und noch hier liegt.
 pub fn nicht_gesendet(betreff: &str) -> Sache {
-    let text = if betreff.is_empty() { "Sie hat keinen Betreff.".into() } else { format!("„{betreff}“") };
+    let text = if betreff.is_empty() { t!("Sie hat keinen Betreff.").into() } else { tf!("„{betreff}“"; betreff) };
     Sache {
         id: format!("nicht-gesendet-{betreff}"),
         stufe: 0,
-        titel: "Eine Mail ging nicht hinaus".into(),
+        titel: t!("Eine Mail ging nicht hinaus").into(),
         text,
         wert: String::new(),
         dringend: true,
@@ -221,21 +222,21 @@ pub fn nicht_gesendet(betreff: &str) -> Sache {
 pub fn ueberschrift(n: usize) -> String {
     const WORTE: [&str; 9] = ["Eine", "Zwei", "Drei", "Vier", "Fünf", "Sechs", "Sieben", "Acht", "Neun"];
     match n {
-        0 => "Alles ruhig".into(),
-        1 => "Eine Sache braucht dich".into(),
-        2..=9 => format!("{} Sachen brauchen dich", WORTE[n - 1]),
-        _ => format!("{n} Sachen brauchen dich"),
+        0 => t!("Alles ruhig").into(),
+        1 => t!("Eine Sache braucht dich").into(),
+        2..=9 => tf!("{} Sachen brauchen dich", t!(WORTE[n - 1])),
+        _ => tf!("{n} Sachen brauchen dich"; n),
     }
 }
 
 /// Wann eine Aufgabe fällig ist, und ob es eilt.
 pub fn faellig(tag: Datum, heute: Datum) -> (String, bool) {
     let text = match tag.0 - heute.0 {
-        -1 => "Seit gestern fällig".into(),
-        t @ ..0 => format!("Seit {} Tagen fällig", -t),
-        0 => "Heute".into(),
-        1 => "Morgen".into(),
-        2..=6 => WOCHENTAGE[tag.wochentag()].into(),
+        -1 => t!("Seit gestern fällig").into(),
+        t @ ..0 => tf!("Seit {} Tagen fällig", -t),
+        0 => t!("Heute").into(),
+        1 => t!("Morgen").into(),
+        2..=6 => wochentag(tag.wochentag()).into(),
         _ => tag.to_string(),
     };
     (text, tag < heute)
@@ -281,10 +282,10 @@ pub fn raeume(buch: &Buch, tag: Datum, jetzt: Minute) -> Raeume {
 pub fn auswahl(tag: Datum, jetzt: Minute) -> Vec<(&'static str, Moment)> {
     let heute = |stunde: Minute| (stunde * 60 > jetzt + 60).then(|| moment(tag, stunde * 60));
     [
-        ("In einer Stunde", Some(moment(tag, jetzt) + 60)),
-        ("Heute Nachmittag", heute(14)),
-        ("Heute Abend", heute(18)),
-        ("Morgen früh", Some(moment(tag + 1, 8 * 60))),
+        (t!("In einer Stunde"), Some(moment(tag, jetzt) + 60)),
+        (t!("Heute Nachmittag"), heute(14)),
+        (t!("Heute Abend"), heute(18)),
+        (t!("Morgen früh"), Some(moment(tag + 1, 8 * 60))),
     ]
     .into_iter()
     .filter_map(|(name, m)| Some((name, m?)))
@@ -419,22 +420,22 @@ fn bis_beginn(t: &Termin, heute: Datum, jetzt: Minute) -> i64 {
 pub fn mail_hinweis(neu: &[&Mail], inhalt: bool) -> (String, String) {
     match neu {
         [m] if inhalt => (m.von.clone(), m.betreff.clone()),
-        [m, ..] if inhalt => (format!("{} neue Mails", neu.len()), format!("Zuletzt {}: {}", m.von, m.betreff)),
-        [_] | [] => ("Neue Mail".into(), "In deinem Posteingang.".into()),
-        _ => (format!("{} neue Mails", neu.len()), "In deinem Posteingang.".into()),
+        [m, ..] if inhalt => (tf!("{} neue Mails", neu.len()), tf!("Zuletzt {}: {}", m.von, m.betreff)),
+        [_] | [] => (t!("Neue Mail").into(), t!("In deinem Posteingang.").into()),
+        _ => (tf!("{} neue Mails", neu.len()), t!("In deinem Posteingang.").into()),
     }
 }
 
 pub fn termin_hinweis(t: &Termin, heute: Datum, jetzt: Minute, inhalt: bool) -> (String, String) {
     let wann = match t.tag.0 - heute.0 {
-        ..=0 if t.ganztags => "Heute".into(),
+        ..=0 if t.ganztags => t!("Heute").into(),
         ..=0 => in_minuten(t.von.saturating_sub(jetzt)),
-        1 => "Morgen".into(),
-        n => format!("In {n} Tagen"),
+        1 => t!("Morgen").into(),
+        n => tf!("In {n} Tagen"; n),
     };
     if !inhalt {
-        let um = if t.ganztags { String::new() } else { format!(", um {}", uhr(t.von)) };
-        return ("Bald ein Termin".into(), format!("{wann}{um}."));
+        let um = if t.ganztags { String::new() } else { tf!(", um {}", uhr(t.von)) };
+        return (t!("Bald ein Termin").into(), format!("{wann}{um}."));
     }
     let ort = if t.ort.is_empty() { String::new() } else { format!(", {}", t.ort) };
     (t.titel.clone(), format!("{wann}, {}{ort}", t.spanne()))
@@ -681,7 +682,7 @@ mod tests {
         let f = |t: i32| faellig(Datum(HEUTE.0 + t), HEUTE);
         assert_eq!((f(-1), f(-3)), (("Seit gestern fällig".into(), true), ("Seit 3 Tagen fällig".into(), true)));
         assert_eq!((f(0).0, f(1).0, f(0).1), ("Heute".into(), "Morgen".into(), false));
-        assert_eq!(f(6).0, WOCHENTAGE[Datum(HEUTE.0 + 6).wochentag()]);
+        assert_eq!(f(6).0, wochentag(Datum(HEUTE.0 + 6).wochentag()));
         assert_eq!(f(7).0, Datum(HEUTE.0 + 7).to_string());
     }
 

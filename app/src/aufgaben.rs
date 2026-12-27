@@ -2,6 +2,7 @@
 
 use crate::{stil::px, stil::*, teile::*};
 use deskpulse_kern::{brauche::faellig, datum::Datum, text::zeigbar};
+use deskpulse_kern::{t, tf};
 use deskpulse_konto::{Aufgabe, AufgabeTat, Fehler};
 use gpui_kit::{
     base::{
@@ -40,7 +41,7 @@ pub struct AufgabenKarte {
 
 impl AufgabenKarte {
     pub fn neu(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let name = eingabe("Neue Aufgabe", "", "Neue Aufgabe", window, cx);
+        let name = eingabe(t!("Neue Aufgabe"), "", t!("Neue Aufgabe"), window, cx);
         let abo = cx.subscribe(&name, |this, _, e: &InputEvent, cx| match e {
             InputEvent::PressEnter { .. } => this.anlegen(cx),
             // Erst mit einem Text geht es um den Tag.
@@ -65,10 +66,10 @@ impl AufgabenKarte {
     fn tage(&self) -> [(&'static str, Option<Datum>); 4] {
         let montag = Datum(self.heute.0 + 7 - self.heute.wochentag() as i32);
         [
-            ("Ohne Tag", None),
-            ("Heute", Some(self.heute)),
-            ("Morgen", Some(Datum(self.heute.0 + 1))),
-            ("Nächsten Montag", Some(montag)),
+            (t!("Ohne Tag"), None),
+            (t!("Heute"), Some(self.heute)),
+            (t!("Morgen"), Some(Datum(self.heute.0 + 1))),
+            (t!("Nächsten Montag"), Some(montag)),
         ]
     }
 
@@ -78,7 +79,7 @@ impl AufgabenKarte {
             return;
         }
         if titel.chars().count() > 255 {
-            self.fehler = Some("Das ist zu lang für eine Aufgabe.".into());
+            self.fehler = Some(t!("Das ist zu lang für eine Aufgabe.").into());
         } else {
             (self.laeuft, self.fehler) = (true, None);
             cx.emit(AufgabenHolen(Some(AufgabeTat::Neu(titel, self.tage()[self.wann].1))));
@@ -128,9 +129,9 @@ impl AufgabenKarte {
     }
 
     fn zeile(&self, i: usize, a: &Aufgabe, s: Stil, cx: &mut Context<Self>) -> Div {
-        let titel: SharedString = if a.titel.is_empty() { "Ohne Titel".into() } else { zeigbar(&a.titel).into() };
+        let titel: SharedString = if a.titel.is_empty() { t!("Ohne Titel").into() } else { zeigbar(&a.titel).into() };
         let (wann, dringend) = a.faellig.map_or((String::new(), false), |t| faellig(t, self.heute));
-        let text = [wann.as_str(), if a.serie { "wiederholt sich" } else { "" }];
+        let text = [wann.as_str(), if a.serie { t!("wiederholt sich") } else { "" }];
         let text = text.into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ");
         let (id, name) = (a.id.clone(), titel.clone());
         div().flex().child(
@@ -200,14 +201,14 @@ impl Render for AufgabenKarte {
                 }))
         });
         let tage: Vec<_> = tage.collect();
-        karte("aufgaben", "Aufgaben", cx)
+        karte("aufgaben", t!("Aufgaben"), cx)
             .track_focus(&self.fokus)
             .when(liste.is_empty() && self.abgehakt.is_none(), |d| {
-                d.child(satz("aufgaben-leer", "Keine offenen Aufgaben.", SCHRIFT_BODY, s.soft))
+                d.child(satz("aufgaben-leer", t!("Keine offenen Aufgaben."), SCHRIFT_BODY, s.soft))
             })
             .when(!zeilen.is_empty(), |d| d.child(div().flex().flex_col().mx(px(-ABSTAND_M)).children(zeilen)))
             .when(mehr > 0, |d| {
-                d.child(div().flex().child(knopf("aufgaben-alle", format!("{mehr} weitere zeigen"), Art::Ruhig, cx).on_click(
+                d.child(div().flex().child(knopf("aufgaben-alle", tf!("{mehr} weitere zeigen"; mehr), Art::Ruhig, cx).on_click(
                     cx.listener(|this, _, _, cx| {
                         this.alle = true;
                         cx.notify();
@@ -220,14 +221,14 @@ impl Render for AufgabenKarte {
                     .items_center()
                     .justify_between()
                     .gap(px(ABSTAND_S))
-                    .child(satz("abgehakt", format!("Erledigt: {titel}"), SCHRIFT_SECONDARY, s.soft).min_w_0().truncate())
-                    .child(knopf("abgehakt-zurueck", "Rückgängig", Art::Ruhig, cx).on_click(
+                    .child(satz("abgehakt", tf!("Erledigt: {titel}"; titel), SCHRIFT_SECONDARY, s.soft).min_w_0().truncate())
+                    .child(knopf("abgehakt-zurueck", t!("Rückgängig"), Art::Ruhig, cx).on_click(
                         cx.listener(move |this, _, window, cx| this.abhaken(id.clone(), titel.clone(), false, window, cx)),
                     ))
             }))
             .child(
                 div().flex().gap(px(ABSTAND_S)).child(eingabefeld(&self.name, window, cx).bg(s.ground).flex_1().min_w_0()).child(
-                    knopf("aufgabe-neu", "Anlegen", Art::Ruhig, cx).on_click(cx.listener(|this, _, _, cx| this.anlegen(cx))),
+                    knopf("aufgabe-neu", t!("Anlegen"), Art::Ruhig, cx).on_click(cx.listener(|this, _, _, cx| this.anlegen(cx))),
                 ),
             )
             .when(schreibt, |d| {
@@ -235,7 +236,7 @@ impl Render for AufgabenKarte {
                     div()
                         .id("aufgabe-tage")
                         .role(Role::RadioGroup)
-                        .aria_label("Bis wann")
+                        .aria_label(t!("Bis wann"))
                         .flex()
                         .flex_wrap()
                         .gap(px(ABSTAND_S))

@@ -12,6 +12,7 @@ use crate::{
     ticketdatei,
     ticketdraht::{Auftrag, Draht, Nachricht, Start, Tat, Zahlen},
 };
+use deskpulse_kern::{t, tf};
 use deskpulse_konto::{
     zammad::{self, Aenderung, Datei, Folge, Lage, Sicht, Ticket, Tisch, Weg},
     zeit::{self, Zeit},
@@ -187,8 +188,8 @@ fn rest_ab(alt: &[u64], neu: &[u64], frisch: usize) -> usize {
 impl TicketSeite {
     pub fn neu(echt: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let suche = cx.new(|cx| {
-            let mut s = InputState::new(window, cx).placeholder("Nummer, Kunde oder Wort");
-            s.set_accessibility(InputAccessibility::new(Some(Role::SearchInput)).with_label(Some("Tickets suchen".into())));
+            let mut s = InputState::new(window, cx).placeholder(t!("Nummer, Kunde oder Wort"));
+            s.set_accessibility(InputAccessibility::new(Some(Role::SearchInput)).with_label(Some(t!("Tickets suchen").into())));
             crate::feld::mit_menue(&mut s, cx);
             s
         });
@@ -433,7 +434,7 @@ impl TicketSeite {
             self.auswahl.retain(|a| self.liste.iter().any(|t| t.id == *a));
             if self.auswahl.len() < vorher {
                 self.mengenfrage = None;
-                let text = format!("{} nicht mehr in der Liste und darum abgewählt.", tickets(vorher - self.auswahl.len()));
+                let text = tf!("{} nicht mehr in der Liste und darum abgewählt.", tickets(vorher - self.auswahl.len()));
                 self.sagen(text, cx);
             }
         } else if ab == self.seiten {
@@ -465,14 +466,14 @@ impl TicketSeite {
     fn datei_da(&mut self, name: &str, erg: Result<PathBuf, String>, gewaehlt: bool, cx: &mut Context<Self>) {
         let (text, datei) = match erg {
             Err(f) => return self.klagen(f, cx),
-            Ok(p) if gewaehlt => (format!("„{name}“ ist gespeichert."), p),
+            Ok(p) if gewaehlt => (tf!("„{name}“ ist gespeichert."; name), p),
             // Es zählt, wie sie auf der Platte heißt.
             Ok(p) if ticketdatei::riskant(name) || ticketdatei::riskant(&dateiname(&p)) => {
-                (format!("„{name}“ ist nur gespeichert. Das kann ein Programm sein, darum öffnet DeskPulse es nicht."), p)
+                (tf!("„{name}“ ist nur gespeichert. Das kann ein Programm sein, darum öffnet DeskPulse es nicht."; name), p)
             }
             Ok(p) => {
                 crate::draussen::oeffnen(&p, cx);
-                (format!("„{name}“ wird geöffnet."), p)
+                (tf!("„{name}“ wird geöffnet."; name), p)
             }
         };
         self.meldung = Some(Meldung { text: text.into(), fehler: false, datei: Some(datei) });
@@ -511,7 +512,7 @@ impl TicketSeite {
                     self.auswahl = nicht.into_iter().filter(|i| self.liste.iter().any(|t| t.id == *i)).collect();
                     self.auswahl_an = !self.auswahl.is_empty();
                 }
-                self.klagen(format!("{gut} von {} geändert. {f}", ids.len()), cx);
+                self.klagen(tf!("{gut} von {} geändert. {f}", ids.len(); gut, f), cx);
             }
             (Some(f), None) => self.klagen(f.clone(), cx),
             (None, Some(o)) => {
@@ -519,10 +520,10 @@ impl TicketSeite {
                 for l in o.laeuft.iter_mut().filter(|(t, _)| *t == tat) {
                     l.1 = true;
                 }
-                self.sagen("Gespeichert.", cx);
+                self.sagen(t!("Gespeichert."), cx);
             }
             (None, None) => {
-                self.sagen(if viele { format!("{gut} Tickets geändert.") } else { "Gespeichert.".into() }, cx);
+                self.sagen(if viele { tf!("{gut} Tickets geändert."; gut) } else { t!("Gespeichert.").into() }, cx);
             }
         }
         if let (Tat::Zusammen(_, ziel), None) = (&tat, &fehler) {
@@ -530,7 +531,7 @@ impl TicketSeite {
             if self.formular.is_none() && self.offen_id().is_some_and(|i| ids.contains(&i)) {
                 self.oeffnen(*ziel, window, cx);
             }
-            self.sagen("Zusammengeführt. Alles steht jetzt in dem anderen Ticket.", cx);
+            self.sagen(t!("Zusammengeführt. Alles steht jetzt in dem anderen Ticket."), cx);
         }
         self.auffrischen();
     }
@@ -637,11 +638,11 @@ impl TicketSeite {
         let nummer = hier.or_else(|| self.entwuerfe.values().next().map(|e| e.nummer.clone()));
         Some(match () {
             () if !self.unterwegs.is_empty() || self.formular.as_ref().is_some_and(Formular::laeuft) => {
-                "Hier wird gerade noch etwas gesendet.".into()
+                t!("Hier wird gerade noch etwas gesendet.").into()
             }
-            () if self.laufen > 0 => "Hier werden gerade noch Tickets geändert.".into(),
-            () if formular => "Das neue Ticket ist noch nicht angelegt.".into(),
-            () => format!("Dein Text in #{} ist noch nicht gesendet.", nummer?),
+            () if self.laufen > 0 => t!("Hier werden gerade noch Tickets geändert.").into(),
+            () if formular => t!("Das neue Ticket ist noch nicht angelegt.").into(),
+            () => tf!("Dein Text in #{} ist noch nicht gesendet.", nummer?),
         })
     }
 
@@ -657,7 +658,7 @@ impl TicketSeite {
                 self.schreiben_beginnen(weg, window, cx);
             }
         }
-        self.klagen(format!("{text} Schließt du DeskPulse noch einmal, ist es weg."), cx);
+        self.klagen(tf!("{text} Schließt du DeskPulse noch einmal, ist es weg."; text), cx);
     }
 
     pub fn suchen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -741,12 +742,12 @@ impl TicketSeite {
             }
             Machen::Kopieren(text) => {
                 crate::draussen::kopieren(text, cx);
-                self.sagen("Kopiert.", cx);
+                self.sagen(t!("Kopiert."), cx);
             }
             Machen::DateiOeffnen(artikel, d) => {
                 if let Some(o) = &self.offen {
                     self.draht.holen(Auftrag::Datei(o.ticket.id, artikel, d.clone(), None));
-                    self.sagen(format!("„{}“ wird geladen.", d.name), cx);
+                    self.sagen(tf!("„{}“ wird geladen.", d.name), cx);
                 }
             }
             Machen::DateiSpeichern(artikel, d) => self.datei_speichern(artikel, d, window, cx),
@@ -771,12 +772,12 @@ impl TicketSeite {
 
     fn datei_speichern(&mut self, artikel: u64, d: Datei, window: &mut Window, cx: &mut Context<Self>) {
         let Some(ticket) = self.offen.as_ref().map(|o| o.ticket.id) else { return };
-        let ordner = std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("Downloads")).unwrap_or_default();
+        let ordner = std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join(t!("Downloads"))).unwrap_or_default();
         let wahl = crate::draussen::speicherort(&ordner, &ticketdatei::saubern(&d.name), cx);
         cx.spawn_in(window, async move |this, cx| {
             if let Some(pfad) = wahl.await {
                 let _ = this.update_in(cx, |this, _, cx| {
-                    this.sagen(format!("„{}“ wird geladen.", d.name), cx);
+                    this.sagen(tf!("„{}“ wird geladen.", d.name), cx);
                     this.draht.holen(Auftrag::Datei(ticket, artikel, d, Some(pfad)));
                 });
             }
@@ -813,7 +814,7 @@ impl TicketSeite {
             // Die Auswahl ist damit verbraucht, ein zweiter Klick macht nichts doppelt.
             let ids = std::mem::take(&mut self.auswahl);
             self.auswahl_an = false;
-            self.sagen(format!("{} werden geändert.", tickets(ids.len())), cx);
+            self.sagen(tf!("{} werden geändert.", tickets(ids.len())), cx);
             self.laufen += 1;
             self.draht.holen(Auftrag::Tun(ids, tat));
         }
@@ -871,30 +872,30 @@ impl TicketSeite {
 
     fn zeilenmenue(&mut self, id: u64, ort: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(t) = self.liste.iter().find(|t| t.id == id) else { return };
-        let mut p = vec![Punkt::neu(zeichen::OEFFNEN, "Öffnen", "Eingabe", Machen::Oeffnen(id))];
+        let mut p = vec![Punkt::neu(zeichen::OEFFNEN, t!("Öffnen"), t!("Eingabe"), Machen::Oeffnen(id))];
         let ich = self.tisch.ich.id;
         let status = |name: &str, bis| self.tisch.status_id(name).map(|s| Tat::Aendern(Aenderung::Status(s, bis)));
         if t.besitzer != ich {
-            p.push(Punkt::neu(zeichen::PERSON, "Übernehmen", "", Machen::Tat(id, Tat::Aendern(Aenderung::Besitzer(ich)))));
+            p.push(Punkt::neu(zeichen::PERSON, t!("Übernehmen"), "", Machen::Tat(id, Tat::Aendern(Aenderung::Besitzer(ich)))));
         }
         if t.lage != Lage::Geloest {
             if let Some(tat) = status("closed", None) {
-                p.push(Punkt::neu(zeichen::HAKEN, "Schließen", "", Machen::Tat(id, tat)));
+                p.push(Punkt::neu(zeichen::HAKEN, t!("Schließen"), "", Machen::Tat(id, tat)));
             }
             if let Some(tat) = status("pending reminder", Some(zammad::morgen(jetzt()))) {
-                p.push(Punkt::neu(zeichen::UHR, "Bis morgen 8 Uhr warten", "", Machen::Tat(id, tat)));
+                p.push(Punkt::neu(zeichen::UHR, t!("Bis morgen 8 Uhr warten"), "", Machen::Tat(id, tat)));
             }
         }
         let an = self.auswahl.contains(&id);
         p.push(Punkt::neu(
             zeichen::AUSWAHL,
-            if an { "Nicht mehr auswählen" } else { "Auswählen" },
-            "Strg+Klick",
+            if an { t!("Nicht mehr auswählen") } else { t!("Auswählen") },
+            t!("Strg+Klick"),
             Machen::Auswaehlen(id),
         ));
-        p.push(Punkt::neu(zeichen::KOPIEREN, "Nummer kopieren", "", Machen::Kopieren(t.schild())));
+        p.push(Punkt::neu(zeichen::KOPIEREN, t!("Nummer kopieren"), "", Machen::Kopieren(t.schild())));
         if self.seite.is_some() {
-            p.push(Punkt::neu(zeichen::NETZ, "In Zammad öffnen", "", Machen::ImBrowser(id)));
+            p.push(Punkt::neu(zeichen::NETZ, t!("In Zammad öffnen"), "", Machen::ImBrowser(id)));
         }
         self.menue_auf(ort, p, window, cx);
     }
@@ -937,7 +938,7 @@ impl TicketSeite {
         let s = Stil::von(cx);
         let wert = wert.into();
         Button::new(id)
-            .accessibility_label(format!("{name}: {wert}{}", if laeuft { ", wird gespeichert" } else { "" }))
+            .accessibility_label(format!("{name}: {wert}{}", if laeuft { t!(", wird gespeichert") } else { "" }))
             .flex()
             .flex_none()
             .max_w(px(260.))
@@ -975,7 +976,7 @@ impl TicketSeite {
             .h(px(52.))
             .px(px(ABSTAND_M))
             .when(da, |d| {
-                d.child(kopf_knopf("ansichten-an", zeichen::FILTER, "Ansichten", "", false, cx).on_click(cx.listener(
+                d.child(kopf_knopf("ansichten-an", zeichen::FILTER, t!("Ansichten"), "", false, cx).on_click(cx.listener(
                     |this, _, window, cx| {
                         let an = if dreispaltig(window) { &mut this.ansichten_an } else { &mut this.ansichten_kurz };
                         *an = !*an;
@@ -983,7 +984,7 @@ impl TicketSeite {
                     },
                 )))
                 .child(
-                    kopf_knopf("neu", zeichen::NEU, "Neues Ticket", "Strg+N", !eng, cx)
+                    kopf_knopf("neu", zeichen::NEU, t!("Neues Ticket"), t!("Strg+N"), !eng, cx)
                         // Während man schreibt, ist „Senden“ der wichtigste Knopf.
                         .when(!schreibt, |b| {
                             let (grund, schrift) = if s.kontrast { (s.solid, s.on_solid) } else { (s.hero_ink, s.hero) };
@@ -995,22 +996,22 @@ impl TicketSeite {
             .when(offen, |d| {
                 d.child(trenner(s).bg(s.hero_line.opacity(0.5)))
                     .child(
-                        kopf_knopf("antworten", zeichen::ANTWORT, "Antworten", "Strg+R", lang, cx)
+                        kopf_knopf("antworten", zeichen::ANTWORT, t!("Antworten"), t!("Strg+R"), lang, cx)
                             .on_click(Self::klick(Machen::Schreiben(Weg::Mail), cx)),
                     )
                     .child(
-                        kopf_knopf("notiz", zeichen::SCHLOSS, "Interne Notiz", "", lang, cx)
+                        kopf_knopf("notiz", zeichen::SCHLOSS, t!("Interne Notiz"), "", lang, cx)
                             .on_click(Self::klick(Machen::Schreiben(Weg::Intern), cx)),
                     )
                     .child(
-                        kopf_knopf("mehr", zeichen::MEHR, "Mehr", "", false, cx)
+                        kopf_knopf("mehr", zeichen::MEHR, t!("Mehr"), "", false, cx)
                             .on_click(Self::klick_menue(Self::mehr_punkte, cx)),
                     )
             })
             .when(da, |d| {
-                let name: &'static str = if ungesehen > 0 { "Neuigkeiten, es gibt neue" } else { "Neuigkeiten" };
+                let name: &'static str = if ungesehen > 0 { t!("Neuigkeiten, es gibt neue") } else { t!("Neuigkeiten") };
                 d.child(trenner(s).bg(s.hero_line.opacity(0.5)))
-                    .child(an(kopf_knopf("auswahl", zeichen::AUSWAHL, "Auswählen", "", false, cx), self.auswahl_an).on_click(
+                    .child(an(kopf_knopf("auswahl", zeichen::AUSWAHL, t!("Auswählen"), "", false, cx), self.auswahl_an).on_click(
                         cx.listener(|this, _, _, cx| {
                             this.auswahl_an = !this.auswahl_an;
                             (this.auswahl, this.mengenfrage) = (vec![], None);
@@ -1032,15 +1033,15 @@ impl TicketSeite {
     }
 
     fn ansichten(&self, s: Stil, cx: &mut Context<Self>) -> Stateful<Div> {
-        let mut l = vec![(SharedString::from("Alle offenen"), Sicht::Offene, None)];
+        let mut l = vec![(SharedString::from(t!("Alle offenen")), Sicht::Offene, None)];
         l.extend(
             self.zahlen.uebersichten.iter().map(|u| (u.name.clone().into(), Sicht::Uebersicht(u.link.clone()), Some(u.anzahl))),
         );
-        l.push(("Gelöste".into(), Sicht::Geloeste, None));
+        l.push((t!("Gelöste").into(), Sicht::Geloeste, None));
         div()
             .id("ansichten")
             .role(Role::Navigation)
-            .aria_label("Ansichten")
+            .aria_label(t!("Ansichten"))
             .h_full()
             .flex()
             .flex_col()
@@ -1081,9 +1082,9 @@ impl TicketSeite {
 
     fn sicht_name(&self) -> SharedString {
         match &self.sicht {
-            Sicht::Offene => "Alle offenen".into(),
-            Sicht::Geloeste => "Gelöste".into(),
-            Sicht::Suche(_) => "Treffer".into(),
+            Sicht::Offene => t!("Alle offenen").into(),
+            Sicht::Geloeste => t!("Gelöste").into(),
+            Sicht::Suche(_) => t!("Treffer").into(),
             Sicht::Uebersicht(l) => {
                 self.zahlen.uebersichten.iter().find(|u| u.link == *l).map_or("Tickets".into(), |u| u.name.clone().into())
             }
@@ -1107,11 +1108,11 @@ impl TicketSeite {
             t.titel.clone(),
             von.clone(),
             status.clone(),
-            if t.vergeben() { format!("bei {wer}") } else { "nicht zugewiesen".into() },
-            if dringend { format!("Priorität {}", self.tisch.prio_name(t.prio)) } else { String::new() },
+            if t.vergeben() { tf!("bei {wer}"; wer) } else { t!("nicht zugewiesen").into() },
+            if dringend { tf!("Priorität {}", self.tisch.prio_name(t.prio)) } else { String::new() },
             frist.as_ref().map_or(String::new(), |f| f.0.clone()),
-            if alt.is_empty() { String::new() } else { format!("geändert {alt}") },
-            if markiert { "ausgewählt".into() } else { String::new() },
+            if alt.is_empty() { String::new() } else { tf!("geändert {alt}"; alt) },
+            if markiert { t!("ausgewählt").into() } else { String::new() },
         ];
         let vorlesen = vorlesen.into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ");
         let offen = t.lage != Lage::Geloest;
@@ -1174,12 +1175,12 @@ impl TicketSeite {
                             .schrift(SCHRIFT_SMALL)
                             .text_color(soft)
                             .when(self.entwuerfe.keys().any(|(t, _)| *t == id), |d| {
-                                d.child(div().flex_none().text_color(alert).font_weight(FontWeight(600.)).child("Entwurf"))
+                                d.child(div().flex_none().text_color(alert).font_weight(FontWeight(600.)).child(t!("Entwurf")))
                             })
                             .child(div().flex_1().min_w_0().truncate().child(if t.vergeben() {
                                 format!("{status}, {wer}")
                             } else {
-                                format!("{status}, nicht zugewiesen")
+                                tf!("{status}, nicht zugewiesen"; status)
                             }))
                             .children(frist.map(|(text, spaet)| {
                                 div()
@@ -1242,10 +1243,10 @@ impl TicketSeite {
     fn spalte(&self, s: Stil, cx: &mut Context<Self>) -> Div {
         let leer = self.liste.is_empty();
         let text = match (&self.sicht, self.laedt) {
-            (Sicht::Suche(_), true) => "Wird gesucht.",
-            (_, true) => "Tickets werden geladen.",
-            (Sicht::Suche(_), _) => "Nichts gefunden. Versuch ein anderes Wort.",
-            _ => "Hier wartet gerade nichts.",
+            (Sicht::Suche(_), true) => t!("Wird gesucht."),
+            (_, true) => t!("Tickets werden geladen."),
+            (Sicht::Suche(_), _) => t!("Nichts gefunden. Versuch ein anderes Wort."),
+            _ => t!("Hier wartet gerade nichts."),
         };
         div()
             .flex()
@@ -1261,7 +1262,7 @@ impl TicketSeite {
                     .child(ueberschrift("tickets", self.sicht_name(), SCHRIFT_SECTION, 1).flex_1().min_w_0().truncate())
                     .child(
                         Button::new("folge")
-                            .accessibility_label(format!("Sortieren: {}", self.folge.name()))
+                            .accessibility_label(tf!("Sortieren: {}", self.folge.name()))
                             .flex()
                             .flex_none()
                             .items_center()
@@ -1292,14 +1293,16 @@ impl TicketSeite {
                     .items_start()
                     .gap(px(ABSTAND_S))
                     .child(satz("listenfehler", f, SCHRIFT_SECONDARY, s.alert))
-                    .child(knopf("liste-nochmal", "Nochmal versuchen", Art::Ruhig, cx).on_click(cx.listener(|this, _, _, cx| {
-                        if this.liste.is_empty() {
-                            this.liste_neu(cx);
-                        } else {
-                            this.listenfehler = None;
-                            this.auffrischen();
-                        }
-                    })))
+                    .child(knopf("liste-nochmal", t!("Nochmal versuchen"), Art::Ruhig, cx).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            if this.liste.is_empty() {
+                                this.liste_neu(cx);
+                            } else {
+                                this.listenfehler = None;
+                                this.auffrischen();
+                            }
+                        },
+                    )))
             }))
             .child(if leer {
                 div()
@@ -1353,22 +1356,22 @@ impl TicketSeite {
             .bg(s.surface)
             .when(s.kontrast, |d| d.border_1().border_color(s.ink));
         if let Some((_, text)) = &self.mengenfrage {
-            return karte.child(satz("mengenfrage", format!("{}: {text}?", tickets(n)), SCHRIFT_HEADLINE, s.ink)).child(
+            return karte.child(satz("mengenfrage", tf!("{}: {text}?", tickets(n); text), SCHRIFT_HEADLINE, s.ink)).child(
                 div()
                     .flex()
                     .gap(px(ABSTAND_S))
-                    .child(knopf("menge-nein", "Zurück", Art::Ruhig, cx).on_click(cx.listener(|this, _, window, cx| {
+                    .child(knopf("menge-nein", t!("Zurück"), Art::Ruhig, cx).on_click(cx.listener(|this, _, window, cx| {
                         this.mengenfrage = None;
                         this.fokus.focus(window, cx);
                         cx.notify();
                     })))
                     .child(
-                        knopf("menge-ja", "Ändern", Art::Gewaehlt, cx)
+                        knopf("menge-ja", t!("Ändern"), Art::Gewaehlt, cx)
                             .on_click(cx.listener(|this, _, window, cx| this.menge_tun(window, cx))),
                     ),
             );
         }
-        let text = if n == 0 { "Klick Tickets an.".into() } else { format!("{n} ausgewählt") };
+        let text = if n == 0 { t!("Klick Tickets an.").into() } else { tf!("{n} ausgewählt"; n) };
         let menge = |t: Tat, text: String| Machen::Menge(t, text.into());
         karte.child(satz("ausgewaehlt", text, SCHRIFT_HEADLINE, s.ink)).when(n > 0, |d| {
             d.child(
@@ -1376,36 +1379,40 @@ impl TicketSeite {
                     .flex()
                     .flex_wrap()
                     .gap(px(ABSTAND_XS))
-                    .child(knopf("m-status", "Status", Art::Ruhig, cx).on_click(Self::klick_menue(
+                    .child(knopf("m-status", t!("Status"), Art::Ruhig, cx).on_click(Self::klick_menue(
                         move |this| {
                             this.tisch
                                 .waehlbar(0)
                                 .map(|w| {
                                     let bis = w.wartet().then(|| zammad::morgen(jetzt()));
-                                    let name =
-                                        if bis.is_some() { format!("{}, bis morgen 8 Uhr", w.deutsch()) } else { w.deutsch() };
+                                    let name = if bis.is_some() { tf!("{}, bis morgen 8 Uhr", w.deutsch()) } else { w.deutsch() };
                                     let tat = Tat::Aendern(Aenderung::Status(w.id, bis));
-                                    Punkt::neu(zeichen::LEER, name.clone(), "", menge(tat, format!("Status auf „{name}“ setzen")))
+                                    Punkt::neu(
+                                        zeichen::LEER,
+                                        name.clone(),
+                                        "",
+                                        menge(tat, tf!("Status auf „{name}“ setzen"; name)),
+                                    )
                                 })
                                 .collect()
                         },
                         cx,
                     )))
-                    .child(knopf("m-wer", "Bearbeiter", Art::Ruhig, cx).on_click(Self::klick_menue(
+                    .child(knopf("m-wer", t!("Bearbeiter"), Art::Ruhig, cx).on_click(Self::klick_menue(
                         move |this| {
                             this.leute_punkte(0, move |id, name| {
-                                menge(Tat::Aendern(Aenderung::Besitzer(id)), format!("Bearbeiter auf „{name}“ setzen"))
+                                menge(Tat::Aendern(Aenderung::Besitzer(id)), tf!("Bearbeiter auf „{name}“ setzen"; name))
                             })
                         },
                         cx,
                     )))
-                    .child(knopf("m-prio", "Priorität", Art::Ruhig, cx).on_click(Self::klick_menue(
+                    .child(knopf("m-prio", t!("Priorität"), Art::Ruhig, cx).on_click(Self::klick_menue(
                         move |this| {
                             this.tisch
                                 .prios
                                 .iter()
                                 .map(|w| {
-                                    let text = format!("Priorität auf „{}“ setzen", w.deutsch());
+                                    let text = tf!("Priorität auf „{}“ setzen", w.deutsch());
                                     Punkt::neu(zeichen::LEER, w.deutsch(), "", menge(Tat::Aendern(Aenderung::Prio(w.id)), text))
                                 })
                                 .collect()
@@ -1413,13 +1420,13 @@ impl TicketSeite {
                         cx,
                     )))
                     .when(!self.tisch.makros.is_empty(), |d| {
-                        d.child(knopf("m-makro", "Makro", Art::Ruhig, cx).on_click(Self::klick_menue(
+                        d.child(knopf("m-makro", t!("Makro"), Art::Ruhig, cx).on_click(Self::klick_menue(
                             move |this| {
                                 this.tisch
                                     .makros
                                     .iter()
                                     .map(|w| {
-                                        let text = format!("Makro „{}“ ausführen", w.deutsch());
+                                        let text = tf!("Makro „{}“ ausführen", w.deutsch());
                                         Punkt::neu(zeichen::BLITZ, w.deutsch(), "", menge(Tat::Makro(w.id), text))
                                     })
                                     .collect()
@@ -1434,7 +1441,7 @@ impl TicketSeite {
     /// Alle im Team, ich zuerst.
     fn leute_punkte(&self, jetzt: u64, m: impl Fn(u64, &str) -> Machen) -> Vec<Punkt<Machen>> {
         let ich = self.tisch.ich.id;
-        let mut l = vec![Punkt::neu(haken(jetzt <= 1), "Niemand", "", m(1, "Niemand"))];
+        let mut l = vec![Punkt::neu(haken(jetzt <= 1), t!("Niemand"), "", m(1, t!("Niemand")))];
         let mut team: Vec<_> = self.tisch.team.iter().collect();
         team.sort_by_key(|p| p.id != ich);
         l.extend(team.into_iter().map(|p| {
@@ -1466,28 +1473,27 @@ impl TicketSeite {
                     .max_w(px(720.))
                     .when(schmal, |d| {
                         d.child(
-                            band_knopf("zurueck", zeichen::LINKS, "Zurück zur Liste", "Esc", false, cx)
+                            band_knopf("zurueck", zeichen::LINKS, t!("Zurück zur Liste"), t!("Esc"), false, cx)
                                 .on_click(cx.listener(|this, _, window, cx| this.schliessen(window, cx))),
                         )
                     })
-                    .child(ueberschrift("neuigkeiten-titel", "Neuigkeiten", SCHRIFT_SECTION, 1).flex_1())
+                    .child(ueberschrift("neuigkeiten-titel", t!("Neuigkeiten"), SCHRIFT_SECTION, 1).flex_1())
                     .when(neue, |d| {
                         d.child(
-                            knopf("alle-gelesen", "Alle gelesen", Art::Ruhig, cx)
+                            knopf("alle-gelesen", t!("Alle gelesen"), Art::Ruhig, cx)
                                 .on_click(cx.listener(|this, _, _, _| this.draht.holen(Auftrag::GlockenAus))),
                         )
                     }),
             )
             .when(self.zahlen.glocken.is_empty(), |d| {
-                d.child(satz("ruhe", "Nichts Neues. Hier steht, was sich an deinen Tickets tut.", SCHRIFT_BODY, s.soft))
+                d.child(satz("ruhe", t!("Nichts Neues. Hier steht, was sich an deinen Tickets tut."), SCHRIFT_BODY, s.soft))
             })
             .children(self.zahlen.glocken.iter().take(60).enumerate().map(|(i, g)| {
-                let titel =
-                    self.liste.iter().find(|t| t.id == g.ticket).map_or(format!("Ticket {}", g.ticket), |t| t.titel.clone());
+                let titel = self.liste.iter().find(|t| t.id == g.ticket).map_or(tf!("Ticket {}", g.ticket), |t| t.titel.clone());
                 let alt = g.zeit.map_or(String::new(), |z| zammad::alter(j, z));
                 let id = g.ticket;
                 Button::new(("glocke", i))
-                    .accessibility_label(format!("{}{}, {titel}, {alt}", if g.gesehen { "" } else { "Neu, " }, g.text))
+                    .accessibility_label(format!("{}{}, {titel}, {alt}", if g.gesehen { "" } else { t!("Neu, ") }, g.text))
                     .flex()
                     .flex_none()
                     .items_center()
@@ -1519,7 +1525,7 @@ impl TicketSeite {
     }
 
     fn statuszeile(&self, s: Stil, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let mehr = if self.alles || self.liste.is_empty() { "" } else { ", weitere folgen" };
+        let mehr = if self.alles || self.liste.is_empty() { "" } else { t!(", weitere folgen") };
         div()
             .flex()
             .flex_none()
@@ -1529,17 +1535,17 @@ impl TicketSeite {
             .px(px(ABSTAND_L))
             .border_t_1()
             .border_color(s.hairline)
-            .child(satz("anzahl", format!("Tickets: {}{mehr}", self.liste.len()), SCHRIFT_SMALL, s.soft).flex_none())
+            .child(satz("anzahl", tf!("Tickets: {}{mehr}", self.liste.len(); mehr), SCHRIFT_SMALL, s.soft).flex_none())
             .children(self.verworfen.as_ref().map(|_| {
                 div()
                     .flex()
                     .flex_none()
                     .items_center()
                     .gap(px(ABSTAND_S))
-                    .child(satz("verworfen", "Verworfen.", SCHRIFT_SMALL, s.ink))
+                    .child(satz("verworfen", t!("Verworfen."), SCHRIFT_SMALL, s.ink))
                     .child(
                         Button::new("ticket-rueck")
-                            .accessibility_label("Rückgängig")
+                            .accessibility_label(t!("Rückgängig"))
                             .flex_none()
                             .px(px(8.))
                             .py(px(2.))
@@ -1548,7 +1554,7 @@ impl TicketSeite {
                             .text_color(s.accent)
                             .drueber(s, move |b| b.bg(s.hauch(0.16)))
                             .focus_visible(move |b| ring(b, s.ground, s.accent))
-                            .child("Rückgängig")
+                            .child(t!("Rückgängig"))
                             .on_click(cx.listener(|this, _, window, cx| this.zurueckholen(window, cx))),
                     )
             }))
@@ -1561,7 +1567,7 @@ impl TicketSeite {
                     .child(satz("meldung", m.text, SCHRIFT_SMALL, if m.fehler { s.alert } else { s.ink }).truncate())
                     .children(m.datei.map(|p| {
                         Button::new("ordner-zeigen")
-                            .accessibility_label("Ordner zeigen")
+                            .accessibility_label(t!("Ordner zeigen"))
                             .flex_none()
                             .px(px(8.))
                             .py(px(2.))
@@ -1570,7 +1576,7 @@ impl TicketSeite {
                             .text_color(s.accent)
                             .drueber(s, move |b| b.bg(s.hauch(0.16)))
                             .focus_visible(move |b| ring(b, s.ground, s.accent))
-                            .child("Ordner zeigen")
+                            .child(t!("Ordner zeigen"))
                             .on_click(cx.listener(move |_, _, _, cx| cx.reveal_path(&p)))
                     }))
             }))
@@ -1579,9 +1585,9 @@ impl TicketSeite {
     /// Ohne Verbindung steht hier nur, woran es liegt.
     fn ruhig(&self, s: Stil, cx: &mut Context<Self>) -> Div {
         let (text, farbe) = match &self.stand {
-            Stand::Ohne => ("Verbinde Zammad in den Einstellungen.".into(), s.soft),
+            Stand::Ohne => (t!("Verbinde Zammad in den Einstellungen.").into(), s.soft),
             Stand::Getrennt(grund, _) => (grund.clone(), s.alert),
-            _ => ("Ich verbinde mich mit Zammad.".into(), s.soft),
+            _ => (t!("Ich verbinde mich mit Zammad.").into(), s.soft),
         };
         div()
             .flex_1()
@@ -1594,7 +1600,7 @@ impl TicketSeite {
             .child(ueberschrift("tickets", "Tickets", SCHRIFT_TITLE, 1))
             .child(satz("stand", text, SCHRIFT_BODY, farbe))
             .when(matches!(self.stand, Stand::Getrennt(..)), |d| {
-                d.child(knopf("nochmal", "Nochmal versuchen", Art::Voll, cx).on_click(cx.listener(|this, _, _, cx| {
+                d.child(knopf("nochmal", t!("Nochmal versuchen"), Art::Voll, cx).on_click(cx.listener(|this, _, _, cx| {
                     this.stand = Stand::Verbindet;
                     this.draht.holen(Auftrag::Verbinden);
                     cx.notify();
@@ -1613,7 +1619,7 @@ fn haken(an: bool) -> &'static str {
 }
 
 fn tickets(n: usize) -> String {
-    if n == 1 { "1 Ticket".into() } else { format!("{n} Tickets") }
+    if n == 1 { t!("1 Ticket").into() } else { tf!("{n} Tickets"; n) }
 }
 
 /// Die Anfangsbuchstaben auf der Farbe des Namens, wie bei den Mails.
@@ -1686,7 +1692,7 @@ impl Render for TicketSeite {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(satz("nichts-offen", "Wähl links ein Ticket aus.", SCHRIFT_BODY, s.soft))
+                        .child(satz("nichts-offen", t!("Wähl links ein Ticket aus."), SCHRIFT_BODY, s.soft))
                         .into_any_element()
                 };
                 d.child(div().flex_1().min_w_0().h_full().child(flaeche))

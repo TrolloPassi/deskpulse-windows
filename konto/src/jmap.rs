@@ -26,6 +26,7 @@ use deskpulse_kern::{
     mail::{Anhang, Art, Fahne, Filter, Inhalt, Reihe, Sortierung, Tat, Wer},
     schutz, suche,
 };
+use deskpulse_kern::{t, tf};
 use serde_json::{Map, Value, json};
 
 const KERN: &str = "urn:ietf:params:jmap:core";
@@ -76,15 +77,15 @@ fn maskiert(s: &str) -> String {
 /// Was der Server nicht wollte, in Worten.
 fn grund(v: &Value) -> Fehler {
     let satz = match text(v, "type") {
-        "forbidden" | "accountNotFound" | "accountReadOnly" => "Dafür fehlt dem Konto das Recht.",
-        "forbiddenFrom" | "forbiddenMailFrom" | "forbiddenToSend" => "Mit diesem Absender darfst du nicht senden.",
-        "notFound" => "Das gibt es auf dem Server nicht mehr.",
-        "overQuota" => "Dein Postfach ist voll.",
-        "tooLarge" => "Das ist größer, als der Server erlaubt.",
-        "alreadyExists" => "Diesen Namen gibt es dort schon.",
-        "invalidRecipients" | "noRecipients" => "Eine der Adressen stimmt nicht. Es ging nichts hinaus.",
-        "cannotUnsend" => "Die Mail ist schon unterwegs.",
-        "rateLimit" => return Fehler::Netz("Der Server ist gerade überlastet.".into()),
+        "forbidden" | "accountNotFound" | "accountReadOnly" => t!("Dafür fehlt dem Konto das Recht."),
+        "forbiddenFrom" | "forbiddenMailFrom" | "forbiddenToSend" => t!("Mit diesem Absender darfst du nicht senden."),
+        "notFound" => t!("Das gibt es auf dem Server nicht mehr."),
+        "overQuota" => t!("Dein Postfach ist voll."),
+        "tooLarge" => t!("Das ist größer, als der Server erlaubt."),
+        "alreadyExists" => t!("Diesen Namen gibt es dort schon."),
+        "invalidRecipients" | "noRecipients" => t!("Eine der Adressen stimmt nicht. Es ging nichts hinaus."),
+        "cannotUnsend" => t!("Die Mail ist schon unterwegs."),
+        "rateLimit" => return Fehler::Netz(t!("Der Server ist gerade überlastet.").into()),
         t => return Fehler::Abgelehnt(t.into(), text(v, "description").into()),
     };
     Fehler::Fehlt(satz.into())
@@ -138,7 +139,7 @@ fn hier(ziel: &Adresse, url: &str) -> Erg<String> {
     }
     let a = Adresse::lesen(url)?;
     if !a.gleicher_server(ziel) {
-        return Err(Fehler::Unsicher(format!("Der Server schickt weiter zu {}.", a.host)));
+        return Err(Fehler::Unsicher(tf!("Der Server schickt weiter zu {}.", a.host)));
     }
     Ok(a.pfad)
 }
@@ -228,7 +229,7 @@ impl Jmap {
     pub fn neu(mut leitung: Box<dyn Leitung>, ziel: &Adresse, zone: Zone) -> Erg<Self> {
         let mut pfad = if ziel.pfad.len() > 1 { ziel.pfad.clone() } else { "/.well-known/jmap".into() };
         let hier = |url: &str| hier(ziel, url);
-        let keins = || Fehler::Fehlt("Unter dieser Adresse gibt es kein JMAP.".into());
+        let keins = || Fehler::Fehlt(t!("Unter dieser Adresse gibt es kein JMAP.").into());
         let mut holen = |leitung: &mut dyn Leitung| -> Erg<Value> {
             let mut a = leitung.senden(&Frage { pfad: &pfad, ..Frage::default() })?;
             for _ in 0..3 {
@@ -297,7 +298,7 @@ impl Jmap {
     fn konto(&self, bereich: &str, name: &str) -> Erg<String> {
         match self.konten[bereich].as_str() {
             Some(k) => Ok(k.into()),
-            None => Err(Fehler::Fehlt(format!("Der Server bietet {name} nicht über JMAP an."))),
+            None => Err(Fehler::Fehlt(tf!("Der Server bietet {name} nicht über JMAP an."; name))),
         }
     }
 
@@ -320,7 +321,7 @@ impl Jmap {
     /// Mehrere Fragen auf einmal, die Antworten in derselben Reihenfolge. Ändert nie etwas.
     fn rufen(&mut self, bereiche: &[&str], rufe: &[(&str, Value)]) -> Erg<Vec<Value>> {
         if let Some((m, _)) = rufe.iter().find(|(m, _)| !liest(m)) {
-            return Err(Fehler::Fehlt(format!("{m} würde etwas ändern.")));
+            return Err(Fehler::Fehlt(tf!("{m} würde etwas ändern."; m)));
         }
         self.schicken(bereiche, rufe)
     }
@@ -343,16 +344,16 @@ impl Jmap {
             429 | 502..=504 => return Err(voll(a.status)),
             s => return Err(Fehler::Antwort(format!("Status {s}"))),
         }
-        let mut v: Value = serde_json::from_str(&a.text).map_err(|_| Fehler::Antwort("kein JSON".into()))?;
+        let mut v: Value = serde_json::from_str(&a.text).map_err(|_| Fehler::Antwort(t!("kein JSON").into()))?;
         let antworten = v["methodResponses"].as_array_mut().map(std::mem::take).unwrap_or_default();
         let mut aus = Vec::new();
         for (i, (m, _)) in rufe.iter().enumerate() {
             let Some(r) = antworten.iter().find(|r| r[2] == i.to_string()) else {
-                return Err(Fehler::Antwort(format!("nichts zu {m}")));
+                return Err(Fehler::Antwort(tf!("nichts zu {m}"; m)));
             };
             if r[0] == "error" {
                 return Err(match text(&r[1], "type") {
-                    "unknownMethod" => Fehler::Fehlt(format!("Der Server kennt {m} nicht.")),
+                    "unknownMethod" => Fehler::Fehlt(tf!("Der Server kennt {m} nicht."; m)),
                     _ => grund(&r[1]),
                 });
             }
@@ -365,20 +366,20 @@ impl Jmap {
     fn hochladen(&mut self, konto: &str, art: &str, daten: &[u8]) -> Erg<String> {
         let pfad = self.hoch.replace("{accountId}", &maskiert(konto));
         if pfad.is_empty() {
-            return Err(Fehler::Fehlt("Der Server nimmt keine Dateien an.".into()));
+            return Err(Fehler::Fehlt(t!("Der Server nimmt keine Dateien an.").into()));
         }
         // Eine leere Datei hätte sonst keinen Inhalt und würde zur bloßen Frage.
         let a = self.leitung.senden(&Frage { verb: Some("POST"), pfad: &pfad, datei: Some((art, daten)), ..Frage::default() })?;
         match a.status {
             200 | 201 => {}
-            413 => return Err(Fehler::Fehlt("Das ist größer, als der Server erlaubt.".into())),
-            429 => return Err(Fehler::Fehlt("Zu viele Dateien in kurzer Zeit. Versuch es später noch einmal.".into())),
+            413 => return Err(Fehler::Fehlt(t!("Das ist größer, als der Server erlaubt.").into())),
+            429 => return Err(Fehler::Fehlt(t!("Zu viele Dateien in kurzer Zeit. Versuch es später noch einmal.").into())),
             502..=504 => return Err(voll(a.status)),
             s => return Err(Fehler::Antwort(format!("Status {s}"))),
         }
         let v: Value = serde_json::from_str(&a.text).unwrap_or_default();
         let id = text(&v, "blobId");
-        if id.is_empty() { Err(Fehler::Antwort("keine Kennung zur Datei".into())) } else { Ok(id.into()) }
+        if id.is_empty() { Err(Fehler::Antwort(t!("keine Kennung zur Datei").into())) } else { Ok(id.into()) }
     }
 
     /// Eine angehängte Mail hat meist keinen Namen. Dann heißt sie wie ihr Betreff.
@@ -402,7 +403,7 @@ impl Jmap {
             .fold(self.runter.clone(), |p, (was, wert)| p.replace(was, &maskiert(wert)));
         match self.leitung.laden(&Frage { pfad: &pfad, ..Frage::default() })? {
             (200, d) => Ok(d),
-            (404, _) => Err(Fehler::Fehlt("Das gibt es auf dem Server nicht mehr.".into())),
+            (404, _) => Err(Fehler::Fehlt(t!("Das gibt es auf dem Server nicht mehr.").into())),
             (s @ (429 | 502..=504), _) => Err(voll(s)),
             (s, _) => Err(Fehler::Antwort(format!("Status {s}"))),
         }
@@ -410,13 +411,13 @@ impl Jmap {
 
     /// Wer angemeldet ist, mit Name und Adresse.
     pub fn ich(&mut self) -> Erg<Ich> {
-        let k = self.konto(MAIL, "Mails")?;
+        let k = self.konto(MAIL, t!("Mails"))?;
         let a = self.rufen(&[MAIL, SENDEN], &[("Identity/get", json!({"accountId": k, "ids": null}))])?;
         let alle = liste(&a[0]["list"]);
         let ich = alle.iter().find(|i| text(i, "email").eq_ignore_ascii_case(&self.name)).or(alle.first());
         let adresse = ich.map_or(self.name.as_str(), |i| text(i, "email")).to_string();
         if !adresse.contains('@') {
-            return Err(Fehler::Antwort("keine Mailadresse zu diesem Konto".into()));
+            return Err(Fehler::Antwort(t!("keine Mailadresse zu diesem Konto").into()));
         }
         let name = ich.map_or("", |i| text(i, "name"));
         self.name = adresse.clone();
@@ -427,7 +428,7 @@ impl Jmap {
     fn rolle(&mut self, konto: &str, rolle: &str) -> Erg<String> {
         let a = self.rufen(&[MAIL], &[("Mailbox/query", json!({"accountId": konto, "filter": {"role": rolle}}))])?;
         let id = a[0]["ids"].get(0).and_then(Value::as_str);
-        id.map(String::from).ok_or_else(|| Fehler::Fehlt("Dem Postfach fehlt ein Ordner, den es dafür braucht.".into()))
+        id.map(String::from).ok_or_else(|| Fehler::Fehlt(t!("Dem Postfach fehlt ein Ordner, den es dafür braucht.").into()))
     }
 
     fn ordner_in(&mut self, konto: &str) -> Erg<Vec<Ordner>> {
@@ -442,12 +443,12 @@ impl Jmap {
             .map(|o| {
                 // Der Server nennt sie oft englisch. Sie heißen hier wie in Outlook.
                 let (art, name) = match text(o, "role") {
-                    "inbox" => (Art::Eingang, "Posteingang"),
-                    "drafts" => (Art::Entwuerfe, "Entwürfe"),
-                    "sent" => (Art::Gesendet, "Gesendete Elemente"),
-                    "archive" => (Art::Archiv, "Archiv"),
-                    "junk" => (Art::Junk, "Junk-E-Mail"),
-                    "trash" => (Art::Geloescht, "Gelöschte Elemente"),
+                    "inbox" => (Art::Eingang, t!("Posteingang")),
+                    "drafts" => (Art::Entwuerfe, t!("Entwürfe")),
+                    "sent" => (Art::Gesendet, t!("Gesendete Elemente")),
+                    "archive" => (Art::Archiv, t!("Archiv")),
+                    "junk" => (Art::Junk, t!("Junk-E-Mail")),
+                    "trash" => (Art::Geloescht, t!("Gelöschte Elemente")),
                     _ => (Art::Eigen, text(o, "name")),
                 };
                 let o_ = Ordner {
@@ -536,7 +537,7 @@ impl Jmap {
 }
 
 fn voll(status: u32) -> Fehler {
-    Fehler::Netz(format!("Der Server ist gerade nicht erreichbar ({status})."))
+    Fehler::Netz(tf!("Der Server ist gerade nicht erreichbar ({status})."; status))
 }
 
 impl Horcht for Jmap {
@@ -546,7 +547,7 @@ impl Horcht for Jmap {
             .iter()
             .fold(self.melden.clone(), |p, (was, wert)| p.replace(was, wert));
         if pfad.is_empty() {
-            return Err(Fehler::Fehlt("Der Server meldet nichts von sich aus.".into()));
+            return Err(Fehler::Fehlt(t!("Der Server meldet nichts von sich aus.").into()));
         }
         let (mut steht, mut erg) = (false, Ok(()));
         let frage = Frage { pfad: &pfad, kopf: "Accept: text/event-stream\r\n", ..Frage::default() };
@@ -554,7 +555,7 @@ impl Horcht for Jmap {
             if status != 200 {
                 erg = Err(match status {
                     429 | 500..=599 => voll(status),
-                    _ => Fehler::Fehlt("Der Server meldet nichts von sich aus.".into()),
+                    _ => Fehler::Fehlt(t!("Der Server meldet nichts von sich aus.").into()),
                 });
                 return false;
             }
@@ -574,9 +575,9 @@ impl Horcht for Jmap {
 impl Server for Jmap {
     fn version(&self) -> String {
         let hat = |b: &str| if self.konten[b].is_string() { "ja" } else { "nein" };
-        format!(
+        tf!(
             "{}JMAP, Mails {}, Kalender {}, Räume {}, Anmeldung: {}",
-            if self.server.is_empty() { String::new() } else { format!("{} über ", self.server.replace(',', " ")) },
+            if self.server.is_empty() { String::new() } else { tf!("{} über ", self.server.replace(',', " ")) },
             hat(MAIL),
             hat(KALENDER),
             hat(PERSONEN),
@@ -595,7 +596,7 @@ impl Server for Jmap {
     }
 
     fn ordner(&mut self) -> Erg<Vec<Ordner>> {
-        let k = self.konto(MAIL, "Mails")?;
+        let k = self.konto(MAIL, t!("Mails"))?;
         self.ordner_in(&k)
     }
 
@@ -622,9 +623,9 @@ impl Server for Jmap {
 
     fn ordner_von(&mut self, adresse: &str) -> Erg<Vec<Ordner>> {
         let k = self.konto_von(adresse).map(|k| k.id.clone());
-        let k = k.ok_or_else(|| Fehler::Fehlt("Dieses Postfach ist für dich nicht freigegeben.".into()))?;
+        let k = k.ok_or_else(|| Fehler::Fehlt(t!("Dieses Postfach ist für dich nicht freigegeben.").into()))?;
         let o = self.ordner_in(&k)?;
-        if o.is_empty() { Err(Fehler::Fehlt("Dieses Postfach ist für dich nicht freigegeben.".into())) } else { Ok(o) }
+        if o.is_empty() { Err(Fehler::Fehlt(t!("Dieses Postfach ist für dich nicht freigegeben.").into())) } else { Ok(o) }
     }
 
     fn ordner_anlegen(&mut self, eltern: Option<&str>, postfach: Option<&str>, name: &str) -> Erg<()> {
@@ -638,7 +639,7 @@ impl Server for Jmap {
     fn ordner_verschieben(&mut self, id: &str, ziel: &str) -> Erg<()> {
         let ((k, _), (z, eltern)) = (self.trennen(MAIL, id)?, self.trennen(MAIL, ziel)?);
         if k != z {
-            return Err(Fehler::Fehlt("Ein Ordner lässt sich nicht in ein anderes Postfach legen.".into()));
+            return Err(Fehler::Fehlt(t!("Ein Ordner lässt sich nicht in ein anderes Postfach legen.").into()));
         }
         self.ordner_setzen(id, json!({"parentId": eltern}))
     }
@@ -745,7 +746,7 @@ impl Server for Jmap {
                 json!({"accountId": k, "ids": [id], "properties": ["from", "to", "cc", "bcc", "replyTo", "keywords", "htmlBody", "bodyValues", "attachments", ECHT, QUITTUNG], "bodyProperties": ["partId", "blobId", "type", "name", "size", "disposition", "cid"], "fetchHTMLBodyValues": true, "maxBodyValueBytes": 8 << 20}),
             )],
         )?;
-        let m = a[0]["list"].get(0).ok_or_else(|| Fehler::Fehlt("Diese Mail gibt es nicht mehr.".into()))?;
+        let m = a[0]["list"].get(0).ok_or_else(|| Fehler::Fehlt(t!("Diese Mail gibt es nicht mehr.").into()))?;
         let dabei = liste(&m["attachments"]);
         let (html, text_) = inhalt(m);
         let (text_, zu_sehen) = if html { self.bilder(&k, text_, dabei) } else { (text_, vec![]) };
@@ -793,7 +794,7 @@ impl Server for Jmap {
         let a = self.rufen(&[MAIL], &[("Email/get", json!({"accountId": k, "ids": [id], "properties": ["blobId"]}))])?;
         let blob = a[0]["list"].get(0).map_or("", |m| text(m, "blobId"));
         if blob.is_empty() {
-            return Err(Fehler::Fehlt("Diese Mail gibt es nicht mehr.".into()));
+            return Err(Fehler::Fehlt(t!("Diese Mail gibt es nicht mehr.").into()));
         }
         self.herunterladen(&k, blob)
     }
@@ -856,7 +857,7 @@ impl Server for Jmap {
     }
 
     fn termine(&mut self, von: Datum, bis: Datum) -> Erg<Vec<Eintrag>> {
-        let k = self.konto(KALENDER, "Kalender")?;
+        let k = self.konto(KALENDER, t!("Kalender"))?;
         self.termine_in(&k, von, bis)
     }
 

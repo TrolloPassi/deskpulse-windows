@@ -1,6 +1,7 @@
 //! Termine, die sich wiederholen.
 
-use crate::datum::{Datum, MONATE, WOCHENTAGE};
+use crate::datum::{Datum, monat, wochentag};
+use crate::{t, tf};
 
 /// Die Zahl vorn heißt „alle n". Wochentage zählen ab Montag, 0 bis 6.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,20 +46,20 @@ impl Art {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Taeglich => "Täglich",
-            Self::Arbeitstage => "Jeden Arbeitstag",
-            Self::Woechentlich => "Wöchentlich",
-            Self::Monatlich => "Monatlich",
-            Self::Jaehrlich => "Jährlich",
+            Self::Taeglich => t!("Täglich"),
+            Self::Arbeitstage => t!("Jeden Arbeitstag"),
+            Self::Woechentlich => t!("Wöchentlich"),
+            Self::Monatlich => t!("Monatlich"),
+            Self::Jaehrlich => t!("Jährlich"),
         }
     }
 
     /// Wonach „alle wie viele" fragt. Nichts, wenn es nur einen Abstand gibt.
     pub fn einheit(self) -> Option<&'static str> {
         match self {
-            Self::Taeglich => Some("Alle wie viele Tage"),
-            Self::Woechentlich => Some("Alle wie viele Wochen"),
-            Self::Monatlich => Some("Alle wie viele Monate"),
+            Self::Taeglich => Some(t!("Alle wie viele Tage")),
+            Self::Woechentlich => Some(t!("Alle wie viele Wochen")),
+            Self::Monatlich => Some(t!("Alle wie viele Monate")),
             Self::Arbeitstage | Self::Jaehrlich => None,
         }
     }
@@ -67,14 +68,14 @@ impl Art {
     pub fn serie(self, beginn: Datum, alle: u32, bis: Option<Datum>) -> Result<Serie, &'static str> {
         let (_, monat, tag) = beginn.teile();
         if !(1..=99).contains(&alle) {
-            return Err("Der Abstand muss zwischen 1 und 99 liegen.");
+            return Err(t!("Der Abstand muss zwischen 1 und 99 liegen."));
         }
         if bis.is_some_and(|b| b < beginn) {
-            return Err("Die Serie endet vor dem ersten Termin.");
+            return Err(t!("Die Serie endet vor dem ersten Termin."));
         }
         let takt = match self {
             Self::Taeglich => Takt::Tage(alle),
-            Self::Arbeitstage if beginn.wochentag() > 4 => return Err("Der erste Termin muss ein Arbeitstag sein."),
+            Self::Arbeitstage if beginn.wochentag() > 4 => return Err(t!("Der erste Termin muss ein Arbeitstag sein.")),
             Self::Arbeitstage => Takt::Wochen(1, (0..5).collect()),
             Self::Woechentlich => Takt::Wochen(alle, vec![beginn.wochentag()]),
             Self::Monatlich => Takt::Monate(alle, tag),
@@ -92,7 +93,7 @@ fn aufzaehlen(teile: &[&str]) -> String {
     match teile {
         [] => String::new(),
         [einer] => (*einer).into(),
-        [vorn @ .., hinten] => format!("{} und {hinten}", vorn.join(", ")),
+        [vorn @ .., hinten] => tf!("{} und {hinten}", vorn.join(", "); hinten),
     }
 }
 
@@ -136,27 +137,28 @@ impl Serie {
 
     /// „Alle 2 Wochen am Mittwoch, bis 3.2.2027"
     pub fn text(&self) -> String {
-        let alle = |n: u32, einer: &str, viele: &str| if n < 2 { einer.to_string() } else { format!("Alle {n} {viele}") };
+        let alle = |n: u32, einer: &str, viele: &str| if n < 2 { einer.to_string() } else { tf!("Alle {n} {viele}"; n, viele) };
         let wann = match &self.takt {
-            Takt::Tage(n) => alle(*n, "Jeden Tag", "Tage"),
-            Takt::Wochen(1, t) if *t == [0, 1, 2, 3, 4] => "Jeden Arbeitstag".into(),
+            Takt::Tage(n) => alle(*n, t!("Jeden Tag"), t!("Tage")),
+            Takt::Wochen(1, t) if *t == [0, 1, 2, 3, 4] => t!("Jeden Arbeitstag").into(),
             Takt::Wochen(n, t) => {
-                let namen: Vec<&str> = t.iter().filter_map(|t| WOCHENTAGE.get(*t).copied()).collect();
-                format!("{} am {}", alle(*n, "Jede Woche", "Wochen"), aufzaehlen(&namen))
+                let namen: Vec<&str> = t.iter().filter(|t| **t < 7).map(|t| wochentag(*t)).collect();
+                tf!("{} am {}", alle(*n, t!("Jede Woche"), t!("Wochen")), aufzaehlen(&namen))
             }
-            Takt::Monate(n, t) => format!("{} am {t}.", alle(*n, "Jeden Monat", "Monate")),
+            Takt::Monate(n, t) => tf!("{} am {t}.", alle(*n, t!("Jeden Monat"), t!("Monate")); t),
             Takt::MonateAm(n, wie, w) => {
                 let wie = ["ersten", "zweiten", "dritten", "vierten"].get(*wie as usize - 1).unwrap_or(&"letzten");
-                format!("{} am {wie} {}", alle(*n, "Jeden Monat", "Monate"), WOCHENTAGE.get(*w).unwrap_or(&"Tag"))
+                let (wie, tag) = (t!(wie), if *w < 7 { wochentag(*w) } else { t!("Tag") });
+                tf!("{} am {wie} {}", alle(*n, t!("Jeden Monat"), t!("Monate")), tag; wie)
             }
-            Takt::Jahre(m, t) => format!("Jedes Jahr am {t}. {}", MONATE.get(*m as usize - 1).unwrap_or(&"")),
-            Takt::Anders => "Wiederholt sich".into(),
+            Takt::Jahre(m, t) => tf!("Jedes Jahr am {t}. {}", if (1..=12).contains(m) { monat(*m) } else { "" }; t),
+            Takt::Anders => t!("Wiederholt sich").into(),
         };
         match self.ende {
             Ende::Nie => wann,
-            Ende::Am(d) => format!("{wann}, bis {d}"),
-            Ende::Nach(1) => format!("{wann}, einmal"),
-            Ende::Nach(n) => format!("{wann}, {n}-mal"),
+            Ende::Am(d) => tf!("{wann}, bis {d}"; wann, d),
+            Ende::Nach(1) => tf!("{wann}, einmal"; wann),
+            Ende::Nach(n) => tf!("{wann}, {n}-mal"; wann, n),
         }
     }
 }

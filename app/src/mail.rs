@@ -20,7 +20,7 @@ use base64::Engine as _;
 use deskpulse_kern::{
     blaettern::{Geladen, SEITE},
     datei::{ausfuehrbar, sauberer_name},
-    datum::{Datum, WOCHENTAGE, uhr, uhr_lesen},
+    datum::{Datum, uhr, uhr_lesen, wochentag, wochentag_kurz},
     demo,
     einstellungen::BAUSTEINE,
     farbe::Farbe,
@@ -38,6 +38,7 @@ use deskpulse_kern::{
     suche::{self, setzen},
     text::zeigbar,
 };
+use deskpulse_kern::{t, tf};
 use deskpulse_konto::{
     Abwesend, Ausgang, Brief, Fehler, Kontakt, KontaktTat, Person, anzeige,
     termin::{self, Frage, Umfang},
@@ -211,13 +212,13 @@ impl Tun {
             Self::KategorieWahl => "Kategorien, Auswahl zeigen",
             Self::Kategorie(..) | Self::KategorienWeg => "Knopf Kategorie",
             Self::AlsAnhang => "Als Anhang weiterleiten",
-            Self::Drucken => "Drucken",
+            Self::Drucken => t!("Drucken"),
             Self::TextKopieren => "Text kopieren",
             Self::TextMarkieren => "Text markieren",
             Self::Zusagen(_) => "Knopf Einladung beantworten",
             Self::AlleGelesen(_) => "Alle als gelesen",
-            Self::OrdnerLeeren(_) => "Knopf Ordner leeren",
-            Self::OrdnerLeer(_) => "Knopf Ordner wirklich leeren",
+            Self::OrdnerLeeren(_) => t!("Knopf Ordner leeren"),
+            Self::OrdnerLeer(_) => t!("Knopf Ordner wirklich leeren"),
         }
     }
 }
@@ -433,7 +434,7 @@ fn ungewiss(f: &Fehler) -> bool {
 
 /// Hängt an der Rückfrage vor dem Löschen.
 fn fuer_alle(postfach: Option<&str>) -> String {
-    postfach.map_or(String::new(), |p| format!(", für alle in „{p}“"))
+    postfach.map_or(String::new(), |p| tf!(", für alle in „{p}“"; p))
 }
 
 /// Mails, die gerade mit der Maus gezogen werden.
@@ -703,8 +704,8 @@ impl MailSeite {
     pub fn neu(postfach: Postfach, draht: Option<Draht>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let echt = draht.is_some();
         let suche = cx.new(|cx| {
-            let mut s = InputState::new(window, cx).placeholder("Alle Mails durchsuchen");
-            s.set_accessibility(InputAccessibility::new(Some(Role::SearchInput)).with_label(Some("Mails suchen".into())));
+            let mut s = InputState::new(window, cx).placeholder(t!("Alle Mails durchsuchen"));
+            s.set_accessibility(InputAccessibility::new(Some(Role::SearchInput)).with_label(Some(t!("Mails suchen").into())));
             feld::mit_menue(&mut s, cx);
             s
         });
@@ -839,9 +840,9 @@ impl MailSeite {
         let heute = zeit::heute(zeit::windows_zone);
         let wann = zeit.map(|z| {
             let uhr = uhr(z.minute);
-            if z.tag == heute { format!(", Stand {uhr} Uhr") } else { format!(", Stand {}, {uhr} Uhr", z.tag.lang()) }
+            if z.tag == heute { tf!(", Stand {uhr} Uhr"; uhr) } else { tf!(", Stand {}, {uhr} Uhr", z.tag.lang(); uhr) }
         });
-        self.ohne = Some((format!("Ohne Verbindung{}", wann.unwrap_or_default()), grund));
+        self.ohne = Some((tf!("Ohne Verbindung{}", wann.unwrap_or_default()), grund));
         (self.stand, self.wieder) = (Stand::Da, true);
         self.lesen_anwenden();
         cx.notify();
@@ -1066,7 +1067,7 @@ impl MailSeite {
                 }
                 None => {
                     self.entwurf_holt = None;
-                    self.melden("Der Entwurf ließ sich nicht holen. Vielleicht ist er schon verschickt.", false, cx);
+                    self.melden(t!("Der Entwurf ließ sich nicht holen. Vielleicht ist er schon verschickt."), false, cx);
                 }
             }
         }
@@ -1131,7 +1132,7 @@ impl MailSeite {
         let neu = erg.as_ref().ok().and_then(Clone::clone);
         let abgelehnt = matches!(erg, Err(Fehler::Abgelehnt(..) | Fehler::Fehlt(_)));
         if let Err(f) = &erg {
-            self.melden(format!("Das ging nicht, es ist wieder wie vorher. {}", f.text()), false, cx);
+            self.melden(tf!("Das ging nicht, es ist wieder wie vorher. {}", f.text()), false, cx);
         }
         if let Some(o) = self.postfach.bestaetigt(s, erg.map_err(|_| ())) {
             if self.geladen.contains_key(&o) {
@@ -1170,11 +1171,11 @@ impl MailSeite {
 
     pub fn anhang_zeigen(&mut self, a: Anhang, cx: &mut Context<Self>) {
         if self.draht.is_none() {
-            return self.melden("In der Demo gibt es keine echten Dateien.", false, cx);
+            return self.melden(t!("In der Demo gibt es keine echten Dateien."), false, cx);
         }
         if ausfuehrbar(&a.name) {
             return self.melden(
-                "Diese Art Datei kann deinem PC schaden. Speichere sie, wenn du dem Absender vertraust.",
+                t!("Diese Art Datei kann deinem PC schaden. Speichere sie, wenn du dem Absender vertraust."),
                 false,
                 cx,
             );
@@ -1194,9 +1195,9 @@ impl MailSeite {
     /// Fragt erst, wohin. Bei mehreren nur nach dem Ordner.
     fn anhaenge_speichern(&mut self, welche: Vec<Anhang>, cx: &mut Context<Self>) {
         if self.draht.is_none() {
-            return self.melden("In der Demo gibt es keine echten Dateien.", false, cx);
+            return self.melden(t!("In der Demo gibt es keine echten Dateien."), false, cx);
         }
-        let ordner = std::env::var_os("USERPROFILE").map_or(PathBuf::from("."), |p| PathBuf::from(p).join("Downloads"));
+        let ordner = std::env::var_os("USERPROFILE").map_or(PathBuf::from("."), |p| PathBuf::from(p).join(t!("Downloads")));
         if let [a] = &welche[..] {
             let (a, frage) = (a.clone(), draussen::speicherort(&ordner, &sauberer_name(&a.name), cx));
             cx.spawn(async move |this, cx| {
@@ -1243,23 +1244,23 @@ impl MailSeite {
                 (Some(stelle), Ok(p)) => stelle.1 = Some(p),
                 (Some(_), Err(f)) => {
                     self.entwurf_holt = None;
-                    self.melden(format!("Der Entwurf bleibt, wie er ist. „{}“ kam nicht an. {f}", h.name), false, cx);
+                    self.melden(tf!("Der Entwurf bleibt, wie er ist. „{}“ kam nicht an. {f}", h.name; f), false, cx);
                 }
             }
             return cx.notify();
         }
         match erg {
-            Ok(p) if h.ziel.is_some() => self.melden(format!("Gespeichert: {}", p.display()), false, cx),
+            Ok(p) if h.ziel.is_some() => self.melden(tf!("Gespeichert: {}", p.display()), false, cx),
             Ok(p) => {
                 self.offene_anhaenge.insert(h.id, p.clone());
                 self.zeigen(p, cx);
             }
-            Err(f) => self.melden(format!("„{}“ kam nicht an. {f}", h.name), false, cx),
+            Err(f) => self.melden(tf!("„{}“ kam nicht an. {f}", h.name; f), false, cx),
         }
     }
 
     fn zeigen(&mut self, p: PathBuf, cx: &mut Context<Self>) {
-        self.melden(format!("„{}“ wird geöffnet.", dateiname(&p)), false, cx);
+        self.melden(tf!("„{}“ wird geöffnet.", dateiname(&p)), false, cx);
         // Windows sucht das Programm manchmal eine Weile, das Fenster soll nicht so lange stehen.
         let auf = cx.background_executor().spawn(async move { datei::oeffnen(&p).err().map(|e| e.to_string()) });
         cx.spawn(async move |this, cx| {
@@ -1305,10 +1306,10 @@ impl MailSeite {
                         e.meine = zusage;
                     }
                 });
-                let demo = if demo { " Die Demo verschickt nichts wirklich." } else { "" };
-                self.melden(format!("Antwort gesendet: {}.{demo}", zusage_text(zusage)), false, cx);
+                let demo = if demo { t!(" Die Demo verschickt nichts wirklich.") } else { "" };
+                self.melden(tf!("Antwort gesendet: {}.{demo}", zusage_text(zusage); demo), false, cx);
             }
-            Err(f) => self.melden(format!("Die Antwort ging nicht hinaus. {}", f.text()), false, cx),
+            Err(f) => self.melden(tf!("Die Antwort ging nicht hinaus. {}", f.text()), false, cx),
         }
     }
 
@@ -1320,7 +1321,7 @@ impl MailSeite {
         let Some(m) = self.postfach.offene().filter(|_| self.schreiben.is_none() && self.adressbuch.is_none()) else { return };
         let m_betreff = m.betreff.clone();
         let inhalt = match &m.inhalt {
-            Inhalt::Fehlt | Inhalt::Fehler(_) => return self.melden("Die Mail ist noch nicht da.", false, cx),
+            Inhalt::Fehlt | Inhalt::Fehler(_) => return self.melden(t!("Die Mail ist noch nicht da."), false, cx),
             Inhalt::Text(t) => html::aus_text(t),
             Inhalt::Html(h) if self.ist_junk() => html::vereinfachen(h),
             Inhalt::Html(h) => h.clone(),
@@ -1329,11 +1330,11 @@ impl MailSeite {
         let von = if m.adresse.is_empty() { m.von.clone() } else { format!("{} <{}>", m.von, m.adresse) };
         let anhaenge = m.anhaenge.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join("; ");
         let zeilen = [
-            ("Von", von),
-            ("Gesendet", format!("{}, {}", m.tag, m.uhr)),
-            ("An", leute(&m.an)),
-            ("Cc", leute(&m.cc)),
-            ("Anhänge", anhaenge),
+            (t!("Von"), von),
+            (t!("Gesendet"), format!("{}, {}", m.tag, m.uhr)),
+            (t!("An"), leute(&m.an)),
+            (t!("Cc"), leute(&m.cc)),
+            (t!("Anhänge"), anhaenge),
         ];
         let seite = Seite {
             html: html::druckseite(&m.betreff, &zeilen, &inhalt, self.bilder),
@@ -1392,7 +1393,7 @@ impl MailSeite {
             Meldung::Fertig => {
                 d.bereit = true;
                 if d.browser.als_pdf(melden.clone()).is_err() {
-                    d.hinweis = Some(OHNE);
+                    d.hinweis = Some(t!(OHNE));
                 }
             }
             Meldung::Pdf(pdf) => {
@@ -1404,7 +1405,7 @@ impl MailSeite {
                         d.holt = None;
                         match heft {
                             Ok(h) => d.heft = Some(Arc::new(h)),
-                            Err(_) => d.hinweis = Some(OHNE),
+                            Err(_) => d.hinweis = Some(t!(OHNE)),
                         }
                         cx.notify();
                     });
@@ -1412,7 +1413,7 @@ impl MailSeite {
             }
             Meldung::Fehler(_) | Meldung::Weg => {
                 self.druck_weg(cx);
-                self.melden("Drucken geht auf diesem PC gerade nicht.", false, cx);
+                self.melden(t!("Drucken geht auf diesem PC gerade nicht."), false, cx);
             }
             _ => return,
         }
@@ -1423,7 +1424,7 @@ impl MailSeite {
     fn druck_ab(&mut self, cx: &mut Context<Self>) {
         let Some(d) = self.druck.as_ref().filter(|d| d.bereit) else { return };
         if !draussen::gesperrt() && d.browser.drucken().is_err() {
-            self.melden("Drucken geht auf diesem PC gerade nicht.", false, cx);
+            self.melden(t!("Drucken geht auf diesem PC gerade nicht."), false, cx);
         }
     }
 
@@ -1500,7 +1501,7 @@ impl MailSeite {
                             cx.drop_image(alt, Some(window));
                         }
                     }
-                    Err(_) => d.hinweis = Some("Diese Seite lässt sich nicht zeigen. Drucken kannst du trotzdem."),
+                    Err(_) => d.hinweis = Some(t!("Diese Seite lässt sich nicht zeigen. Drucken kannst du trotzdem.")),
                 }
                 cx.notify();
             });
@@ -1524,7 +1525,7 @@ impl MailSeite {
                 div()
                     .id("druck-papier")
                     .role(Role::Image)
-                    .aria_label(format!("Seite {} von {seiten}", d.seite + 1))
+                    .aria_label(tf!("Seite {} von {seiten}", d.seite + 1; seiten))
                     .flex_none()
                     .w(px(breit))
                     .h(px(hoch))
@@ -1532,9 +1533,8 @@ impl MailSeite {
                     .border_color(s.hauch(0.32))
                     .child(img(ImageSource::Render(b.clone())).size_full())
             }
-            None => {
-                satz("druck-warten", d.hinweis.unwrap_or("Die Vorschau kommt gleich."), SCHRIFT_BODY, s.soft).pt(px(ABSTAND_XL))
-            }
+            None => satz("druck-warten", d.hinweis.unwrap_or(t!("Die Vorschau kommt gleich.")), SCHRIFT_BODY, s.soft)
+                .pt(px(ABSTAND_XL)),
         };
         let blaettern = |id, z, name, taste, um: i32| {
             band_knopf(id, z, name, taste, false, cx).on_click(cx.listener(move |this, _, _, cx| {
@@ -1563,19 +1563,19 @@ impl MailSeite {
                             .child(ueberschrift("druck-titel", d.betreff.clone(), SCHRIFT_SECTION, 1).truncate())
                     })
                     .when(seiten > 1, |x| {
-                        x.child(blaettern("druck-vor", zeichen::LINKS, "Vorige Seite", "Bild auf", -1))
+                        x.child(blaettern("druck-vor", zeichen::LINKS, t!("Vorige Seite"), t!("Bild auf"), -1))
                             .child(
-                                satz("druck-seite", format!("{} von {seiten}", d.seite + 1), SCHRIFT_SECONDARY, s.ink)
+                                satz("druck-seite", tf!("{} von {seiten}", d.seite + 1; seiten), SCHRIFT_SECONDARY, s.ink)
                                     .flex_none(),
                             )
-                            .child(blaettern("druck-nach", zeichen::RECHTS, "Nächste Seite", "Bild ab", 1))
+                            .child(blaettern("druck-nach", zeichen::RECHTS, t!("Nächste Seite"), t!("Bild ab"), 1))
                     })
                     .child(
-                        knopf("druck-zu", "Schließen", Art::Ruhig, cx)
+                        knopf("druck-zu", t!("Schließen"), Art::Ruhig, cx)
                             .on_click(cx.listener(|this, _, window, cx| this.druck_zu(window, cx))),
                     )
                     .child(
-                        knopf("druck-ab", "Drucken", Art::Voll, cx)
+                        knopf("druck-ab", t!("Drucken"), Art::Voll, cx)
                             .when(!d.bereit, |b| b.opacity(0.5))
                             .on_click(cx.listener(|this, _, _, cx| this.druck_ab(cx))),
                     ),
@@ -1598,11 +1598,11 @@ impl MailSeite {
     fn anhang_menue(&mut self, i: usize, ort: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let mehrere = self.postfach.offene().is_some_and(|m| m.anhaenge.len() > 1);
         let mut p = vec![
-            Punkt::neu(zeichen::OEFFNEN, "Öffnen", "", Tun::AnhangOeffnen(i)),
-            Punkt::neu(zeichen::SPEICHERN, "Speichern unter …", "", Tun::AnhangSpeichern(i)),
+            Punkt::neu(zeichen::OEFFNEN, t!("Öffnen"), "", Tun::AnhangOeffnen(i)),
+            Punkt::neu(zeichen::SPEICHERN, t!("Speichern unter …"), "", Tun::AnhangSpeichern(i)),
         ];
         if mehrere {
-            p.push(Punkt::neu(zeichen::SPEICHERN, "Alle speichern …", "", Tun::AlleSpeichern));
+            p.push(Punkt::neu(zeichen::SPEICHERN, t!("Alle speichern …"), "", Tun::AlleSpeichern));
         }
         self.menue_auf(ort, p, window, cx);
     }
@@ -1624,7 +1624,7 @@ impl MailSeite {
             }
             let Some(z) = self.postfach.zeile_mit(id) else {
                 return self.melden(
-                    "Diese Mail liegt nicht mehr dort, wo sie war. Such sie, dann kannst du antworten.",
+                    t!("Diese Mail liegt nicht mehr dort, wo sie war. Such sie, dann kannst du antworten."),
                     false,
                     cx,
                 );
@@ -1689,7 +1689,7 @@ impl MailSeite {
         }
         let nichts = |grund: &str| Some(Auskunft { info: String::new(), zeiten: Err(grund.into()) });
         let auskunft = if !wer.adresse.contains('@') {
-            nichts("Zu diesem Namen gibt es keine Mailadresse.")
+            nichts(t!("Zu diesem Namen gibt es keine Mailadresse."))
         } else if self.draht.is_some() {
             self.holen(Auftrag::Person(wer.adresse.clone()));
             None
@@ -1701,13 +1701,13 @@ impl MailSeite {
 
     fn kopieren(&mut self, adresse: &str, cx: &mut Context<Self>) {
         if !adresse.contains('@') {
-            return self.melden("Zu diesem Namen gibt es keine Mailadresse.", false, cx);
+            return self.melden(t!("Zu diesem Namen gibt es keine Mailadresse."), false, cx);
         }
         draussen::kopieren(adresse.to_string(), cx);
         if let Some(p) = self.person.as_mut().filter(|p| p.wer.adresse == adresse) {
             p.kopiert = true;
         }
-        self.melden("Mailadresse kopiert.", false, cx);
+        self.melden(t!("Mailadresse kopiert."), false, cx);
     }
 
     fn adressbuch_oeffnen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1718,7 +1718,7 @@ impl MailSeite {
         }
         self.schreiben_beenden(window, cx);
         self.person = None;
-        let suche = eingabe("Adressbuch durchsuchen", "", "Name, Abteilung oder Mailadresse", window, cx);
+        let suche = eingabe(t!("Adressbuch durchsuchen"), "", t!("Name, Abteilung oder Mailadresse"), window, cx);
         let abo = cx.subscribe_in(&suche, window, |this, suche, e, window, cx| {
             if let InputEvent::Change = e {
                 let text = suche.read(cx).value().trim().to_string();
@@ -1862,7 +1862,7 @@ impl MailSeite {
     }
 
     pub fn kontakt_vor_dem_schliessen(&mut self, cx: &mut Context<Self>) {
-        self.melden("Der Kontakt ist noch nicht gespeichert. Schließt du DeskPulse noch einmal, ist er weg.", false, cx);
+        self.melden(t!("Der Kontakt ist noch nicht gespeichert. Schließt du DeskPulse noch einmal, ist er weg."), false, cx);
     }
 
     pub fn leute_da(&mut self, text: &str, erg: Result<Vec<Person>, Fehler>, cx: &mut Context<Self>) {
@@ -1921,9 +1921,9 @@ impl MailSeite {
             Ok(a) => self.abwesend = a,
             Err(f) if geaendert => {
                 let was = if ungewiss(&f) {
-                    "Vielleicht ist die automatische Antwort trotzdem geändert."
+                    t!("Vielleicht ist die automatische Antwort trotzdem geändert.")
                 } else {
-                    "Die automatische Antwort ist noch wie vorher."
+                    t!("Die automatische Antwort ist noch wie vorher.")
                 };
                 self.melden(format!("{was} {}", f.text()), false, cx);
             }
@@ -2042,16 +2042,20 @@ impl MailSeite {
     fn suche_eingrenzen(&mut self, art: Such, window: &mut Window, cx: &mut Context<Self>) {
         let (text, f) = (self.suche.read(cx).value().to_string(), self.postfach.frage().clone());
         let heute = self.postfach.heute();
-        const ZEIT: [&str; 3] = ["ab:", "seit:", "bis:"];
-        let schalter = |an: bool, was: &'static str| setzen(&text, &[was], if an { "" } else { was });
+        const ZEIT: [&str; 5] = suche::ZEIT;
+        // Auf Englisch steht der Tag so da, dass er ohne Leerzeichen auskommt.
+        let tag = |d: Datum| if deskpulse_kern::sprache::englisch() { d.iso() } else { d.to_string() };
+        let schalter = |an: bool, was: &'static str| setzen(&text, &[was, t!(was)], if an { "" } else { t!(was) });
         let neu = match art {
-            Such::Von => setzen(&text, &[], "von:"),
-            Such::Betreff => setzen(&text, &[], "betreff:"),
+            Such::Von => setzen(&text, &[], t!("von:")),
+            Such::Betreff => setzen(&text, &[], t!("betreff:")),
             Such::Anhang => schalter(f.anhang, suche::ANHANG),
             Such::Hier => schalter(f.hier, suche::HIER),
             Such::Tage(n) if f.ab == Some(heute + -n) && f.bis.is_none() => setzen(&text, &ZEIT, ""),
-            Such::Tage(n) => setzen(&text, &ZEIT, &format!("ab:{}", heute + -n)),
-            Such::Zeitraum => setzen(&text, &ZEIT, &format!("ab:{} bis:{heute}", heute.monatsanfang())),
+            Such::Tage(n) => setzen(&text, &ZEIT, &format!("{}{}", t!("ab:"), tag(heute + -n))),
+            Such::Zeitraum => {
+                setzen(&text, &ZEIT, &format!("{}{} {}{}", t!("ab:"), tag(heute.monatsanfang()), t!("bis:"), tag(heute)))
+            }
         };
         self.suche_setzen(neu, window, cx);
     }
@@ -2061,14 +2065,14 @@ impl MailSeite {
         let an = |an: bool| if an { zeichen::HAKEN } else { zeichen::LEER };
         let tage = |n: i32| an(f.ab == Some(heute + -n) && f.bis.is_none());
         let p = vec![
-            Punkt::neu(an(!f.von.is_empty()), "Von …", "von:", Tun::Suchen(Such::Von)),
-            Punkt::neu(an(!f.betreff.is_empty()), "Im Betreff …", "betreff:", Tun::Suchen(Such::Betreff)),
-            Punkt::neu(an(f.anhang), "Mit Anhang", "", Tun::Suchen(Such::Anhang)),
-            Punkt::neu(an(f.hier), "Nur in diesem Ordner", "", Tun::Suchen(Such::Hier)),
-            Punkt::neu(tage(7), "Letzte 7 Tage", "", Tun::Suchen(Such::Tage(7))),
-            Punkt::neu(tage(30), "Letzte 30 Tage", "", Tun::Suchen(Such::Tage(30))),
-            Punkt::neu(tage(365), "Letztes Jahr", "", Tun::Suchen(Such::Tage(365))),
-            Punkt::neu(an(f.bis.is_some()), "Von Tag bis Tag …", "ab: bis:", Tun::Suchen(Such::Zeitraum)),
+            Punkt::neu(an(!f.von.is_empty()), t!("Von …"), t!("von:"), Tun::Suchen(Such::Von)),
+            Punkt::neu(an(!f.betreff.is_empty()), t!("Im Betreff …"), t!("betreff:"), Tun::Suchen(Such::Betreff)),
+            Punkt::neu(an(f.anhang), t!("Mit Anhang"), "", Tun::Suchen(Such::Anhang)),
+            Punkt::neu(an(f.hier), t!("Nur in diesem Ordner"), "", Tun::Suchen(Such::Hier)),
+            Punkt::neu(tage(7), t!("Letzte 7 Tage"), "", Tun::Suchen(Such::Tage(7))),
+            Punkt::neu(tage(30), t!("Letzte 30 Tage"), "", Tun::Suchen(Such::Tage(30))),
+            Punkt::neu(tage(365), t!("Letztes Jahr"), "", Tun::Suchen(Such::Tage(365))),
+            Punkt::neu(an(f.bis.is_some()), t!("Von Tag bis Tag …"), t!("ab: bis:"), Tun::Suchen(Such::Zeitraum)),
         ];
         let ort = window.mouse_position();
         self.menue_auf(point(ort.x, ort.y.max(px(84.))), p, window, cx);
@@ -2140,7 +2144,7 @@ impl MailSeite {
         // Gestalten und Kopieren gehen auch ohne Verbindung.
         let nur_hier = matches!(tun, Tun::Gestalten(_) | Tun::Punkte | Tun::GestaltWahl | Tun::TextKopieren | Tun::TextMarkieren);
         if self.draht.is_some() && self.stand != Stand::Da && !nur_hier {
-            return self.melden("Das geht erst, wenn die Verbindung steht.", false, cx);
+            return self.melden(t!("Das geht erst, wenn die Verbindung steht."), false, cx);
         }
         let aendert = matches!(
             tun,
@@ -2171,35 +2175,35 @@ impl MailSeite {
                 | Tun::OrdnerLeer(_)
         );
         if aendert && self.ohne.is_some() {
-            return self.melden(NUR_LESEN, false, cx);
+            return self.melden(t!(NUR_LESEN), false, cx);
         }
         // Alles andere gilt der Mail dahinter, die soll man dabei sehen.
         if self.druck.is_some() && tun != Tun::Drucken {
             self.druck_zu(window, cx);
         }
         let gewaehlt = self.postfach.ausgewaehlt();
-        protokoll::anzahl("Mails", tun.name(), gewaehlt.len());
+        protokoll::anzahl(t!("Mails"), tun.name(), gewaehlt.len());
         match tun {
             Tun::Neu => {
                 let e = self.postfach.leerer_entwurf();
-                self.schreiben_beginnen("Neue E-Mail", e, window, cx);
+                self.schreiben_beginnen(t!("Neue E-Mail"), e, window, cx);
             }
             Tun::Antwort(art) => {
                 if self.schreiben.is_some() {
                     return;
                 }
                 if self.postfach.mehrere().is_some() {
-                    return self.melden("Dafür bitte nur eine Mail auswählen.", false, cx);
+                    return self.melden(t!("Dafür bitte nur eine Mail auswählen."), false, cx);
                 }
                 // Vorher weiß die App nicht, an wen die Antwort geht.
                 let fehlt = |m: &Mail| matches!(m.inhalt, Inhalt::Fehlt | Inhalt::Fehler(_));
                 if self.draht.is_some() && art != Antwort::Weiter && self.postfach.offene().is_some_and(fehlt) {
                     self.inhalt_holen();
                     self.antwort_wartet = self.postfach.offene().map(|m| (m.id.clone(), art));
-                    return self.melden("Die Antwort geht auf, sobald die Mail geladen ist.", false, cx);
+                    return self.melden(t!("Die Antwort geht auf, sobald die Mail geladen ist."), false, cx);
                 }
                 if let Some(e) = self.postfach.antwort(art) {
-                    let titel = if art == Antwort::Weiter { "Weiterleiten" } else { "Antworten" };
+                    let titel = if art == Antwort::Weiter { t!("Weiterleiten") } else { t!("Antworten") };
                     self.schreiben_beginnen(titel, e, window, cx);
                 }
             }
@@ -2209,19 +2213,19 @@ impl MailSeite {
             Tun::GestaltWahl => {
                 let stile = self.schreiben.as_ref().map_or_else(Default::default, |s| s.stile);
                 let je = |(z, name, taste, stil): (&'static str, &'static str, &'static str, gestalt::Stil)| {
-                    Punkt::neu(z, name, if stile[stil as usize] { "An" } else { taste }, Tun::Gestalten(stil))
+                    Punkt::neu(z, name, if stile[stil as usize] { t!("An") } else { taste }, Tun::Gestalten(stil))
                 };
-                let mut p: Vec<_> = GESTALTEN.into_iter().map(je).collect();
-                p.push(Punkt::neu(zeichen::LISTE, "Liste", "", Tun::Punkte));
-                p.push(Punkt::neu(zeichen::FARBE, "Farbe und Größe …", "", Tun::FarbWahl));
-                p.push(Punkt::neu(zeichen::SPRECHEN, "Textbausteine …", "", Tun::BausteinWahl));
+                let mut p: Vec<_> = GESTALTEN.into_iter().map(|(z, n, k, s)| (z, t!(n), t!(k), s)).map(je).collect();
+                p.push(Punkt::neu(zeichen::LISTE, t!("Liste"), "", Tun::Punkte));
+                p.push(Punkt::neu(zeichen::FARBE, t!("Farbe und Größe …"), "", Tun::FarbWahl));
+                p.push(Punkt::neu(zeichen::SPRECHEN, t!("Textbausteine …"), "", Tun::BausteinWahl));
                 self.menue_auf(window.mouse_position(), p, window, cx);
             }
             Tun::EigenesFenster => self.eigenes_fenster(window, cx),
             Tun::SendeWahl => {
                 let Some(s) = &self.schreiben else { return };
                 let haken = |an: bool| if an { zeichen::HAKEN } else { zeichen::LEER };
-                let mut p = vec![Punkt::neu(haken(s.quittung), "Lesebestätigung anfordern", "", Tun::Quittung)];
+                let mut p = vec![Punkt::neu(haken(s.quittung), t!("Lesebestätigung anfordern"), "", Tun::Quittung)];
                 let zeiten = frei::sendezeiten(self.jetzt());
                 p.extend(
                     zeiten.into_iter().map(|(name, z)| {
@@ -2229,7 +2233,7 @@ impl MailSeite {
                     }),
                 );
                 if s.spaeter.is_some() {
-                    p.push(Punkt::neu(zeichen::SENDEN, "Doch gleich senden", "", Tun::Spaeter(None)));
+                    p.push(Punkt::neu(zeichen::SENDEN, t!("Doch gleich senden"), "", Tun::Spaeter(None)));
                 }
                 self.menue_auf(window.mouse_position() + point(px(0.), px(36.)), p, window, cx);
             }
@@ -2241,7 +2245,7 @@ impl MailSeite {
             }
             Tun::Spaeter(wann) => {
                 let felder = wann.map(|(t, m)| {
-                    [eingabe("Senden am", &t.to_string(), "", window, cx), eingabe("Senden um", &uhr(m), "", window, cx)]
+                    [eingabe(t!("Senden am"), &t.to_string(), "", window, cx), eingabe(t!("Senden um"), &uhr(m), "", window, cx)]
                 });
                 if let Some(s) = &mut self.schreiben {
                     s.spaeter = felder;
@@ -2252,9 +2256,9 @@ impl MailSeite {
                 let n = self.postfach.als_junk(&gewaehlt, ja);
                 self.geaendert(cx);
                 let text = match (ja, n) {
-                    (_, 0) => return self.melden("Dafür gibt es hier keinen Junk-Ordner.", false, cx),
-                    (true, _) => "Liegt im Junk-Ordner. Weitere Mails von dort kommen auch dorthin.",
-                    (false, _) => "Liegt wieder im Posteingang. Der Absender ist nicht mehr gesperrt.",
+                    (_, 0) => return self.melden(t!("Dafür gibt es hier keinen Junk-Ordner."), false, cx),
+                    (true, _) => t!("Liegt im Junk-Ordner. Weitere Mails von dort kommen auch dorthin."),
+                    (false, _) => t!("Liegt wieder im Posteingang. Der Absender ist nicht mehr gesperrt."),
                 };
                 self.melden(text, true, cx);
             }
@@ -2263,10 +2267,10 @@ impl MailSeite {
                 let mut p: Vec<_> =
                     namen.map(|(i, (n, _))| Punkt::neu(zeichen::SPRECHEN, n.clone(), "", Tun::Baustein(i))).collect();
                 let auswahl = self.schreiben.as_ref().is_some_and(|s| !s.text.read(cx).selected_range().is_empty());
-                let text = if auswahl { "Auswahl als Baustein merken" } else { "Diesen Text als Baustein merken" };
+                let text = if auswahl { t!("Auswahl als Baustein merken") } else { t!("Diesen Text als Baustein merken") };
                 p.push(Punkt::neu(zeichen::NEU, text, "", Tun::BausteinMerken));
                 if !self.bausteine.is_empty() {
-                    p.push(Punkt::neu(zeichen::LOESCHEN, "Baustein löschen …", "", Tun::BausteinWegWahl));
+                    p.push(Punkt::neu(zeichen::LOESCHEN, t!("Baustein löschen …"), "", Tun::BausteinWegWahl));
                 }
                 self.menue_auf(window.mouse_position() + point(px(0.), px(36.)), p, window, cx);
             }
@@ -2291,15 +2295,15 @@ impl MailSeite {
                     None => self.ohne_signatur(&Self::entwurf(s, cx)),
                 };
                 if self.bausteine.len() >= BAUSTEINE {
-                    return self.melden("Mehr Bausteine passen nicht ins Menü. Lösch erst einen.", false, cx);
+                    return self.melden(t!("Mehr Bausteine passen nicht ins Menü. Lösch erst einen."), false, cx);
                 }
                 let mut neu = self.bausteine.clone();
                 match baustein_dazu(&mut neu, &text) {
                     Some(name) => {
                         cx.emit(Bausteine(neu));
-                        self.melden(format!("Gemerkt als „{name}“."), false, cx);
+                        self.melden(tf!("Gemerkt als „{name}“."; name), false, cx);
                     }
-                    None => self.melden("Schreib erst etwas, das du dir merken willst.", false, cx),
+                    None => self.melden(t!("Schreib erst etwas, das du dir merken willst."), false, cx),
                 }
             }
             Tun::BausteinWeg(i) => {
@@ -2307,7 +2311,7 @@ impl MailSeite {
                 if i < neu.len() {
                     let (name, _) = neu.remove(i);
                     cx.emit(Bausteine(neu));
-                    self.melden(format!("„{name}“ ist gelöscht."), false, cx);
+                    self.melden(tf!("„{name}“ ist gelöscht."; name), false, cx);
                 }
             }
             Tun::FarbWahl => {
@@ -2316,7 +2320,11 @@ impl MailSeite {
                     let z = if stile[stil as usize] { zeichen::HAKEN } else { zeichen::LEER };
                     Punkt::neu(z, name, "", Tun::Gestalten(stil))
                 };
-                let p = FARBEN.into_iter().map(je).collect();
+                let p = deskpulse_kern::sprache::liste(&FARBEN.map(|(n, s)| (s, n)))
+                    .into_iter()
+                    .map(|(s, n)| (n, s))
+                    .map(je)
+                    .collect();
                 // Unter dem Knopf, sonst verdeckt dessen Hinweis den ersten Punkt.
                 self.menue_auf(window.mouse_position() + point(px(0.), px(36.)), p, window, cx);
             }
@@ -2324,7 +2332,7 @@ impl MailSeite {
                 let jetzt = self.schreiben.as_ref().map_or(0, |s| s.konto);
                 let konten = self.postfach.konten.iter().enumerate();
                 let p = konten.map(|(i, k)| {
-                    Punkt::neu(zeichen::EINGANG, k.adresse.clone(), if i == jetzt { "Jetzt" } else { "" }, Tun::Von(i))
+                    Punkt::neu(zeichen::EINGANG, k.adresse.clone(), if i == jetzt { t!("Jetzt") } else { "" }, Tun::Von(i))
                 });
                 let (p, ort) = (p.collect(), window.mouse_position());
                 self.menue_auf(point(ort.x, ort.y.max(px(84.))), p, window, cx);
@@ -2349,7 +2357,7 @@ impl MailSeite {
                     let an = self.postfach.unterhaltungen();
                     p.push(Punkt::neu(
                         if an { zeichen::HAKEN } else { zeichen::LEER },
-                        "Unterhaltungen zusammen",
+                        t!("Unterhaltungen zusammen"),
                         "",
                         Tun::Unterhaltungen,
                     ));
@@ -2379,14 +2387,14 @@ impl MailSeite {
             Tun::AlleGelesen(i) => self.holen(Auftrag::OrdnerAendern(i, OrdnerTat::AlleGelesen)),
             Tun::OrdnerLeeren(i) => {
                 let Some(o) = self.postfach.ordner(i) else { return };
-                let text = format!("Alles in „{}“ endgültig löschen{}", o.name, fuer_alle(self.postfach.geteilt(i)));
+                let text = tf!("Alles in „{}“ endgültig löschen{}", o.name, fuer_alle(self.postfach.geteilt(i)));
                 let ort = window.mouse_position();
-                let p = vec![Punkt::neu(zeichen::LOESCHEN, text, "Eingabe", Tun::OrdnerLeer(i))];
+                let p = vec![Punkt::neu(zeichen::LOESCHEN, text, t!("Eingabe"), Tun::OrdnerLeer(i))];
                 self.menue_auf(point(ort.x, ort.y.max(px(84.))), p, window, cx);
             }
             Tun::OrdnerLeer(i) => {
                 self.holen(Auftrag::OrdnerAendern(i, OrdnerTat::Leeren));
-                self.melden("Wird geleert.", false, cx);
+                self.melden(t!("Wird geleert."), false, cx);
             }
             Tun::OrdnerNeu(unter) => self.ordner_anfangen(unter, false, window, cx),
             Tun::OrdnerUmbenennen(a) => self.ordner_anfangen(a, true, window, cx),
@@ -2395,7 +2403,7 @@ impl MailSeite {
                 let konto = self.postfach.ordner(i).map_or(0, |o| o.konto);
                 let ziel = self.postfach.finden(konto, Ablage::Geloescht).filter(|_| !self.postfach.in_geloescht(i));
                 self.holen(Auftrag::OrdnerAendern(i, OrdnerTat::Loeschen(ziel)));
-                self.melden("Wird gelöscht.", false, cx);
+                self.melden(t!("Wird gelöscht."), false, cx);
             }
             Tun::KategorieWahl => {
                 let ort = window.mouse_position();
@@ -2414,11 +2422,11 @@ impl MailSeite {
             }
             Tun::Loeschen if !gewaehlt.is_empty() && gewaehlt.iter().all(|&i| self.postfach.ist_geloescht(i)) => {
                 let text = match gewaehlt.len() {
-                    1 => "Endgültig löschen".to_string(),
-                    n => format!("{n} Mails endgültig löschen"),
+                    1 => t!("Endgültig löschen").to_string(),
+                    n => tf!("{n} Mails endgültig löschen"; n),
                 };
                 let text = text + &fuer_alle(self.postfach.geteilte_mails(&gewaehlt));
-                let p = vec![Punkt::neu(zeichen::LOESCHEN, text, "Eingabe", Tun::Endgueltig)];
+                let p = vec![Punkt::neu(zeichen::LOESCHEN, text, t!("Eingabe"), Tun::Endgueltig)];
                 let ort = window.mouse_position();
                 self.menue_auf(point(ort.x, ort.y.max(px(84.))), p, window, cx);
             }
@@ -2427,7 +2435,8 @@ impl MailSeite {
                 if n > 0 {
                     self.inhalt_holen();
                     self.neue_mail(cx);
-                    let text = if n == 1 { "Endgültig gelöscht.".into() } else { format!("{n} Mails endgültig gelöscht.") };
+                    let text =
+                        if n == 1 { t!("Endgültig gelöscht.").into() } else { tf!("{n} Mails endgültig gelöscht."; n) };
                     self.melden(text, false, cx);
                 }
             }
@@ -2442,7 +2451,11 @@ impl MailSeite {
             Tun::RegelWohin => self.ziele_zeigen(Tun::Regel, window, cx),
             Tun::Regel(ziel) => {
                 let Some(von) = self.regel_fuer().map(|m| m.adresse.clone()).filter(|a| a.contains('@')) else {
-                    return self.melden("Von der Mail fehlt noch die Adresse. Öffne sie und versuch es noch einmal.", false, cx);
+                    return self.melden(
+                        t!("Von der Mail fehlt noch die Adresse. Öffne sie und versuch es noch einmal."),
+                        false,
+                        cx,
+                    );
                 };
                 self.holen(Auftrag::Regeln(Some(RegelTat::Neu(von, ziel))));
                 self.verschieben(&gewaehlt, ziel, cx);
@@ -2487,7 +2500,7 @@ impl MailSeite {
                     // Der Knopf „Rückgängig“ ist gleich weg, der Fokus soll nicht mit ihm gehen.
                     self.fokus.focus(window, cx);
                     self.geaendert(cx);
-                    self.melden("Zurückgeholt.", false, cx);
+                    self.melden(t!("Zurückgeholt."), false, cx);
                 }
             }
             Tun::Posteingang => {
@@ -2517,17 +2530,17 @@ impl MailSeite {
         let heute = self.heute();
         let freitag = heute.montag() + 4;
         let bis = |text: &'static str, tag| Punkt::neu(zeichen::FAHNE_VOLL, text, "", Tun::FahneSetzen(Fahne::Offen(tag)));
-        let mut p = vec![bis("Heute", Some(heute)), bis("Morgen", Some(heute + 1))];
+        let mut p = vec![bis(t!("Heute"), Some(heute)), bis(t!("Morgen"), Some(heute + 1))];
         if freitag > heute + 1 {
-            p.push(bis("Diese Woche", Some(freitag)));
+            p.push(bis(t!("Diese Woche"), Some(freitag)));
         }
-        p.push(bis("Nächste Woche", Some(freitag + 7)));
-        p.push(bis("Kein Datum", None));
+        p.push(bis(t!("Nächste Woche"), Some(freitag + 7)));
+        p.push(bis(t!("Kein Datum"), None));
         if fahnen.iter().any(|f| matches!(f, Fahne::Offen(_))) {
-            p.push(Punkt::neu(zeichen::HAKEN, "Als erledigt markieren", "", Tun::FahneSetzen(Fahne::Erledigt)));
+            p.push(Punkt::neu(zeichen::HAKEN, t!("Als erledigt markieren"), "", Tun::FahneSetzen(Fahne::Erledigt)));
         }
         if fahnen.iter().any(|f| *f != Fahne::Keine) {
-            p.push(Punkt::neu(zeichen::FAHNE, "Fahne entfernen", "", Tun::FahneSetzen(Fahne::Keine)));
+            p.push(Punkt::neu(zeichen::FAHNE, t!("Fahne entfernen"), "", Tun::FahneSetzen(Fahne::Keine)));
         }
         self.menue_auf(ort, p, window, cx);
     }
@@ -2551,7 +2564,7 @@ impl MailSeite {
         }
         if namen.is_empty() {
             return self.melden(
-                "Es gibt noch keine Kategorien. In den Einstellungen unter „Mails“ legst du welche an.",
+                t!("Es gibt noch keine Kategorien. In den Einstellungen unter „Mails“ legst du welche an."),
                 false,
                 cx,
             );
@@ -2566,7 +2579,7 @@ impl MailSeite {
         };
         let mut p: Vec<_> = namen.iter().map(punkt).collect();
         if self.gewaehlte().any(|m| !m.kategorien.is_empty()) {
-            p.push(Punkt::neu(zeichen::WEG, "Alle entfernen", "", Tun::KategorienWeg));
+            p.push(Punkt::neu(zeichen::WEG, t!("Alle entfernen"), "", Tun::KategorienWeg));
         }
         self.menue_auf(ort, p, window, cx);
     }
@@ -2576,12 +2589,12 @@ impl MailSeite {
         let heute = self.heute();
         match f {
             Fahne::Keine => None,
-            Fahne::Erledigt => Some(("Erledigt".into(), false)),
-            Fahne::Offen(None) => Some(("Nachverfolgen".into(), false)),
-            Fahne::Offen(Some(t)) if t < heute => Some((format!("Überfällig seit {t}"), true)),
-            Fahne::Offen(Some(t)) if t == heute => Some(("Nachverfolgen bis heute".into(), false)),
-            Fahne::Offen(Some(t)) if t == heute + 1 => Some(("Nachverfolgen bis morgen".into(), false)),
-            Fahne::Offen(Some(t)) => Some((format!("Nachverfolgen bis {}, {t}", WOCHENTAGE[t.wochentag()]), false)),
+            Fahne::Erledigt => Some((t!("Erledigt").into(), false)),
+            Fahne::Offen(None) => Some((t!("Nachverfolgen").into(), false)),
+            Fahne::Offen(Some(t)) if t < heute => Some((tf!("Überfällig seit {t}"; t), true)),
+            Fahne::Offen(Some(t)) if t == heute => Some((t!("Nachverfolgen bis heute").into(), false)),
+            Fahne::Offen(Some(t)) if t == heute + 1 => Some((t!("Nachverfolgen bis morgen").into(), false)),
+            Fahne::Offen(Some(t)) => Some((tf!("Nachverfolgen bis {}, {t}", wochentag(t.wochentag()); t), false)),
         }
     }
 
@@ -2598,23 +2611,23 @@ impl MailSeite {
             return self.verschieben(mails, ziel, cx);
         }
         let text = match (self.postfach.geteilte_mails(mails), self.postfach.geteilt(ziel)) {
-            (Some(von), _) => format!("Für alle aus „{von}“ herausnehmen"),
-            (None, Some(nach)) => format!("Nach „{nach}“ verschieben, alle dort sehen es"),
-            (None, None) => "In das andere Postfach verschieben".into(),
+            (Some(von), _) => tf!("Für alle aus „{von}“ herausnehmen"; von),
+            (None, Some(nach)) => tf!("Nach „{nach}“ verschieben, alle dort sehen es"; nach),
+            (None, None) => t!("In das andere Postfach verschieben").into(),
         };
         self.gezogen = mails.to_vec();
         let ort = window.mouse_position();
-        let p = vec![Punkt::neu(zeichen::VERSCHIEBEN, text, "Eingabe", Tun::Hinueber(ziel))];
+        let p = vec![Punkt::neu(zeichen::VERSCHIEBEN, text, t!("Eingabe"), Tun::Hinueber(ziel))];
         self.menue_auf(point(ort.x, ort.y.max(px(84.))), p, window, cx);
     }
 
     fn verschieben(&mut self, mails: &[usize], ziel: usize, cx: &mut Context<Self>) {
         if self.ohne.is_some() {
-            return self.melden(NUR_LESEN, false, cx);
+            return self.melden(t!(NUR_LESEN), false, cx);
         }
         // Beim Ziehen kommt das nicht aus `tun`. Solange die App verbindet, stimmen die Nummern der Ordner nicht sicher.
         if self.draht.is_some() && self.stand != Stand::Da {
-            return self.melden("Das geht erst, wenn die Verbindung steht.", false, cx);
+            return self.melden(t!("Das geht erst, wenn die Verbindung steht."), false, cx);
         }
         let geteilt = self.postfach.geteilte_mails(mails).map(String::from);
         let n = self.postfach.verschieben(mails, ziel);
@@ -2632,10 +2645,10 @@ impl MailSeite {
         let ohne = mails.iter().filter_map(|&i| self.postfach.ordner(self.postfach.mail(i)?.ordner)).map(|o| o.konto);
         let ohne = ohne.filter(|&k| self.postfach.finden(k, art).is_none()).min();
         if let Some(k) = ohne {
-            let name = if art == Ablage::Archiv { "Archiv" } else { "Gelöschte Elemente" };
+            let name = if art == Ablage::Archiv { t!("Archiv") } else { t!("Gelöschte Elemente") };
             let wo = self.postfach.konten.get(k).filter(|_| k > 0);
-            let wo = wo.map_or("In deinem Postfach".into(), |k| format!("In „{}“", k.name));
-            return self.melden(format!("{wo} gibt es keinen Ordner „{name}“, den du benutzen darfst."), false, cx);
+            let wo = wo.map_or(t!("In deinem Postfach").into(), |k| tf!("In „{}“", k.name));
+            return self.melden(tf!("{wo} gibt es keinen Ordner „{name}“, den du benutzen darfst."; wo, name), false, cx);
         }
         let geteilt = self.postfach.geteilte_mails(&mails).map(String::from);
         let n = self.postfach.ablegen(&mails, art);
@@ -2652,9 +2665,12 @@ impl MailSeite {
         self.neue_mail(cx);
         // Die nächste Mail ist aufgegangen, ihr Text fehlt vielleicht noch.
         self.inhalt_holen();
-        let text =
-            if n == 1 { format!("Verschoben nach „{name}“") } else { format!("{n} Mails nach „{name}“ verschoben") };
-        let text = text + &geteilt.map_or(".".into(), |g| format!(", für alle in „{g}“."));
+        let text = if n == 1 {
+            tf!("Verschoben nach „{name}“"; name)
+        } else {
+            tf!("{n} Mails nach „{name}“ verschoben"; n, name)
+        };
+        let text = text + &geteilt.map_or(".".into(), |g| tf!(", für alle in „{g}“."; g));
         self.melden(text, self.postfach.geht_zurueck(), cx);
     }
 
@@ -2670,10 +2686,10 @@ impl MailSeite {
 
     pub fn regel_da(&mut self, von: &str, ziel: usize, fehler: Option<String>, cx: &mut Context<Self>) {
         let text = match fehler {
-            Some(f) => format!("Die Regel ging nicht. {f}"),
+            Some(f) => tf!("Die Regel ging nicht. {f}"; f),
             None => {
                 let name = self.postfach.ordner(ziel).map_or("", |o| o.name.as_str());
-                format!("Neue Mails von {von} kommen ab jetzt nach „{name}“. Ändern kannst du das in den Einstellungen.")
+                tf!("Neue Mails von {von} kommen ab jetzt nach „{name}“. Ändern kannst du das in den Einstellungen."; von, name)
             }
         };
         // „Rückgängig“ holte nur die Mail zurück, die Regel bliebe.
@@ -2686,7 +2702,7 @@ impl MailSeite {
         let konto_von = |o: usize| self.postfach.ordner(o).map_or(0, |o| o.konto);
         let konto = konto_von(erster);
         if quellen.iter().any(|&o| konto_von(o) != konto) {
-            return self.melden("Die Mails liegen in verschiedenen Postfächern. Verschieb sie bitte getrennt.", false, cx);
+            return self.melden(t!("Die Mails liegen in verschiedenen Postfächern. Verschieb sie bitte getrennt."), false, cx);
         }
         // Liegen alle im selben Ordner, steht der nicht zur Wahl.
         let hier = quellen.iter().all(|&o| o == erster).then_some(erster);
@@ -2709,27 +2725,27 @@ impl MailSeite {
         }
         let gelesen = self.gewaehlte().all(|m| m.gelesen);
         let mut punkte = vec![
-            Punkt::neu(zeichen::ANTWORT, "Antworten", "Strg+R", Tun::Antwort(Antwort::Absender)),
-            Punkt::neu(zeichen::ALLE, "Allen antworten", "Strg+Umschalt+R", Tun::Antwort(Antwort::Alle)),
-            Punkt::neu(zeichen::WEITER, "Weiterleiten", "Strg+F", Tun::Antwort(Antwort::Weiter)),
-            Punkt::neu(zeichen::DRUCKEN, "Drucken …", "Strg+P", Tun::Drucken),
-            Punkt::neu(zeichen::OEFFNEN, "In eigenem Fenster", "Doppelklick", Tun::EigenesFenster),
-            Punkt::neu(zeichen::ANHANG, "Als Anhang weiterleiten", "", Tun::AlsAnhang),
+            Punkt::neu(zeichen::ANTWORT, t!("Antworten"), t!("Strg+R"), Tun::Antwort(Antwort::Absender)),
+            Punkt::neu(zeichen::ALLE, t!("Allen antworten"), t!("Strg+Umschalt+R"), Tun::Antwort(Antwort::Alle)),
+            Punkt::neu(zeichen::WEITER, t!("Weiterleiten"), t!("Strg+F"), Tun::Antwort(Antwort::Weiter)),
+            Punkt::neu(zeichen::DRUCKEN, t!("Drucken …"), t!("Strg+P"), Tun::Drucken),
+            Punkt::neu(zeichen::OEFFNEN, t!("In eigenem Fenster"), t!("Doppelklick"), Tun::EigenesFenster),
+            Punkt::neu(zeichen::ANHANG, t!("Als Anhang weiterleiten"), "", Tun::AlsAnhang),
             if gelesen {
-                Punkt::neu(zeichen::UNGELESEN, "Als ungelesen markieren", "Strg+U", Tun::Gelesen(false))
+                Punkt::neu(zeichen::UNGELESEN, t!("Als ungelesen markieren"), t!("Strg+U"), Tun::Gelesen(false))
             } else {
-                Punkt::neu(zeichen::GELESEN, "Als gelesen markieren", "Strg+Q", Tun::Gelesen(true))
+                Punkt::neu(zeichen::GELESEN, t!("Als gelesen markieren"), t!("Strg+Q"), Tun::Gelesen(true))
             },
-            Punkt::neu(zeichen::FAHNE, "Nachverfolgen …", "Einfg", Tun::FahneWahl),
-            Punkt::neu(zeichen::KATEGORIE, "Kategorisieren …", "", Tun::KategorieWahl),
-            Punkt::neu(zeichen::VERSCHIEBEN, "Verschieben …", "Strg+Umschalt+V", Tun::VerschiebenWohin),
-            Punkt::neu(zeichen::ARCHIV, "Archivieren", "Rücktaste", Tun::Archiv),
+            Punkt::neu(zeichen::FAHNE, t!("Nachverfolgen …"), t!("Einfg"), Tun::FahneWahl),
+            Punkt::neu(zeichen::KATEGORIE, t!("Kategorisieren …"), "", Tun::KategorieWahl),
+            Punkt::neu(zeichen::VERSCHIEBEN, t!("Verschieben …"), t!("Strg+Umschalt+V"), Tun::VerschiebenWohin),
+            Punkt::neu(zeichen::ARCHIV, t!("Archivieren"), t!("Rücktaste"), Tun::Archiv),
             if self.ist_junk() {
-                Punkt::neu(zeichen::JUNK, "Kein Junk", "", Tun::Junk(false))
+                Punkt::neu(zeichen::JUNK, t!("Kein Junk"), "", Tun::Junk(false))
             } else {
-                Punkt::neu(zeichen::JUNK, "Junk, Absender sperren", "", Tun::Junk(true))
+                Punkt::neu(zeichen::JUNK, t!("Junk, Absender sperren"), "", Tun::Junk(true))
             },
-            Punkt::neu(zeichen::LOESCHEN, "Löschen", "Entf", Tun::Loeschen),
+            Punkt::neu(zeichen::LOESCHEN, t!("Löschen"), t!("Entf"), Tun::Loeschen),
         ];
         // Antworten, Weiterleiten und Drucken gehen nur mit einer, angehängt auch mehrere.
         if mehrere {
@@ -2738,7 +2754,7 @@ impl MailSeite {
         if self.regel_fuer().is_some()
             && let Some(i) = punkte.iter().position(|p| p.tun == Tun::VerschiebenWohin)
         {
-            punkte.insert(i + 1, Punkt::neu(zeichen::VERSCHIEBEN, "Immer verschieben …", "", Tun::RegelWohin));
+            punkte.insert(i + 1, Punkt::neu(zeichen::VERSCHIEBEN, t!("Immer verschieben …"), "", Tun::RegelWohin));
         }
         self.menue_auf(ort, punkte, window, cx);
     }
@@ -2746,18 +2762,18 @@ impl MailSeite {
     /// Rechtsklick in den Text der offenen Mail. Im WebView2 steht dasselbe in `web.rs`.
     fn text_menue(&mut self, ort: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let mut punkte = vec![
-            Punkt::neu(zeichen::LEER, "Alles markieren", "Strg+A", Tun::TextMarkieren),
-            Punkt::neu(zeichen::ANTWORT, "Antworten", "Strg+R", Tun::Antwort(Antwort::Absender)),
-            Punkt::neu(zeichen::ALLE, "Allen antworten", "Strg+Umschalt+R", Tun::Antwort(Antwort::Alle)),
-            Punkt::neu(zeichen::WEITER, "Weiterleiten", "Strg+F", Tun::Antwort(Antwort::Weiter)),
-            Punkt::neu(zeichen::DRUCKEN, "Drucken …", "Strg+P", Tun::Drucken),
+            Punkt::neu(zeichen::LEER, t!("Alles markieren"), t!("Strg+A"), Tun::TextMarkieren),
+            Punkt::neu(zeichen::ANTWORT, t!("Antworten"), t!("Strg+R"), Tun::Antwort(Antwort::Absender)),
+            Punkt::neu(zeichen::ALLE, t!("Allen antworten"), t!("Strg+Umschalt+R"), Tun::Antwort(Antwort::Alle)),
+            Punkt::neu(zeichen::WEITER, t!("Weiterleiten"), t!("Strg+F"), Tun::Antwort(Antwort::Weiter)),
+            Punkt::neu(zeichen::DRUCKEN, t!("Drucken …"), t!("Strg+P"), Tun::Drucken),
         ];
         // Beim Schreiben ist es die alte Mail unter der Antwort.
         if self.schreiben.is_some() {
             punkte.truncate(1);
         }
         if !TextSelection::selected_text(window, cx).trim().is_empty() {
-            punkte.insert(0, Punkt::neu(zeichen::KOPIEREN, "Kopieren", "Strg+C", Tun::TextKopieren));
+            punkte.insert(0, Punkt::neu(zeichen::KOPIEREN, t!("Kopieren"), t!("Strg+C"), Tun::TextKopieren));
         }
         self.menue_auf(ort, punkte, window, cx);
     }
@@ -2766,8 +2782,8 @@ impl MailSeite {
 
     /// Eine Fehlermeldung als neue Mail. Wohin sie geht, trägt man selbst ein.
     pub fn bericht_schreiben(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        let e = Entwurf { konto: 0, betreff: "DeskPulse: Fehler".into(), text, ..self.postfach.leerer_entwurf() };
-        self.schreiben_beginnen("Fehler melden", e, window, cx);
+        let e = Entwurf { konto: 0, betreff: t!("DeskPulse: Fehler").into(), text, ..self.postfach.leerer_entwurf() };
+        self.schreiben_beginnen(t!("Fehler melden"), e, window, cx);
     }
 
     /// Aus einem Termin. An sich selbst schreibt man dabei nicht.
@@ -2778,7 +2794,7 @@ impl MailSeite {
         let fremde = leute.iter().filter(|w| !eigene.iter().any(|e| e.eq_ignore_ascii_case(&w.adresse)));
         let an = fremde.map(|w| w.adresse.as_str()).collect::<Vec<_>>().join("; ");
         let e = Entwurf { an, betreff: titel.into(), ..self.postfach.leerer_entwurf() };
-        self.schreiben_beginnen("Neue E-Mail", e, window, cx);
+        self.schreiben_beginnen(t!("Neue E-Mail"), e, window, cx);
     }
 
     fn schreiben_beginnen(&mut self, titel: &'static str, mut e: Entwurf, window: &mut Window, cx: &mut Context<Self>) {
@@ -2795,13 +2811,13 @@ impl MailSeite {
         self.druck_weg(cx);
         self.link = None;
         // Ein Entwurf hat seine Signatur schon.
-        if titel != "Entwurf" {
+        if titel != t!("Entwurf") {
             e.text = unterschreiben(&e.text, &self.signatur[usize::from(e.auf.is_some())]);
         }
         let an = [
-            eingabe("An", &e.an, "Name oder Mailadresse", window, cx),
-            eingabe("Cc", &e.cc, "", window, cx),
-            eingabe("Bcc", &e.bcc, "", window, cx),
+            eingabe(t!("An"), &e.an, t!("Name oder Mailadresse"), window, cx),
+            eingabe(t!("Cc"), &e.cc, "", window, cx),
+            eingabe(t!("Bcc"), &e.bcc, "", window, cx),
         ];
         let abos = (0..an.len())
             .map(|i| {
@@ -2823,12 +2839,12 @@ impl MailSeite {
                 })
             })
             .collect();
-        let betreff = eingabe("Betreff", &e.betreff, "Worum geht es?", window, cx);
+        let betreff = eingabe(t!("Betreff"), &e.betreff, t!("Worum geht es?"), window, cx);
         let text = cx.new(|cx| {
             // Ohne die Pause wäre alles Getippte ein einziger Schritt, und Strg+Z nähme den ganzen Text weg.
             let pause = Duration::from_millis(800);
             let mut t = TextareaState::new(window, cx).undo_group_interval(pause).default_value(e.text.clone());
-            t.set_accessibility(InputAccessibility::new(Some(Role::MultilineTextInput)).with_label(Some("Text".into())));
+            t.set_accessibility(InputAccessibility::new(Some(Role::MultilineTextInput)).with_label(Some(t!("Text").into())));
             feld::mit_menue(&mut t, cx);
             feld::gestalten(&mut t, &e.gestalt, cx);
             t
@@ -2849,9 +2865,9 @@ impl MailSeite {
         }
         // Ist die Zeit schon vorbei, geht sie beim nächsten Senden gleich hinaus.
         e.spaeter = e.spaeter.filter(|z| *z > self.jetzt());
-        let spaeter = e
-            .spaeter
-            .map(|(t, m)| [eingabe("Senden am", &t.to_string(), "", window, cx), eingabe("Senden um", &uhr(m), "", window, cx)]);
+        let spaeter = e.spaeter.map(|(t, m)| {
+            [eingabe(t!("Senden am"), &t.to_string(), "", window, cx), eingabe(t!("Senden um"), &uhr(m), "", window, cx)]
+        });
         self.schreiben = Some(Schreiben {
             titel,
             konto: e.konto,
@@ -2962,10 +2978,10 @@ impl MailSeite {
         for d in neue {
             let name = dateiname(d);
             let klage = match std::fs::metadata(d) {
-                Err(_) => Some(format!("„{name}“ lässt sich nicht lesen.")),
-                Ok(m) if m.is_dir() => Some(format!("„{name}“ ist ein Ordner. Pack ihn vorher in eine Zip-Datei.")),
+                Err(_) => Some(tf!("„{name}“ lässt sich nicht lesen."; name)),
+                Ok(m) if m.is_dir() => Some(tf!("„{name}“ ist ein Ordner. Pack ihn vorher in eine Zip-Datei."; name)),
                 Ok(m) if summe + m.len() as usize > MAIL_GROESSE => {
-                    Some(format!("„{name}“ passt nicht mehr dazu. Mehr als 25 MB nimmt kaum ein Mailserver an."))
+                    Some(tf!("„{name}“ passt nicht mehr dazu. Mehr als 25 MB nimmt kaum ein Mailserver an."; name))
                 }
                 Ok(m) => {
                     summe += m.len() as usize;
@@ -3001,7 +3017,7 @@ impl MailSeite {
                 s.quellen.insert(k, quelle);
             }
             (Some(s), None) => {
-                s.fehler = Some(format!("„{}“ lässt sich nicht lesen. Ist sie woanders noch offen?", dateiname(&quelle)))
+                s.fehler = Some(tf!("„{}“ lässt sich nicht lesen. Ist sie woanders noch offen?", dateiname(&quelle)))
             }
             (None, Some(k)) => datei::kopie_weg(&k),
             (None, None) => {}
@@ -3050,13 +3066,13 @@ impl MailSeite {
                     }
                     (Ok(p), None) => {
                         datei::kopie_weg(&p);
-                        this.melden("Das eingefügte Bild fehlt im Entwurf, es war noch nicht fertig.", false, cx);
+                        this.melden(t!("Das eingefügte Bild fehlt im Entwurf, es war noch nicht fertig."), false, cx);
                     }
                     (Err(_), s) => {
                         if let Some(s) = s {
                             s.packt -= 1;
                         }
-                        this.melden("Dieses Bild lässt sich nicht einfügen.", false, cx);
+                        this.melden(t!("Dieses Bild lässt sich nicht einfügen."), false, cx);
                     }
                 }
             });
@@ -3082,9 +3098,9 @@ impl MailSeite {
         // Das läuft vielleicht gerade darin.
         warten.detach();
         let Some(v) = &s.von_weg else { return self.losschicken(s, true, cx) };
-        s.fehler = Some(format!("Nicht gesendet. „{v}“ ist gerade nicht erreichbar. Prüf, von wem die Mail kommen soll."));
+        s.fehler = Some(tf!("Nicht gesendet. „{v}“ ist gerade nicht erreichbar. Prüf, von wem die Mail kommen soll."; v));
         s.gescheitert = true;
-        self.melden("Nicht gesendet.", false, cx);
+        self.melden(t!("Nicht gesendet."), false, cx);
         if self.schreiben.is_none() {
             self.adressbuch_weg(cx);
             self.druck_weg(cx);
@@ -3104,7 +3120,7 @@ impl MailSeite {
         self.druck_weg(cx);
         s.text.focus_handle(cx).focus(window, cx);
         self.schreiben = Some(s);
-        self.melden("Zurückgeholt, nichts ging hinaus.", false, cx);
+        self.melden(t!("Zurückgeholt, nichts ging hinaus."), false, cx);
     }
 
     /// Gibt eine Mail an den Faden, der mit dem Server spricht. Bis der antwortet, bleibt sie im Speicher.
@@ -3132,7 +3148,7 @@ impl MailSeite {
         self.nummer += 1;
         self.holen(Auftrag::Hinaus(Box::new(Post { nummer: self.nummer, senden, mail, auf, dateien: e.dateien })));
         self.unterwegs.push((self.nummer, s));
-        self.melden(if senden { "Wird gesendet." } else { "Der Entwurf wird gesichert." }, false, cx);
+        self.melden(if senden { t!("Wird gesendet.") } else { t!("Der Entwurf wird gesichert.") }, false, cx);
     }
 
     pub fn hinaus_da(&mut self, nummer: usize, senden: bool, erg: Result<(), String>, cx: &mut Context<Self>) {
@@ -3143,17 +3159,17 @@ impl MailSeite {
             Ok(()) => {
                 if s.gescheitert && !senden {
                     let betreff = s.betreff.read(cx).value().trim().to_string();
-                    self.liegt = Some(if betreff.is_empty() { "Ohne Betreff".into() } else { betreff });
+                    self.liegt = Some(if betreff.is_empty() { t!("Ohne Betreff").into() } else { betreff });
                     self.meldung = None;
                     cx.notify();
                 } else if let Some(z) = self.spaeter(&s, cx).ok().flatten().filter(|_| senden) {
-                    let text = format!("Geht am {} hinaus. Bis dahin liegt sie unter „Entwürfe“.", zeitpunkt(z));
+                    let text = tf!("Geht am {} hinaus. Bis dahin liegt sie unter „Entwürfe“.", zeitpunkt(z));
                     self.melden(text, false, cx);
                 } else {
                     let text = match (senden, s.spaeter.is_some()) {
-                        (true, _) => "Gesendet.",
-                        (_, true) => "Unter „Entwürfe“ gesichert. Zur geplanten Zeit geht sie erst nach „Senden“ hinaus.",
-                        _ => "Unter „Entwürfe“ gesichert.",
+                        (true, _) => t!("Gesendet."),
+                        (_, true) => t!("Unter „Entwürfe“ gesichert. Zur geplanten Zeit geht sie erst nach „Senden“ hinaus."),
+                        _ => t!("Unter „Entwürfe“ gesichert."),
                     };
                     self.melden(text, false, cx);
                 }
@@ -3166,8 +3182,8 @@ impl MailSeite {
                 self.herzeigen |= wartete;
                 self.zu_trotzdem = schloss.then(Instant::now).or(self.zu_trotzdem);
                 s.gescheitert |= senden;
-                let was = if senden { "Nicht gesendet." } else { "Der Entwurf ließ sich nicht sichern." };
-                let dann = if schloss { " Schließt du DeskPulse trotzdem, ist er weg." } else { "" };
+                let was = if senden { t!("Nicht gesendet.") } else { t!("Der Entwurf ließ sich nicht sichern.") };
+                let dann = if schloss { t!(" Schließt du DeskPulse trotzdem, ist er weg.") } else { "" };
                 s.fehler = Some(format!("{was} {f}{dann}"));
                 self.melden(was, false, cx);
                 if self.schreiben.is_none() {
@@ -3188,7 +3204,7 @@ impl MailSeite {
         }
         if let Some(seit) = self.zumachen {
             // Ein Doppelklick aufs Kreuz bricht nichts ab. Antwortet der Server gar nicht, muss es trotzdem gehen.
-            self.melden("Wird noch gesichert. Danach schließt DeskPulse von selbst.", false, cx);
+            self.melden(t!("Wird noch gesichert. Danach schließt DeskPulse von selbst."), false, cx);
             return seit.elapsed() > Duration::from_secs(20);
         }
         if let Some(seit) = self.zu_trotzdem.filter(|z| z.elapsed() < Duration::from_secs(30))
@@ -3213,7 +3229,7 @@ impl MailSeite {
         // Auch Gelöschtes, Verschobenes und Termine müssen erst ankommen.
         self.zumachen = self.aendert_noch().then(Instant::now);
         if self.zumachen.is_some() && self.unterwegs.is_empty() {
-            self.melden("Wird noch gesichert. Danach schließt DeskPulse von selbst.", false, cx);
+            self.melden(t!("Wird noch gesichert. Danach schließt DeskPulse von selbst."), false, cx);
         }
         self.zumachen.is_none()
     }
@@ -3267,11 +3283,11 @@ impl MailSeite {
     fn spaeter(&self, s: &Schreiben, cx: &App) -> Result<Option<frei::Punkt>, String> {
         let Some([tag, um]) = &s.spaeter else { return Ok(None) };
         let jetzt = self.jetzt();
-        let tag =
-            Datum::lesen(&tag.read(cx).value(), jetzt.0).ok_or("Der Tag zum Senden passt nicht. Schreib ihn so: 28.12.2026.")?;
-        let um = uhr_lesen(&um.read(cx).value()).ok_or("Die Uhrzeit zum Senden passt nicht. Schreib sie so: 8:00.")?;
+        let tag = Datum::lesen(&tag.read(cx).value(), jetzt.0)
+            .ok_or(t!("Der Tag zum Senden passt nicht. Schreib ihn so: 28.12.2026."))?;
+        let um = uhr_lesen(&um.read(cx).value()).ok_or(t!("Die Uhrzeit zum Senden passt nicht. Schreib sie so: 8:00."))?;
         if (tag, um) <= jetzt {
-            return Err("Die Zeit zum Senden ist schon vorbei.".into());
+            return Err(t!("Die Zeit zum Senden ist schon vorbei.").into());
         }
         Ok(Some((tag, um)))
     }
@@ -3427,7 +3443,7 @@ impl MailSeite {
             return self.geaendert(cx);
         }
         if e != s.anfang && self.postfach.entwurf_sichern(e, uhr(demo::JETZT)).is_ok() {
-            self.melden("Unter „Entwürfe“ gesichert.", false, cx);
+            self.melden(t!("Unter „Entwürfe“ gesichert."), false, cx);
         }
         self.geaendert(cx);
     }
@@ -3480,7 +3496,7 @@ impl MailSeite {
         // „Verwerfen“ liegt gleich neben „Senden“. Geschriebenes soll ein falscher Klick nicht kosten.
         let schade = Self::entwurf(&s, cx) != s.anfang;
         if !schade {
-            return self.melden("Verworfen.", false, cx);
+            return self.melden(t!("Verworfen."), false, cx);
         }
         self.meldung = None;
         self.verworfen.push(s);
@@ -3506,7 +3522,7 @@ impl MailSeite {
         self.druck_weg(cx);
         s.text.focus_handle(cx).focus(window, cx);
         self.schreiben = Some(s);
-        self.melden("Zurückgeholt.", false, cx);
+        self.melden(t!("Zurückgeholt."), false, cx);
     }
 
     /// In einer Signatur steht oft etwas wie „Diese Mail und ihre Anhänge sind vertraulich“.
@@ -3521,10 +3537,10 @@ impl MailSeite {
         let hat = !e.dateien.is_empty() || e.art == Some(Antwort::Weiter);
         let mut fragen: Vec<String> = vec![];
         if let Some(v) = &s.von_weg {
-            fragen.push(format!("„{v}“ ist gerade nicht erreichbar, die Mail ginge von deinem eigenen Postfach aus."));
+            fragen.push(tf!("„{v}“ ist gerade nicht erreichbar, die Mail ginge von deinem eigenen Postfach aus."; v));
         }
         if self.anhang_pruefen && !hat && nennt_anhang(&self.ohne_signatur(e)) {
-            fragen.push("Du schreibst von einem Anhang, es hängt aber keiner dran.".into());
+            fragen.push(t!("Du schreibst von einem Anhang, es hängt aber keiner dran.").into());
         }
         let stellen = feld::stellen(&feld::Feld::Text(s.text.downgrade()), cx);
         fragen.extend(stellen.iter().filter(|s| s.wichtig).filter_map(|s| s.grund.clone()));
@@ -3545,7 +3561,7 @@ impl MailSeite {
 
     fn senden(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(s) = self.schreiben.as_mut().filter(|s| s.packt > 0) {
-            s.fehler = Some("Das eingefügte Bild ist gleich so weit. Dann noch einmal „Senden“.".into());
+            s.fehler = Some(t!("Das eingefügte Bild ist gleich so weit. Dann noch einmal „Senden“.").into());
             return cx.notify();
         }
         let Some(s) = &self.schreiben else { return };
@@ -3555,7 +3571,7 @@ impl MailSeite {
         let bestaetigt = s.gefragt.as_ref().is_some_and(|(t, f)| *f == frage && t.elapsed() > Duration::from_millis(800));
         if !frage.is_empty() && !bestaetigt && e.pruefen().is_ok() {
             if let Some(s) = &mut self.schreiben {
-                s.fehler = Some(format!("{frage} Noch einmal „Senden“ schickt sie so ab."));
+                s.fehler = Some(tf!("{frage} Noch einmal „Senden“ schickt sie so ab."; frage));
                 if s.gefragt.as_ref().is_none_or(|(_, f)| *f != frage) {
                     s.gefragt = Some((Instant::now(), frage));
                 }
@@ -3572,7 +3588,7 @@ impl MailSeite {
             if self.ohne.is_some() {
                 // Sonst hieße es erst „geht gleich hinaus“ und nach der Bedenkzeit doch nicht.
                 if let Some(s) = &mut self.schreiben {
-                    s.fehler = Some("Gerade ist keine Verbindung da. Sobald sie wieder steht, noch einmal „Senden“.".into());
+                    s.fehler = Some(t!("Gerade ist keine Verbindung da. Sobald sie wieder steht, noch einmal „Senden“.").into());
                 }
                 self.verbinden_leise();
                 return cx.notify();
@@ -3602,7 +3618,7 @@ impl MailSeite {
                 self.schreiben = None;
                 self.fokus.focus(window, cx);
                 self.geaendert(cx);
-                self.melden("Liegt unter „Gesendete Elemente“. Die Probe verschickt nichts wirklich.", false, cx);
+                self.melden(t!("Liegt unter „Gesendete Elemente“. Die Probe verschickt nichts wirklich."), false, cx);
             }
             Err(fehler) => {
                 if let Some(s) = &mut self.schreiben {
@@ -3619,13 +3635,13 @@ impl MailSeite {
         if let Some(id) = self.postfach.offene().filter(|_| echt).map(|m| m.id.clone()) {
             let der = |s: &Schreiben| s.alt.as_ref() == Some(&id);
             if self.bedenkzeit.iter().any(|(_, s, _)| der(s)) {
-                return self.melden("Diese Mail geht gleich hinaus. Unten kannst du sie zurückholen.", false, cx);
+                return self.melden(t!("Diese Mail geht gleich hinaus. Unten kannst du sie zurückholen."), false, cx);
             }
             if self.unterwegs.iter().any(|(_, s)| der(s)) {
-                return self.melden("Diese Mail ist gerade unterwegs zum Server.", false, cx);
+                return self.melden(t!("Diese Mail ist gerade unterwegs zum Server."), false, cx);
             }
             if self.zurueck.iter().any(der) {
-                return self.melden("An dieser Mail schreibst du schon. Sie kommt, wenn die andere fertig ist.", false, cx);
+                return self.melden(t!("An dieser Mail schreibst du schon. Sie kommt, wenn die andere fertig ist."), false, cx);
             }
         }
         let mut dateien = vec![];
@@ -3639,7 +3655,7 @@ impl MailSeite {
                     let mail = m.id.clone();
                     self.holen(Auftrag::Mail(mail.clone()));
                     self.entwurf_holt = Some(EntwurfHolt { mail, da: false, dateien: vec![] });
-                    return self.melden("Der Entwurf wird geholt.", false, cx);
+                    return self.melden(t!("Der Entwurf wird geholt."), false, cx);
                 }
             }
         }
@@ -3661,7 +3677,7 @@ impl MailSeite {
         if let Some(mut e) = self.postfach.entwurf_aufnehmen() {
             e.dateien.extend(dateien);
             e.dateien.extend(bilder);
-            self.schreiben_beginnen("Entwurf", e, window, cx);
+            self.schreiben_beginnen(t!("Entwurf"), e, window, cx);
             if let Some(s) = &mut self.schreiben {
                 s.von_weg = von_weg;
             }
@@ -3739,7 +3755,7 @@ impl MailSeite {
                 if std::mem::replace(&mut this.web_neustart, true) {
                     // Nur für diese Mail. Die nächste versucht es wieder.
                     (this.web_neustart, this.web_weg) = (false, 2);
-                    return this.gemeldet(Meldung::Fehler("WebView2 antwortet nicht.".into()), window, cx);
+                    return this.gemeldet(Meldung::Fehler(t!("WebView2 antwortet nicht.").into()), window, cx);
                 }
                 crate::mess::notiz("web_neustart", 0);
                 this.original = None;
@@ -3757,7 +3773,7 @@ impl MailSeite {
             o.browser.zeigen(false);
             (o.zeigt, o.laedt, o.solange_text, o._warten) = (zeigt, true, false, warten);
             if o.browser.laden(seite).is_err() {
-                self.gemeldet(Meldung::Fehler("WebView2 antwortet nicht.".into()), window, cx);
+                self.gemeldet(Meldung::Fehler(t!("WebView2 antwortet nicht.").into()), window, cx);
             }
             return cx.notify();
         }
@@ -3802,7 +3818,7 @@ impl MailSeite {
                 crate::mess::notiz("web_weg", self.web_weg.into());
                 // Einmal von vorn. Liegt es an dieser Mail, bleibt der Text.
                 if self.web_weg > 1 {
-                    self.web_fehler = Some("Die Mail lässt sich nicht gestaltet zeigen.".into());
+                    self.web_fehler = Some(t!("Die Mail lässt sich nicht gestaltet zeigen.").into());
                 }
             }
             Meldung::Pdf(_) => {}
@@ -3827,20 +3843,20 @@ impl MailSeite {
     /// Erst zeigen, wohin er wirklich geht. Der Text in der Mail kann etwas anderes behaupten.
     pub fn link_geklickt(&mut self, ziel: String, window: &mut Window, cx: &mut Context<Self>) {
         if self.ist_junk() {
-            return self.melden("Links aus dem Junk-Ordner bleiben zu. Ist die Mail echt, verschieb sie zuerst.", false, cx);
+            return self.melden(t!("Links aus dem Junk-Ordner bleiben zu. Ist die Mail echt, verschieb sie zuerst."), false, cx);
         }
         if let Some(m) = html::mailto(&ziel) {
             // Sonst wäre die angefangene Antwort weg vom Schirm.
             if self.schreiben.is_some() {
-                return self.melden("Schreib erst diese Mail fertig.", false, cx);
+                return self.melden(t!("Schreib erst diese Mail fertig."), false, cx);
             }
             let e = Entwurf { an: m.an, cc: m.cc, betreff: m.betreff, text: m.text, ..self.postfach.leerer_entwurf() };
-            return self.schreiben_beginnen("Neue E-Mail", e, window, cx);
+            return self.schreiben_beginnen(t!("Neue E-Mail"), e, window, cx);
         }
         if deskpulse_kern::text::host(&ziel).is_some() {
             self.link = Some(ziel);
         } else {
-            self.melden("Dieser Link führt nicht ins Netz und bleibt zu.", false, cx);
+            self.melden(t!("Dieser Link führt nicht ins Netz und bleibt zu."), false, cx);
         }
         cx.notify();
     }
@@ -3963,15 +3979,15 @@ impl MailSeite {
 
     fn als_anhang(&mut self, cx: &mut Context<Self>) {
         if self.draht.is_none() {
-            return self.melden("In der Demo gibt es keine ganzen Mails zum Anhängen.", false, cx);
+            return self.melden(t!("In der Demo gibt es keine ganzen Mails zum Anhängen."), false, cx);
         }
         let mails: Vec<_> = self.gewaehlte().map(|m| (m.id.clone(), m.betreff.clone())).collect();
         if mails.len() > ALS_ANHANG {
-            return self.melden(format!("Mehr als {ALS_ANHANG} Mails auf einmal gehen nicht."), false, cx);
+            return self.melden(tf!("Mehr als {ALS_ANHANG} Mails auf einmal gehen nicht."; ALS_ANHANG), false, cx);
         }
         if !mails.is_empty() {
             self.holen(Auftrag::AlsAnhang(mails));
-            self.melden("Wird geholt.", false, cx);
+            self.melden(t!("Wird geholt."), false, cx);
         }
     }
 
@@ -3994,11 +4010,11 @@ impl MailSeite {
         }
         if self.schreiben.is_none() {
             let betreff = match &neue[..] {
-                [eine] => format!("WG: {}", eine.file_stem().unwrap_or_default().to_string_lossy()),
-                _ => format!("WG: {} Mails", neue.len()),
+                [eine] => tf!("WG: {}", eine.file_stem().unwrap_or_default().to_string_lossy()),
+                _ => tf!("WG: {} Mails", neue.len()),
             };
             let e = Entwurf { betreff, ..self.postfach.leerer_entwurf() };
-            self.schreiben_beginnen("Weiterleiten", e, window, cx);
+            self.schreiben_beginnen(t!("Weiterleiten"), e, window, cx);
         }
         self.dateien_dazu(&neue, cx);
     }
@@ -4021,21 +4037,21 @@ impl MailSeite {
         if self.draht.is_none() {
             return;
         }
-        let mut p = vec![Punkt::neu(zeichen::NEU, "Neuer Ordner …", "", Tun::OrdnerNeu(a))];
+        let mut p = vec![Punkt::neu(zeichen::NEU, t!("Neuer Ordner …"), "", Tun::OrdnerNeu(a))];
         if let Ast::Ordner(i) | Ast::Favorit(i) = a {
             if self.postfach.ungelesen(i) > 0 {
-                p.push(Punkt::neu(zeichen::GELESEN, "Alle als gelesen markieren", "", Tun::AlleGelesen(i)));
+                p.push(Punkt::neu(zeichen::GELESEN, t!("Alle als gelesen markieren"), "", Tun::AlleGelesen(i)));
             }
             let art = self.postfach.ordner(i).map(|o| o.art);
             if matches!(art, Some(Ablage::Geloescht | Ablage::Junk)) {
-                p.push(Punkt::neu(zeichen::LOESCHEN, "Ordner leeren …", "", Tun::OrdnerLeeren(i)));
+                p.push(Punkt::neu(zeichen::LOESCHEN, t!("Ordner leeren …"), "", Tun::OrdnerLeeren(i)));
             }
         }
         if let Ast::Ordner(i) | Ast::Favorit(i) = a
             && self.ordner_eigen(i)
         {
-            p.push(Punkt::neu(zeichen::STIFT, "Umbenennen", "F2", Tun::OrdnerUmbenennen(a)));
-            p.push(Punkt::neu(zeichen::LOESCHEN, "Löschen …", "Entf", Tun::OrdnerLoeschen(i)));
+            p.push(Punkt::neu(zeichen::STIFT, t!("Umbenennen"), "F2", Tun::OrdnerUmbenennen(a)));
+            p.push(Punkt::neu(zeichen::LOESCHEN, t!("Löschen …"), t!("Entf"), Tun::OrdnerLoeschen(i)));
         }
         self.menue_auf(ort, p, window, cx);
     }
@@ -4047,21 +4063,20 @@ impl MailSeite {
         let mails: usize = (i..=i + innen).filter_map(|j| self.postfach.gesamt(j)).sum();
         let mut mit = vec![];
         if mails > 0 {
-            mit.push(if mails == 1 { "1 Mail".into() } else { format!("{} Mails", punkte(mails)) });
+            mit.push(if mails == 1 { t!("1 Mail").into() } else { tf!("{} Mails", punkte(mails)) });
         }
         if innen > 0 {
-            mit.push(if innen == 1 { "1 Unterordner".into() } else { format!("{innen} Unterordnern") });
+            mit.push(if innen == 1 { t!("1 Unterordner").into() } else { tf!("{innen} Unterordnern"; innen) });
         }
-        let mit = if mit.is_empty() { String::new() } else { format!(" mit {}", mit.join(" und ")) };
-        let ganz = if self.postfach.in_geloescht(i) { "endgültig " } else { "" };
+        let mit = if mit.is_empty() { String::new() } else { tf!(" mit {}", mit.join(t!(" und "))) };
+        let ganz = if self.postfach.in_geloescht(i) { t!("endgültig ") } else { "" };
         let p = vec![Punkt::neu(
             zeichen::LOESCHEN,
-            format!(
+            tf!(
                 "„{}“{mit} {ganz}löschen{}",
                 o.name.chars().take(40).collect::<String>(),
-                fuer_alle(self.postfach.geteilt(i))
-            ),
-            "Eingabe",
+                fuer_alle(self.postfach.geteilt(i)); mit, ganz),
+            t!("Eingabe"),
             Tun::OrdnerWeg(i),
         )];
         let ort = window.mouse_position();
@@ -4073,7 +4088,7 @@ impl MailSeite {
             Ast::Ordner(i) | Ast::Favorit(i) if um => self.postfach.ordner(i).map_or(String::new(), |o| o.name.clone()),
             _ => String::new(),
         };
-        let name = eingabe(if um { "Neuer Name" } else { "Name des neuen Ordners" }, &bisher, "Name", window, cx);
+        let name = eingabe(if um { t!("Neuer Name") } else { t!("Name des neuen Ordners") }, &bisher, t!("Name"), window, cx);
         name.update(cx, |n, cx| n.select_all(window, cx));
         let abo = cx.subscribe_in(&name, window, |this, _, e: &InputEvent, _, cx| {
             if matches!(e, InputEvent::PressEnter { .. }) {
@@ -4093,12 +4108,12 @@ impl MailSeite {
         let Some(n) = self.neuer_ordner.as_mut().filter(|n| !n.laeuft) else { return };
         let name = n.name.read(cx).value().trim().to_string();
         if name.is_empty() || name.chars().count() > 200 {
-            n.fehler = Some(if name.is_empty() { "Wie soll er heißen?" } else { "Das ist zu lang." }.into());
+            n.fehler = Some(if name.is_empty() { t!("Wie soll er heißen?") } else { t!("Das ist zu lang.") }.into());
             return cx.notify();
         }
         // Solange die App verbindet, stimmen die Nummern der Ordner nicht sicher.
         if self.stand != Stand::Da {
-            n.fehler = Some("Die Ordner werden gerade neu geladen. Versuch es gleich noch einmal.".into());
+            n.fehler = Some(t!("Die Ordner werden gerade neu geladen. Versuch es gleich noch einmal.").into());
             return cx.notify();
         }
         if let (true, Ast::Ordner(i) | Ast::Favorit(i)) = (n.um, n.unter) {
@@ -4126,7 +4141,7 @@ impl MailSeite {
             Ok(()) => {
                 self.neuer_ordner = None;
                 self.fokus_zurueck = true;
-                self.melden(format!("Ordner „{name}“ ist angelegt."), false, cx);
+                self.melden(tf!("Ordner „{name}“ ist angelegt."; name), false, cx);
                 // Die Ordner sind durchgezählt, darum kommt der ganze Baum neu.
                 self.verbinden(cx);
             }
@@ -4144,7 +4159,7 @@ impl MailSeite {
             (Ok(()), OrdnerTat::AlleGelesen) => {
                 self.postfach.alle_gelesen(i);
                 self.geaendert(cx);
-                self.melden("Alles gelesen.", false, cx);
+                self.melden(t!("Alles gelesen."), false, cx);
                 self.nachsehen(cx);
             }
             (Ok(()), _) => {
@@ -4154,10 +4169,10 @@ impl MailSeite {
                 }
                 self.melden(
                     match tat {
-                        OrdnerTat::Umbenennen(name) => format!("Der Ordner heißt jetzt „{name}“."),
-                        OrdnerTat::Loeschen(Some(_)) => "Der Ordner liegt jetzt unter „Gelöschte Elemente“.".into(),
-                        OrdnerTat::Loeschen(None) => "Ordner endgültig gelöscht.".into(),
-                        OrdnerTat::Leeren | OrdnerTat::AlleGelesen => "Der Ordner ist leer.".into(),
+                        OrdnerTat::Umbenennen(name) => tf!("Der Ordner heißt jetzt „{name}“."; name),
+                        OrdnerTat::Loeschen(Some(_)) => t!("Der Ordner liegt jetzt unter „Gelöschte Elemente“.").into(),
+                        OrdnerTat::Loeschen(None) => t!("Ordner endgültig gelöscht.").into(),
+                        OrdnerTat::Leeren | OrdnerTat::AlleGelesen => t!("Der Ordner ist leer.").into(),
                     },
                     false,
                     cx,
@@ -4172,10 +4187,10 @@ impl MailSeite {
             }
             // Bei einem großen Ordner arbeitet der Server vielleicht noch daran.
             (Err(f), _) if ungewiss(&f) => {
-                self.melden(format!("Vielleicht ist es trotzdem passiert, sieh gleich nach. {}", f.text()), false, cx);
+                self.melden(tf!("Vielleicht ist es trotzdem passiert, sieh gleich nach. {}", f.text()), false, cx);
                 self.nachsehen(cx);
             }
-            (Err(f), _) => self.melden(format!("Der Ordner ist noch wie vorher. {}", f.text()), false, cx),
+            (Err(f), _) => self.melden(tf!("Der Ordner ist noch wie vorher. {}", f.text()), false, cx),
         }
     }
 
@@ -4206,10 +4221,10 @@ impl MailSeite {
                     .child(
                         {
                             let text = match (n.um, n.laeuft) {
-                                (false, false) => "Anlegen",
-                                (false, true) => "Wird angelegt",
-                                (true, false) => "Umbenennen",
-                                (true, true) => "Wird umbenannt",
+                                (false, false) => t!("Anlegen"),
+                                (false, true) => t!("Wird angelegt"),
+                                (true, false) => t!("Umbenennen"),
+                                (true, true) => t!("Wird umbenannt"),
                             };
                             knopf("ordner-anlegen", text, Art::Voll, cx)
                         }
@@ -4218,7 +4233,7 @@ impl MailSeite {
                         .on_click(cx.listener(|this, _, _, cx| this.ordner_anlegen(cx))),
                     )
                     .child(
-                        knopf("ordner-abbrechen", "Abbrechen", Art::Ruhig, cx)
+                        knopf("ordner-abbrechen", t!("Abbrechen"), Art::Ruhig, cx)
                             .h(px(30.))
                             .px(px(14.))
                             .on_click(cx.listener(|this, _, window, cx| this.ordner_abbrechen(window, cx))),
@@ -4282,19 +4297,21 @@ impl MailSeite {
         div()
             .id("band")
             .role(Role::Toolbar)
-            .aria_label("Mail")
+            .aria_label(t!("Mail"))
             .flex()
             .flex_none()
             .items_center()
             .gap(px(2.))
             .h(px(52.))
             .px(px(ABSTAND_M))
-            .child(kopf_knopf("ordner-an", zeichen::ORDNER, "Ordner", "", false, cx).on_click(cx.listener(|this, _, _, cx| {
-                this.ordner_an = !this.ordner_an;
-                cx.notify();
-            })))
+            .child(kopf_knopf("ordner-an", zeichen::ORDNER, t!("Ordner"), "", false, cx).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.ordner_an = !this.ordner_an;
+                    cx.notify();
+                },
+            )))
             .child({
-                kopf_knopf("neu", zeichen::NEU, "Neue E-Mail", "Strg+N", !eng, cx)
+                kopf_knopf("neu", zeichen::NEU, t!("Neue E-Mail"), t!("Strg+N"), !eng, cx)
                     // Während man schreibt, ist „Senden" der wichtigste Knopf.
                     .when(self.schreiben.is_none(), |b| {
                         let (grund, schrift) = if s.kontrast { (s.solid, s.on_solid) } else { (s.hero_ink, s.hero) };
@@ -4304,26 +4321,31 @@ impl MailSeite {
             })
             .when(da, |d| {
                 d.child(trenner(s).bg(s.hero_line.opacity(0.5)))
-                    .child(kopf_knopf("weg", zeichen::LOESCHEN, "Löschen", "Entf", lang, cx).on_click(tun(Tun::Loeschen, cx)))
                     .child(
-                        kopf_knopf("archiv", zeichen::ARCHIV, "Archivieren", "Rücktaste", lang, cx)
+                        kopf_knopf("weg", zeichen::LOESCHEN, t!("Löschen"), t!("Entf"), lang, cx)
+                            .on_click(tun(Tun::Loeschen, cx)),
+                    )
+                    .child(
+                        kopf_knopf("archiv", zeichen::ARCHIV, t!("Archivieren"), t!("Rücktaste"), lang, cx)
                             .on_click(tun(Tun::Archiv, cx)),
                     )
                     .child(
-                        kopf_knopf("wohin", zeichen::VERSCHIEBEN, "Verschieben", "Strg+Umschalt+V", lang, cx)
+                        kopf_knopf("wohin", zeichen::VERSCHIEBEN, t!("Verschieben"), t!("Strg+Umschalt+V"), lang, cx)
                             .on_click(tun(Tun::VerschiebenWohin, cx)),
                     )
                     .child(trenner(s).bg(s.hero_line.opacity(0.5)))
-                    .child(kopf_knopf("fahne", zeichen::FAHNE, "Fahne", "Einfg", lang, cx).on_click(tun(Tun::FahneWahl, cx)))
+                    .child(
+                        kopf_knopf("fahne", zeichen::FAHNE, t!("Fahne"), t!("Einfg"), lang, cx).on_click(tun(Tun::FahneWahl, cx)),
+                    )
             })
             .child(
-                kopf_knopf("adressbuch", zeichen::LEUTE, "Adressbuch", "Strg+Umschalt+B", !eng && (lang || !da), cx)
+                kopf_knopf("adressbuch", zeichen::LEUTE, t!("Adressbuch"), t!("Strg+Umschalt+B"), !eng && (lang || !da), cx)
                     .when(self.adressbuch.is_some() && !s.kontrast, |b| b.bg(s.hero_ink.opacity(0.24)))
                     .on_click(tun(Tun::Adressbuch, cx)),
             )
             .child(div().flex_1())
             .child(
-                kopf_knopf("suche-eingrenzen", zeichen::FILTER, "Suche eingrenzen", "", false, cx)
+                kopf_knopf("suche-eingrenzen", zeichen::FILTER, t!("Suche eingrenzen"), "", false, cx)
                     .when(*self.postfach.frage() != suche::Frage::default() && !s.kontrast, |b| b.bg(s.hero_ink.opacity(0.24)))
                     .on_click(tun(Tun::SuchWahl, cx)),
             )
@@ -4338,7 +4360,7 @@ impl MailSeite {
         div()
             .id("ordner")
             .role(Role::Tree)
-            .aria_label("Ordner")
+            .aria_label(t!("Ordner"))
             .track_focus(&self.baum_fokus)
             .on_key_down(cx.listener(Self::baum_taste))
             .h_full()
@@ -4355,7 +4377,7 @@ impl MailSeite {
                 let feld = self.neuer_ordner.as_ref().filter(|f| f.unter == a).map(|f| self.ordner_feld(f, s, window, cx));
                 let zeile = (|| {
                     let (name, art, ordner) = match a {
-                        Ast::Favoriten => ("Favoriten".to_string(), None, None),
+                        Ast::Favoriten => (t!("Favoriten").to_string(), None, None),
                         Ast::Konto(k) => (self.postfach.konten[k].name.clone(), None, None),
                         Ast::Ordner(i) | Ast::Favorit(i) => {
                             let Some(o) = self.postfach.ordner(i) else { return div().id(("ast", n)).into_any_element() };
@@ -4383,7 +4405,7 @@ impl MailSeite {
                     let oben = matches!(a, Ast::Ordner(i) if favoriten.contains(&i));
                     let zahl = ordner.filter(|_| !oben).map_or(0, |i| self.postfach.ungelesen(i));
                     let stark = kopf || zahl > 0 || gewaehlt;
-                    let vorlesen = if zahl > 0 { format!("{name}, {zahl} ungelesen") } else { name.clone() };
+                    let vorlesen = if zahl > 0 { tf!("{name}, {zahl} ungelesen"; name, zahl) } else { name.clone() };
                     div()
                         .id(("ast", n))
                         .role(Role::TreeItem)
@@ -4448,7 +4470,11 @@ impl MailSeite {
                             d.drag_over::<Zug>(move |d, _, _, _| d.bg(s.hauch(0.32))).on_drop(cx.listener(
                                 move |this, z: &Zug, window, cx| {
                                     if z.lauf != this.verbindungen {
-                                        return this.melden("Die Ordner sind gerade neu geladen. Zieh noch einmal.", false, cx);
+                                        return this.melden(
+                                            t!("Die Ordner sind gerade neu geladen. Zieh noch einmal."),
+                                            false,
+                                            cx,
+                                        );
                                     }
                                     this.fallen_lassen(&z.mails, i, window, cx)
                                 },
@@ -4508,13 +4534,13 @@ impl MailSeite {
         let umkehr = gewaehlt && s.kontrast;
         let (ink, soft) = if umkehr { (s.on_solid, s.on_solid) } else { (s.ink, s.soft) };
         let zeit = wann(self.postfach.heute(), m);
-        let mut vorlesen = format!("{}{}, {}, {zeit}", if m.gelesen { "" } else { "Ungelesen, " }, m.von, m.betreff);
+        let mut vorlesen = format!("{}{}, {}, {zeit}", if m.gelesen { "" } else { t!("Ungelesen, ") }, m.von, m.betreff);
         for (ja, wort) in [
-            (m.wichtig, ", wichtig"),
-            (m.anhang, ", mit Anhang"),
-            (m.beantwortet, ", beantwortet"),
-            (matches!(m.fahne, Fahne::Offen(_)), ", mit Fahne"),
-            (m.fahne == Fahne::Erledigt, ", erledigt"),
+            (m.wichtig, t!(", wichtig")),
+            (m.anhang, t!(", mit Anhang")),
+            (m.beantwortet, t!(", beantwortet")),
+            (matches!(m.fahne, Fahne::Offen(_)), t!(", mit Fahne")),
+            (m.fahne == Fahne::Erledigt, t!(", erledigt")),
         ] {
             if ja {
                 vorlesen.push_str(wort);
@@ -4527,22 +4553,21 @@ impl MailSeite {
         let darunter = faden.is_some_and(|f| f.darunter);
         let ein = if darunter { 20. } else { 0. };
         if let Some(f) = faden.filter(|f| !f.darunter) {
-            let neu = if f.ungelesen { ", darin Ungelesenes" } else { "" };
-            vorlesen.push_str(&format!(
+            let neu = if f.ungelesen { t!(", darin Ungelesenes") } else { "" };
+            vorlesen.push_str(&tf!(
                 ", Unterhaltung mit {} Mails{neu}, {}",
                 f.zahl,
-                if f.auf { "aufgeklappt" } else { "zugeklappt" }
-            ));
+                if f.auf { t!("aufgeklappt") } else { t!("zugeklappt") }; neu));
         }
         // In der Suche sagt der Ordner, wo die Mail liegt.
         let zweite = if self.postfach.sucht() {
-            self.postfach.ordner(m.ordner).map_or(String::new(), |o| format!("In „{}“", o.name))
+            self.postfach.ordner(m.ordner).map_or(String::new(), |o| tf!("In „{}“", o.name))
         } else {
             m.vorschau.clone()
         };
         // Gezogen wird die ganze Auswahl, wenn diese Mail dazugehört.
         let zug = match self.postfach.mehrere().filter(|_| gewaehlt) {
-            Some(n) => Zug { lauf: self.verbindungen, mails: self.postfach.ausgewaehlt(), betreff: format!("{n} Mails").into() },
+            Some(n) => Zug { lauf: self.verbindungen, mails: self.postfach.ausgewaehlt(), betreff: tf!("{n} Mails"; n).into() },
             None => Zug { lauf: self.verbindungen, mails: vec![i], betreff: m.betreff.clone().into() },
         };
         let kompakt = self.ist_kompakt();
@@ -4662,7 +4687,7 @@ impl MailSeite {
         div()
             .id(("faden", i))
             .role(Role::Button)
-            .aria_label(if f.auf { "Unterhaltung zuklappen" } else { "Unterhaltung aufklappen" })
+            .aria_label(if f.auf { t!("Unterhaltung zuklappen") } else { t!("Unterhaltung aufklappen") })
             .aria_expanded(f.auf)
             .flex()
             .flex_none()
@@ -4689,9 +4714,9 @@ impl MailSeite {
     /// Wie in Outlook: Die Fahne einer Mail setzt, erledigt und entfernt ein Klick, ohne sie zu öffnen.
     fn zeilenfahne(&self, i: usize, f: Fahne, umkehr: bool, s: Stil, cx: &mut Context<Self>) -> AnyElement {
         let (z, farbe, neu, hilfe) = match f {
-            Fahne::Keine => (zeichen::FAHNE, s.soft, Fahne::Offen(Some(self.heute())), "Heute nachverfolgen"),
-            Fahne::Offen(_) => (zeichen::FAHNE_VOLL, s.alert, Fahne::Erledigt, "Als erledigt markieren"),
-            Fahne::Erledigt => (zeichen::HAKEN, s.good, Fahne::Keine, "Haken entfernen"),
+            Fahne::Keine => (zeichen::FAHNE, s.soft, Fahne::Offen(Some(self.heute())), t!("Heute nachverfolgen")),
+            Fahne::Offen(_) => (zeichen::FAHNE_VOLL, s.alert, Fahne::Erledigt, t!("Als erledigt markieren")),
+            Fahne::Erledigt => (zeichen::HAKEN, s.good, Fahne::Keine, t!("Haken entfernen")),
         };
         div()
             .id(("zeilenfahne", i))
@@ -4716,7 +4741,7 @@ impl MailSeite {
     fn spalte(&self, s: Stil, cx: &mut Context<Self>) -> Div {
         let leer = self.postfach.zeilen().is_empty();
         let sucht = self.postfach.sucht();
-        let ordner = self.postfach.ordner(self.postfach.offener()).map_or("Mails".into(), |o| o.name.clone());
+        let ordner = self.postfach.ordner(self.postfach.offener()).map_or(t!("Mails").into(), |o| o.name.clone());
         let filter = self.postfach.filter();
         let (tag, minute) = self.jetzt();
         let abwesend = self.abwesend.gilt(zeit::Zeit::neu(tag, minute));
@@ -4764,20 +4789,22 @@ impl MailSeite {
                     .flex()
                     .flex_col()
                     .gap(px(ABSTAND_S))
-                    .child(ueberschrift("mails", if sucht { "Treffer".into() } else { ordner }, SCHRIFT_SECTION, 1).truncate())
+                    .child(
+                        ueberschrift("mails", if sucht { t!("Treffer").into() } else { ordner }, SCHRIFT_SECTION, 1).truncate(),
+                    )
                     .child(
                         div()
                             .id("filter")
                             .role(Role::TabList)
-                            .aria_label("Filter")
+                            .aria_label(t!("Filter"))
                             .flex()
                             .gap(px(ABSTAND_XS))
-                            .child(reiter("alle", "Alle", Filter::Alle, cx))
-                            .child(reiter("nur-ungelesen", "Ungelesen", Filter::Ungelesen, cx))
-                            .child(reiter("nur-fahne", "Mit Fahne", Filter::Fahne, cx))
+                            .child(reiter("alle", t!("Alle#mails"), Filter::Alle, cx))
+                            .child(reiter("nur-ungelesen", t!("Ungelesen"), Filter::Ungelesen, cx))
+                            .child(reiter("nur-fahne", t!("Mit Fahne"), Filter::Fahne, cx))
                             .child(div().flex_1())
                             .child({
-                                let name = if self.kompakt { "Mit Vorschau" } else { "Kompakt, mehr Mails auf einmal" };
+                                let name = if self.kompakt { t!("Mit Vorschau") } else { t!("Kompakt, mehr Mails auf einmal") };
                                 band_knopf("dichte", zeichen::DICHTE, name, "", false, cx)
                                     .h(px(28.))
                                     .aria_toggled(if self.kompakt { Toggled::True } else { Toggled::False })
@@ -4785,7 +4812,7 @@ impl MailSeite {
                                     .on_click(cx.listener(|this, _, _, cx| cx.emit(Dichte(!this.kompakt))))
                             })
                             .child(
-                                band_knopf("sortieren", zeichen::SORTIEREN, "Sortieren", "", false, cx)
+                                band_knopf("sortieren", zeichen::SORTIEREN, t!("Sortieren"), "", false, cx)
                                     .h(px(28.))
                                     .text_color(s.ink)
                                     .when(self.postfach.sortierung() != Sortierung::Neueste, |b| b.bg(s.hauch(0.24)))
@@ -4799,11 +4826,11 @@ impl MailSeite {
                                 .items_center()
                                 .gap(px(ABSTAND_S))
                                 .child(
-                                    satz("abwesend", "Automatische Antwort ist eingestellt", SCHRIFT_SECONDARY, s.ink)
+                                    satz("abwesend", t!("Automatische Antwort ist eingestellt"), SCHRIFT_SECONDARY, s.ink)
                                         .flex_1()
                                         .min_w_0(),
                                 )
-                                .child(knopf("abwesend-aus", "Ausschalten", Art::Ruhig, cx).h(px(30.)).px(px(12.)).on_click(
+                                .child(knopf("abwesend-aus", t!("Ausschalten"), Art::Ruhig, cx).h(px(30.)).px(px(12.)).on_click(
                                     cx.listener(|this, _, _, cx| {
                                         let a = this.abwesend.clone();
                                         cx.emit(AntwortSetzen(Abwesend { an: false, zeit: None, ..a }));
@@ -4821,7 +4848,7 @@ impl MailSeite {
                     .gap(px(ABSTAND_M))
                     .child(satz("getrennt", grund.clone(), SCHRIFT_BODY, s.alert))
                     .child(
-                        knopf("nochmal", "Nochmal versuchen", Art::Voll, cx)
+                        knopf("nochmal", t!("Nochmal versuchen"), Art::Voll, cx)
                             .on_click(cx.listener(|this, _, _, cx| this.verbinden(cx))),
                     )
                     .into_any_element()
@@ -4834,17 +4861,17 @@ impl MailSeite {
                 let voll = filter == Filter::Alle && self.postfach.gesamt(o).is_some_and(|n| n > 0);
                 let nicht_geladen = !sucht && !laedt && (fehlt || voll);
                 let text = match (sucht, filter) {
-                    (false, _) if self.stand == Stand::Verbindet => "Ich suche dein Postfach.",
-                    (false, _) if laedt => "Mails werden geladen.",
-                    (true, _) if matches!(self.fernsuche, Fernsuche::Laeuft(..)) => "Ich suche auf dem Server.",
+                    (false, _) if self.stand == Stand::Verbindet => t!("Ich suche dein Postfach."),
+                    (false, _) if laedt => t!("Mails werden geladen."),
+                    (true, _) if matches!(self.fernsuche, Fernsuche::Laeuft(..)) => t!("Ich suche auf dem Server."),
                     (true, _) if self.draht.is_some() && matches!(self.fernsuche, Fernsuche::Gescheitert) => {
-                        "Hier liegt nichts dazu. Die Suche auf dem Server ging nicht."
+                        t!("Hier liegt nichts dazu. Die Suche auf dem Server ging nicht.")
                     }
-                    (true, _) => "Nichts gefunden. Versuch ein anderes Wort.",
-                    _ if nicht_geladen => "Dieser Ordner ließ sich nicht laden.",
-                    (_, Filter::Ungelesen) => "Hier ist alles gelesen.",
-                    (_, Filter::Fahne) => "Hier ist nichts mit Fahne markiert.",
-                    _ => "Dieser Ordner ist leer.",
+                    (true, _) => t!("Nichts gefunden. Versuch ein anderes Wort."),
+                    _ if nicht_geladen => t!("Dieser Ordner ließ sich nicht laden."),
+                    (_, Filter::Ungelesen) => t!("Hier ist alles gelesen."),
+                    (_, Filter::Fahne) => t!("Hier ist nichts mit Fahne markiert."),
+                    _ => t!("Dieser Ordner ist leer."),
                 };
                 div()
                     .px(px(ABSTAND_L))
@@ -4854,7 +4881,7 @@ impl MailSeite {
                     .gap(px(ABSTAND_M))
                     .child(satz("nichts", text, SCHRIFT_BODY, s.soft))
                     .when(nicht_geladen && self.draht.is_some(), |d| {
-                        d.child(knopf("ordner-nochmal", "Nochmal versuchen", Art::Ruhig, cx).on_click(cx.listener(
+                        d.child(knopf("ordner-nochmal", t!("Nochmal versuchen"), Art::Ruhig, cx).on_click(cx.listener(
                             |this, _, _, cx| {
                                 let o = this.postfach.offener();
                                 this.geladen.entry(o).or_default().fehler = true;
@@ -4868,7 +4895,7 @@ impl MailSeite {
                 div()
                     .id("liste")
                     .role(Role::ListBox)
-                    .aria_label("Mails")
+                    .aria_label(t!("Mails"))
                     .track_focus(&self.fokus)
                     .on_key_down(cx.listener(Self::taste))
                     .relative()
@@ -4905,7 +4932,7 @@ impl MailSeite {
         let wer = wer.clone();
         let adresse = wer.adresse.clone();
         Button::new(id)
-            .accessibility_label(format!("{text}, frei oder beschäftigt?"))
+            .accessibility_label(tf!("{text}, frei oder beschäftigt?"; text))
             .aria_expanded(offen)
             .max_w_full()
             .flex_none()
@@ -4931,7 +4958,7 @@ impl MailSeite {
     ) -> Option<Stateful<Div>> {
         let viele = leute.len() > EMPFAENGER;
         let mehr = if self.alle_empfaenger { 0 } else { leute.len().saturating_sub(EMPFAENGER) };
-        let knopf = if mehr > 0 { format!("und {mehr} weitere") } else { "Weniger zeigen".into() };
+        let knopf = if mehr > 0 { tf!("und {mehr} weitere"; mehr) } else { t!("Weniger zeigen").into() };
         (!leute.is_empty()).then(|| {
             div()
                 .id(vorne)
@@ -4980,7 +5007,7 @@ impl MailSeite {
             Lage::Abwesend => s.ordnerfarbe(Ablage::Archiv),
         };
         let (satz_text, punkt, zeiten) = match &p.auskunft {
-            None => ("Wird nachgesehen.".to_string(), None, None),
+            None => (t!("Wird nachgesehen.").to_string(), None, None),
             Some(Auskunft { zeiten: Err(grund), .. }) => (grund.clone(), None, None),
             Some(Auskunft { zeiten: Ok(z), .. }) => (frei::satz(z, jetzt), Some(farbe(frei::stand(z, jetzt).0)), Some(z)),
         };
@@ -5021,7 +5048,7 @@ impl MailSeite {
                                 .when(adresse.contains('@'), |d| {
                                     d.child(
                                         Button::new("kopieren")
-                                            .accessibility_label("Mailadresse kopieren")
+                                            .accessibility_label(t!("Mailadresse kopieren"))
                                             .schrift(Schrift { staerke: 600., ..SCHRIFT_SMALL })
                                             .flex()
                                             .flex_none()
@@ -5034,7 +5061,7 @@ impl MailSeite {
                                             .drueber(s, move |b| b.bg(s.hauch(0.16)))
                                             .focus_visible(move |b| ring(b, s.ground, s.accent))
                                             .child(kleinzeichen(if p.kopiert { zeichen::HAKEN } else { zeichen::KOPIEREN }, 12.))
-                                            .child(if p.kopiert { "Kopiert" } else { "Kopieren" })
+                                            .child(if p.kopiert { t!("Kopiert") } else { t!("Kopieren") })
                                             .on_click(cx.listener(move |this, _, _, cx| this.kopieren(&adresse, cx))),
                                     )
                                 }),
@@ -5050,7 +5077,7 @@ impl MailSeite {
                     .flex_col()
                     .justify_center()
                     .gap(px(ABSTAND_XS))
-                    .child(satz("person-heute", "Heute", SCHRIFT_SMALL, s.soft))
+                    .child(satz("person-heute", t!("Heute"), SCHRIFT_SMALL, s.soft))
                     .child(
                         div()
                             .relative()
@@ -5087,7 +5114,7 @@ impl MailSeite {
         let passen = |platz: f32| (((platz + ABSTAND_S) / (BREIT + ABSTAND_S)) as usize).max(1);
         let zeigen = if alle <= passen(platz) || auf { alle } else { passen(platz - 110.) };
         let mehr = (alle > passen(platz)).then(|| {
-            let text = if auf { "Weniger".to_string() } else { format!("{} weitere", alle - zeigen) };
+            let text = if auf { t!("Weniger").to_string() } else { tf!("{} weitere", alle - zeigen) };
             let id = m.id.clone();
             knopf("anhaenge-mehr", text, Art::Ruhig, cx).h(px(32.)).px(px(12.)).aria_expanded(auf).on_click(cx.listener(
                 move |this, _, _, cx| {
@@ -5104,7 +5131,7 @@ impl MailSeite {
             .gap(px(ABSTAND_S))
             .children(liste.map(|(i, a)| {
                 let laedt = self.laden.contains(&a.id);
-                let unten = if laedt { "wird geladen".to_string() } else { a.groesse() };
+                let unten = if laedt { t!("wird geladen").to_string() } else { a.groesse() };
                 div()
                     .flex()
                     .items_center()
@@ -5115,7 +5142,7 @@ impl MailSeite {
                     .when(s.kontrast, |d| d.border_1().border_color(s.ink))
                     .child(
                         Button::new(("anhang", i))
-                            .accessibility_label(format!("Anhang {}, {unten}, öffnen", a.name))
+                            .accessibility_label(tf!("Anhang {}, {unten}, öffnen", a.name; unten))
                             .flex_1()
                             .min_w_0()
                             .flex()
@@ -5145,7 +5172,7 @@ impl MailSeite {
                     )
                     .child(
                         Button::new(("anhang-mehr", i))
-                            .accessibility_label(format!("Mehr zu {}", a.name))
+                            .accessibility_label(tf!("Mehr zu {}", a.name))
                             .flex_none()
                             .size(px(28.))
                             .mr(px(4.))
@@ -5174,7 +5201,7 @@ impl MailSeite {
         div()
             .id("link")
             .role(Role::Group)
-            .aria_label(format!("Der Link führt zu {host}"))
+            .aria_label(tf!("Der Link führt zu {host}"; host))
             .flex()
             .flex_wrap()
             .items_center()
@@ -5188,21 +5215,21 @@ impl MailSeite {
                     .flex_1()
                     // Der Name wird nie abgeschnitten: Wem er gehört, steht am Ende.
                     .min_w(px(320.))
-                    .child(satz("link-host", format!("Der Link führt zu {host}"), SCHRIFT_HEADLINE, s.ink))
+                    .child(satz("link-host", tf!("Der Link führt zu {host}"; host), SCHRIFT_HEADLINE, s.ink))
                     .child(satz("link-ziel", ziel.to_string(), SCHRIFT_SMALL, s.soft).truncate())
-                    .children(warnung.map(|w| satz("link-warnung", format!("Vorsicht: {w}"), SCHRIFT_BODY, s.alert))),
+                    .children(warnung.map(|w| satz("link-warnung", tf!("Vorsicht: {w}"; w), SCHRIFT_BODY, s.alert))),
             )
-            .child(knopf("link-zu", "Schließen", Art::Ruhig, cx).on_click(cx.listener(|this, _, window, cx| {
+            .child(knopf("link-zu", t!("Schließen"), Art::Ruhig, cx).on_click(cx.listener(|this, _, window, cx| {
                 this.link = None;
                 this.tasten_zurueck(window, cx);
             })))
-            .child(knopf("link-kopieren", "Kopieren", Art::Ruhig, cx).on_click(cx.listener(move |this, _, window, cx| {
+            .child(knopf("link-kopieren", t!("Kopieren"), Art::Ruhig, cx).on_click(cx.listener(move |this, _, window, cx| {
                 draussen::kopieren(kopie.clone(), cx);
                 this.link = None;
                 this.tasten_zurueck(window, cx);
-                this.melden("Link kopiert.", false, cx);
+                this.melden(t!("Link kopiert."), false, cx);
             })))
-            .child(knopf("link-auf", "Öffnen", Art::Ruhig, cx).on_click(cx.listener(move |this, _, window, cx| {
+            .child(knopf("link-auf", t!("Öffnen"), Art::Ruhig, cx).on_click(cx.listener(move |this, _, window, cx| {
                 draussen::im_browser(&auf, cx);
                 this.link = None;
                 this.tasten_zurueck(window, cx);
@@ -5222,15 +5249,15 @@ impl MailSeite {
         let eigene = self.eigene_passen(&b.text);
         let hinweis = match &b.treffer {
             _ if kurz && !eigene.is_empty() => {
-                Some("Deine Kontakte. Tipp mindestens zwei Buchstaben, dann kommt die Firma dazu.".into())
+                Some(t!("Deine Kontakte. Tipp mindestens zwei Buchstaben, dann kommt die Firma dazu.").into())
             }
-            _ if kurz => Some("Tipp mindestens zwei Buchstaben.".to_string()),
-            None => Some("Wird gesucht.".into()),
+            _ if kurz => Some(t!("Tipp mindestens zwei Buchstaben.").to_string()),
+            None => Some(t!("Wird gesucht.").into()),
             Some(Err(f)) => Some(f.clone()),
             Some(Ok(l)) if l.is_empty() && !eigene.is_empty() => None,
-            Some(Ok(l)) if l.is_empty() => Some("Niemand gefunden.".into()),
+            Some(Ok(l)) if l.is_empty() => Some(t!("Niemand gefunden.").into()),
             Some(Ok(l)) if l.len() >= TREFFER => {
-                Some(format!("Mindestens {TREFFER} Treffer. Tipp mehr, dann werden es weniger."))
+                Some(tf!("Mindestens {TREFFER} Treffer. Tipp mehr, dann werden es weniger."; TREFFER))
             }
             _ => None,
         };
@@ -5261,7 +5288,7 @@ impl MailSeite {
                     .child(
                         Button::new(("person-zeile", i))
                             .accessibility_label(
-                                [wer.text(), info.as_str(), "frei oder beschäftigt?"]
+                                [wer.text(), info.as_str(), t!("frei oder beschäftigt?")]
                                     .into_iter()
                                     .filter(|t| !t.is_empty())
                                     .collect::<Vec<_>>()
@@ -5297,7 +5324,7 @@ impl MailSeite {
                     .children(karte)
                     .children(eigener.filter(|_| auf).map(|k| {
                         div().flex().p(px(ABSTAND_M)).child(
-                            knopf("kontakt-bearbeiten", "Bearbeiten", Art::Ruhig, cx).on_click(
+                            knopf("kontakt-bearbeiten", t!("Bearbeiten"), Art::Ruhig, cx).on_click(
                                 cx.listener(move |this, _, window, cx| this.kontakt_oeffnen(Some(k.clone()), window, cx)),
                             ),
                         )
@@ -5316,15 +5343,15 @@ impl MailSeite {
                     .flex_none()
                     .items_center()
                     .gap(px(ABSTAND_S))
-                    .child(ueberschrift("adressbuch-titel", "Adressbuch", SCHRIFT_SECTION, 1).flex_1())
+                    .child(ueberschrift("adressbuch-titel", t!("Adressbuch"), SCHRIFT_SECTION, 1).flex_1())
                     .when(self.kontakte.is_some(), |d| {
                         d.child(
-                            knopf("kontakt-neu", "Neuer Kontakt", Art::Ruhig, cx)
+                            knopf("kontakt-neu", t!("Neuer Kontakt"), Art::Ruhig, cx)
                                 .on_click(cx.listener(|this, _, window, cx| this.kontakt_oeffnen(None, window, cx))),
                         )
                     })
                     .child(
-                        knopf("adressbuch-zu", "Schließen", Art::Ruhig, cx)
+                        knopf("adressbuch-zu", t!("Schließen"), Art::Ruhig, cx)
                             .on_click(cx.listener(|this, _, window, cx| this.adressbuch_oeffnen(window, cx))),
                     ),
             )
@@ -5354,9 +5381,9 @@ impl MailSeite {
                 .items_center()
                 .justify_center()
                 .gap(px(ABSTAND_M))
-                .child(satz("mehrere", format!("{n} Mails ausgewählt"), SCHRIFT_SECTION, s.ink))
+                .child(satz("mehrere", tf!("{n} Mails ausgewählt"; n), SCHRIFT_SECTION, s.ink))
                 .child(
-                    band_knopf("aufheben", zeichen::WEG, "Auswahl aufheben", "Esc", true, cx)
+                    band_knopf("aufheben", zeichen::WEG, t!("Auswahl aufheben"), t!("Esc"), true, cx)
                         .bg(s.hauch(0.16))
                         .on_click(Self::klick(Tun::AuswahlAufheben, cx)),
                 );
@@ -5364,7 +5391,7 @@ impl MailSeite {
         let Some(m) = self.postfach.offene() else {
             return div().size_full().flex().items_center().justify_center().child(satz(
                 "leer",
-                "Wähl links eine Mail aus.",
+                t!("Wähl links eine Mail aus."),
                 SCHRIFT_BODY,
                 s.soft,
             ));
@@ -5405,20 +5432,20 @@ impl MailSeite {
         };
         let knoepfe = if entwurf {
             vec![
-                band_knopf("weiterschreiben", zeichen::STIFT, "Weiterschreiben", "", true, cx)
+                band_knopf("weiterschreiben", zeichen::STIFT, t!("Weiterschreiben"), "", true, cx)
                     .bg(s.hauch(0.16))
                     .on_click(cx.listener(|this, _, window, cx| this.weiterschreiben(window, cx))),
             ]
         } else {
             vec![
-                antwort("antworten", zeichen::ANTWORT, "Antworten", "Strg+R", Antwort::Absender, cx),
-                antwort("allen", zeichen::ALLE, "Allen antworten", "Strg+Umschalt+R", Antwort::Alle, cx),
-                antwort("weiter", zeichen::WEITER, "Weiterleiten", "Strg+F", Antwort::Weiter, cx),
+                antwort("antworten", zeichen::ANTWORT, t!("Antworten"), t!("Strg+R"), Antwort::Absender, cx),
+                antwort("allen", zeichen::ALLE, t!("Allen antworten"), t!("Strg+Umschalt+R"), Antwort::Alle, cx),
+                antwort("weiter", zeichen::WEITER, t!("Weiterleiten"), t!("Strg+F"), Antwort::Weiter, cx),
             ]
         };
         let bilder_knopf = |zeigen: bool, cx: &mut Context<Self>| {
             zeigen.then(|| {
-                knopf("bilder", "Bilder laden", Art::Ruhig, cx).h(px(30.)).px(px(14.)).on_click(cx.listener(
+                knopf("bilder", t!("Bilder laden"), Art::Ruhig, cx).h(px(30.)).px(px(14.)).on_click(cx.listener(
                     |this, _, window, cx| {
                         this.bilder = true;
                         this.tasten_zurueck(window, cx);
@@ -5432,7 +5459,7 @@ impl MailSeite {
         let warnung = [
             m.gefaelscht.then(|| {
                 let wer = if m.adresse.is_empty() { &m.von } else { &m.adresse };
-                format!("Die Prüfung im Mailserver ist fehlgeschlagen. Vielleicht kommt die Mail gar nicht von {wer}.")
+                tf!("Die Prüfung im Mailserver ist fehlgeschlagen. Vielleicht kommt die Mail gar nicht von {wer}."; wer)
             }),
             schutz::absender(&m.von, &m.adresse, &eigene),
         ];
@@ -5456,7 +5483,7 @@ impl MailSeite {
                     .gap(px(ABSTAND_S))
                     .when(schmal, |d| {
                         d.child(
-                            band_knopf("zurueck", zeichen::LINKS, "Zurück zur Liste", "Esc", false, cx)
+                            band_knopf("zurueck", zeichen::LINKS, t!("Zurück zur Liste"), t!("Esc"), false, cx)
                                 .on_click(cx.listener(|this, _, window, cx| this.schliessen(window, cx))),
                         )
                     })
@@ -5481,8 +5508,8 @@ impl MailSeite {
                                 s,
                                 cx,
                             )))
-                            .children(self.empfaenger("an", "An", &m.an, s, cx))
-                            .children(self.empfaenger("cc", "Cc", &m.cc, s, cx)),
+                            .children(self.empfaenger("an", t!("An"), &m.an, s, cx))
+                            .children(self.empfaenger("cc", t!("Cc"), &m.cc, s, cx)),
                     )
                     .child(
                         div()
@@ -5495,12 +5522,12 @@ impl MailSeite {
                                 let z = kleinzeichen(zeichen::WICHTIG, 12.).text_color(s.alert);
                                 d.child(div().flex().items_center().gap(px(5.)).child(z).child(satz(
                                     "wichtig",
-                                    "Wichtig",
+                                    t!("Wichtig"),
                                     SCHRIFT_SECONDARY,
                                     s.ink,
                                 )))
                             })
-                            .when(aussen, |d| d.child(satz("aussen", "Von außerhalb", SCHRIFT_SMALL, s.soft)))
+                            .when(aussen, |d| d.child(satz("aussen", t!("Von außerhalb"), SCHRIFT_SMALL, s.soft)))
                             .children(self.nachverfolgen(m.fahne).map(|(text, spaet)| {
                                 let z = if m.fahne == Fahne::Erledigt { zeichen::HAKEN } else { zeichen::FAHNE_VOLL };
                                 div()
@@ -5522,7 +5549,7 @@ impl MailSeite {
                     div()
                         .id(("kategorie", i))
                         .role(Role::Label)
-                        .aria_label(format!("Kategorie {k}"))
+                        .aria_label(tf!("Kategorie {k}"; k))
                         .flex()
                         .items_center()
                         .gap(px(6.))
@@ -5543,7 +5570,7 @@ impl MailSeite {
                     .items_start()
                     .gap(px(ABSTAND_S))
                     .child(kleinzeichen(zeichen::WICHTIG, 14.).flex_none().mt(px(3.)).text_color(s.alert))
-                    .child(satz(("absender-warnung", i), format!("Vorsicht: {w}"), SCHRIFT_BODY, s.alert).flex_1().min_w_0())
+                    .child(satz(("absender-warnung", i), tf!("Vorsicht: {w}"; w), SCHRIFT_BODY, s.alert).flex_1().min_w_0())
             }))
             .children(m.einladung.as_ref().map(|e| self.einladungzeile(e, s, cx)))
             .children(self.person.as_ref().map(|p| self.person_flaeche(p, schmal, s, cx)))
@@ -5556,22 +5583,22 @@ impl MailSeite {
                     .items_center()
                     .gap(px(ABSTAND_XS))
                     .children(knoepfe)
-                    .children(bilder_knopf(gesperrt && niedrig, cx).map(|b| b.tooltip(kurzhilfe(BILDER_AUS))))
+                    .children(bilder_knopf(gesperrt && niedrig, cx).map(|b| b.tooltip(kurzhilfe(t!(BILDER_AUS)))))
                     .child(div().flex_1())
                     .when(junk, |d| {
-                        d.child(satz("junk", "Junk: nur Text, Links und Bilder bleiben zu.", SCHRIFT_SECONDARY, s.soft))
+                        d.child(satz("junk", t!("Junk: nur Text, Links und Bilder bleiben zu."), SCHRIFT_SECONDARY, s.soft))
                     })
                     .when(ist_html && !s.kontrast && !junk, |d| {
                         d.child(
                             div()
                                 .id("ansicht")
                                 .role(Role::RadioGroup)
-                                .aria_label("Ansicht")
+                                .aria_label(t!("Ansicht"))
                                 .flex()
                                 .gap(px(2.))
-                                .child(wahl("original", "Original", Ansicht::Original, cx))
-                                .when(dunkel, |d| d.child(wahl("hell", "Auf Weiß", Ansicht::Hell, cx)))
-                                .child(wahl("einfach", "Nur Text", Ansicht::Einfach, cx)),
+                                .child(wahl("original", t!("Original"), Ansicht::Original, cx))
+                                .when(dunkel, |d| d.child(wahl("hell", t!("Auf Weiß"), Ansicht::Hell, cx)))
+                                .child(wahl("einfach", t!("Nur Text"), Ansicht::Einfach, cx)),
                         )
                     }),
             )
@@ -5581,7 +5608,7 @@ impl MailSeite {
                         .flex()
                         .items_center()
                         .gap(px(ABSTAND_M))
-                        .child(satz("gesperrt", BILDER_AUS, SCHRIFT_SMALL, s.soft).flex_1().min_w_0())
+                        .child(satz("gesperrt", t!(BILDER_AUS), SCHRIFT_SMALL, s.soft).flex_1().min_w_0())
                         .children(bilder_knopf(true, cx)),
                 )
             });
@@ -5594,11 +5621,13 @@ impl MailSeite {
             .child(kopf)
             .when(ist_html, |d| {
                 d.children(self.web_fehler.clone().map(|f| {
-                    satz("web-fehler", format!("{f} Darum nur der Text."), SCHRIFT_SMALL, s.soft).px(px(ABSTAND_XL)).flex_none()
+                    satz("web-fehler", tf!("{f} Darum nur der Text."; f), SCHRIFT_SMALL, s.soft).px(px(ABSTAND_XL)).flex_none()
                 }))
             })
             .when(solange_text, |d| {
-                d.child(satz("web-dauert", "Die Gestaltung kommt gleich.", SCHRIFT_SMALL, s.soft).px(px(ABSTAND_XL)).flex_none())
+                d.child(
+                    satz("web-dauert", t!("Die Gestaltung kommt gleich."), SCHRIFT_SMALL, s.soft).px(px(ABSTAND_XL)).flex_none(),
+                )
             })
             .child(match original {
                 Some(o) => {
@@ -5615,7 +5644,7 @@ impl MailSeite {
         let quelle = match &m.inhalt {
             Inhalt::Text(t) => html::aus_text(t),
             Inhalt::Html(h) => self.gemerkt.borrow_mut().einfach(self.lauf, h),
-            Inhalt::Fehlt => html::aus_text("Mail wird geladen."),
+            Inhalt::Fehlt => html::aus_text(t!("Mail wird geladen.")),
             Inhalt::Fehler(f) => html::aus_text(f),
         };
         div()
@@ -5660,17 +5689,17 @@ impl MailSeite {
         let kennung = x.auf_id.as_deref();
         let m = x.auf.and_then(|i| self.postfach.mail(i)).or_else(|| self.postfach.mail_mit(kennung?));
         let Some(m) = m else {
-            let text = "Die ursprüngliche Mail hängt der Server beim Senden darunter.";
+            let text = t!("Die ursprüngliche Mail hängt der Server beim Senden darunter.");
             return Some(div().flex_none().child(satz("darunter", text, SCHRIFT_SMALL, s.soft)));
         };
         let auf = x.alte_auf.unwrap_or(!niedrig);
         let quelle = match &m.inhalt {
             Inhalt::Text(t) => html::aus_text(t),
             Inhalt::Html(h) => x.alte_text.borrow_mut().einfach(0, h),
-            Inhalt::Fehlt => html::aus_text("Mail wird geladen."),
+            Inhalt::Fehlt => html::aus_text(t!("Mail wird geladen.")),
             Inhalt::Fehler(f) => html::aus_text(f),
         };
-        let name = format!("Darunter kommt die Mail von {}, {}, {}", m.von, m.tag, m.uhr);
+        let name = tf!("Darunter kommt die Mail von {}, {}, {}", m.von, m.tag, m.uhr);
         let knopf = Button::new("alte-mail")
             .accessibility_label(name.clone())
             .aria_expanded(auf)
@@ -5724,18 +5753,18 @@ impl MailSeite {
     fn einladungzeile(&self, e: &Einladung, s: Stil, cx: &mut Context<Self>) -> Div {
         let laeuft = self.antwortet.as_ref().filter(|(_, t, _)| *t == e.termin).map(|(.., z)| *z);
         let stand = match (laeuft, e.abgesagt, e.selbst, e.meine) {
-            (Some(_), ..) => "Antwort wird gesendet.",
-            (_, true, ..) => "Dieser Termin ist abgesagt.",
-            (_, _, true, _) => "Du hast eingeladen.",
-            (.., Zusage::Offen) => "Kommst du?",
-            (.., Zusage::Ja) => "Du hast zugesagt.",
-            (.., Zusage::Vorbehalt) => "Du kommst vielleicht.",
-            (.., Zusage::Nein) => "Du hast abgesagt.",
+            (Some(_), ..) => t!("Antwort wird gesendet."),
+            (_, true, ..) => t!("Dieser Termin ist abgesagt."),
+            (_, _, true, _) => t!("Du hast eingeladen."),
+            (.., Zusage::Offen) => t!("Kommst du?"),
+            (.., Zusage::Ja) => t!("Du hast zugesagt."),
+            (.., Zusage::Vorbehalt) => t!("Du kommst vielleicht."),
+            (.., Zusage::Nein) => t!("Du hast abgesagt."),
         };
         let wahl = laeuft.unwrap_or(e.meine);
         let ort = if e.ort.is_empty() { stand.to_string() } else { format!("{}. {stand}", e.ort) };
         let absender = self.postfach.offene().map_or("", |m| m.adresse.as_str());
-        let fremd = e.antwort_an(absender).map(|w| format!("Deine Antwort geht an {}, nicht an den Absender.", w.adresse));
+        let fremd = e.antwort_an(absender).map(|w| tf!("Deine Antwort geht an {}, nicht an den Absender.", w.adresse));
         div()
             .flex()
             .flex_wrap()
@@ -5762,9 +5791,9 @@ impl MailSeite {
                 d.child(
                     div().flex().flex_wrap().gap(px(ABSTAND_XS)).children(
                         [
-                            ("ja", "Zusagen", Zusage::Ja),
-                            ("vielleicht", "Mit Vorbehalt", Zusage::Vorbehalt),
-                            ("nein", "Absagen", Zusage::Nein),
+                            ("ja", t!("Zusagen"), Zusage::Ja),
+                            ("vielleicht", t!("Mit Vorbehalt"), Zusage::Vorbehalt),
+                            ("nein", t!("Absagen"), Zusage::Nein),
                         ]
                         .map(|(id, text, z)| {
                             let an = wahl == z;
@@ -5791,11 +5820,11 @@ impl MailSeite {
         };
         let schalter = |an: bool| if an { Toggled::True } else { Toggled::False };
         let datei_dazu = |lang: bool, cx: &mut Context<Self>| {
-            leisten_knopf("datei-dazu", zeichen::ANHANG, "Datei anhängen", "", lang, false, cx)
+            leisten_knopf("datei-dazu", zeichen::ANHANG, t!("Datei anhängen"), "", lang, false, cx)
                 .on_click(cx.listener(|this, _, _, cx| this.dateien_waehlen(cx)))
         };
         let wichtig = |cx: &mut Context<Self>| {
-            leisten_knopf("wichtig", zeichen::WICHTIG, "Wichtig", "", false, x.wichtig, cx)
+            leisten_knopf("wichtig", zeichen::WICHTIG, t!("Wichtig"), "", false, x.wichtig, cx)
                 .role(Role::Switch)
                 .aria_toggled(schalter(x.wichtig))
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -5810,7 +5839,7 @@ impl MailSeite {
         };
         let senden_wie = |cx: &mut Context<Self>| {
             let an = x.quittung || x.spaeter.is_some();
-            zum_menue("senden-wie", zeichen::UHR, "Später senden, Lesebestätigung", an, Tun::SendeWahl, cx)
+            zum_menue("senden-wie", zeichen::UHR, t!("Später senden, Lesebestätigung"), an, Tun::SendeWahl, cx)
         };
         // Erst wie der Text aussieht, dann was dazukommt, dann wie die Mail hinausgeht.
         let schrift = |cx: &mut Context<Self>| {
@@ -5818,6 +5847,7 @@ impl MailSeite {
                 .into_iter()
                 .zip(["fett", "kursiv", "unterstrichen"])
                 .map(|((z, name, taste, stil), id)| {
+                    let (name, taste) = (t!(name), t!(taste));
                     let an = x.stile[stil as usize];
                     leisten_knopf(id, z, name, taste, false, an, cx)
                         .role(Role::Switch)
@@ -5826,8 +5856,8 @@ impl MailSeite {
                 })
                 .collect();
             let bunt = FARBEN.iter().any(|(_, f)| x.stile[*f as usize]);
-            alle.push(zum_menue("farbe", zeichen::FARBE, "Farbe und Größe", bunt, Tun::FarbWahl, cx));
-            alle.push(zum_menue("liste-an", zeichen::LISTE, "Liste", false, Tun::Punkte, cx));
+            alle.push(zum_menue("farbe", zeichen::FARBE, t!("Farbe und Größe"), bunt, Tun::FarbWahl, cx));
+            alle.push(zum_menue("liste-an", zeichen::LISTE, t!("Liste"), false, Tun::Punkte, cx));
             alle
         };
         let textfeld = feld::Feld::Text(x.text.downgrade());
@@ -5837,7 +5867,7 @@ impl MailSeite {
         let rechtschreibung = |cx: &mut Context<Self>| {
             let f = textfeld.clone();
             (stellen > 0).then(|| {
-                leisten_knopf("rechtschreibung", zeichen::RECHTSCHREIBUNG, "Rechtschreibung", "F7", false, false, cx)
+                leisten_knopf("rechtschreibung", zeichen::RECHTSCHREIBUNG, t!("Rechtschreibung"), "F7", false, false, cx)
                     .aria_keyshortcuts("F7")
                     .child(stellen.to_string())
                     .on_click(move |_, window, cx| {
@@ -5905,7 +5935,7 @@ impl MailSeite {
                     .items_center()
                     .gap(px(ABSTAND_S))
                     .child(ueberschrift("schreiben", x.titel, SCHRIFT_SECTION, 1).flex_1().min_w_0().truncate())
-                    .child(knopf("verwerfen", "Verwerfen", Art::Schlicht, cx).px(px(14.)).on_click(cx.listener(
+                    .child(knopf("verwerfen", t!("Verwerfen"), Art::Schlicht, cx).px(px(14.)).on_click(cx.listener(
                         |this, e: &ClickEvent, window, cx| {
                             // Beim zweiten Klick steht dort vielleicht schon die nächste Mail.
                             if e.click_count() < 2 {
@@ -5913,82 +5943,84 @@ impl MailSeite {
                             }
                         },
                     )))
-                    .child(knopf("senden", "Senden", Art::Voll, cx).aria_keyshortcuts("Control+Enter").on_click(cx.listener(
-                        |this, e: &ClickEvent, window, cx| {
+                    .child(knopf("senden", t!("Senden"), Art::Voll, cx).aria_keyshortcuts(t!("Control+Enter")).on_click(
+                        cx.listener(|this, e: &ClickEvent, window, cx| {
                             if e.click_count() < 2 {
                                 this.senden(window, cx);
                             }
-                        },
-                    ))),
+                        }),
+                    )),
             )
             .when(!niedrig || self.postfach.konten.len() > 1, |d| {
                 if self.postfach.konten.len() < 2 {
-                    return d.child(satz("von", format!("Von {von}"), SCHRIFT_SECONDARY, s.soft));
+                    return d.child(satz("von", tf!("Von {von}"; von), SCHRIFT_SECONDARY, s.soft));
                 }
                 let wahl = knopf("von", von, Art::Schlicht, cx)
                     .px(px(ABSTAND_M))
                     .gap(px(ABSTAND_S))
                     .rounded(px(ECKE_FIELD))
-                    .accessibility_label("Absender wählen")
+                    .accessibility_label(t!("Absender wählen"))
                     .child(kleinzeichen(zeichen::AUF, 9.).text_color(s.soft));
                 d.child(
                     div()
                         .flex()
                         .items_center()
                         .gap(px(ABSTAND_M))
-                        .child(div().w(px(56.)).flex_none().schrift(SCHRIFT_SECONDARY).text_color(s.soft).child("Von"))
+                        .child(div().w(px(56.)).flex_none().schrift(SCHRIFT_SECONDARY).text_color(s.soft).child(t!("Von")))
                         .child(wahl.on_click(cx.listener(|this, _, window, cx| this.tun(Tun::VonWahl, window, cx)))),
                 )
             })
-            .children([(0, "An"), (1, "Cc"), (2, "Bcc")].into_iter().filter(|(i, _)| *i < 2 || x.bcc_an).map(|(i, name)| {
-                div()
-                    .flex()
-                    // Die Vorschläge hängen am Feld und sind genau so breit, auch wenn daneben noch ein Knopf steht.
-                    .items_start()
-                    .gap(px(ABSTAND_M))
-                    .child(
-                        div()
-                            .w(px(56.))
-                            .h(px(36.))
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .schrift(SCHRIFT_SECONDARY)
-                            .text_color(s.soft)
-                            .child(name),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap(px(ABSTAND_XS))
-                            .child(eingabefeld(&x.an[i], window, cx))
-                            .children(
-                                x.vorschlag
-                                    .as_ref()
-                                    .filter(|v| v.feld == i && !v.leute.is_empty())
-                                    .map(|v| self.vorschlaege(v, s, cx)),
-                            ),
-                    )
-                    .when(i == 0 && !x.bcc_an, |d| {
-                        d.child(knopf("bcc", "Bcc", Art::Schlicht, cx).px(px(12.)).rounded(px(ECKE_FIELD)).on_click(cx.listener(
-                            |this, _, window, cx| {
-                                if let Some(s) = &mut this.schreiben {
-                                    s.bcc_an = true;
-                                    s.an[2].update(cx, |x, cx| x.focus(window, cx));
-                                }
-                                cx.notify();
-                            },
-                        )))
-                    })
-            }))
-            .child(zeile("Betreff", &x.betreff, cx).when(niedrig, |d| {
+            .children([(0, t!("An")), (1, t!("Cc")), (2, t!("Bcc"))].into_iter().filter(|(i, _)| *i < 2 || x.bcc_an).map(
+                |(i, name)| {
+                    div()
+                        .flex()
+                        // Die Vorschläge hängen am Feld und sind genau so breit, auch wenn daneben noch ein Knopf steht.
+                        .items_start()
+                        .gap(px(ABSTAND_M))
+                        .child(
+                            div()
+                                .w(px(56.))
+                                .h(px(36.))
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .schrift(SCHRIFT_SECONDARY)
+                                .text_color(s.soft)
+                                .child(name),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap(px(ABSTAND_XS))
+                                .child(eingabefeld(&x.an[i], window, cx))
+                                .children(
+                                    x.vorschlag
+                                        .as_ref()
+                                        .filter(|v| v.feld == i && !v.leute.is_empty())
+                                        .map(|v| self.vorschlaege(v, s, cx)),
+                                ),
+                        )
+                        .when(i == 0 && !x.bcc_an, |d| {
+                            d.child(knopf("bcc", t!("Bcc"), Art::Schlicht, cx).px(px(12.)).rounded(px(ECKE_FIELD)).on_click(
+                                cx.listener(|this, _, window, cx| {
+                                    if let Some(s) = &mut this.schreiben {
+                                        s.bcc_an = true;
+                                        s.an[2].update(cx, |x, cx| x.focus(window, cx));
+                                    }
+                                    cx.notify();
+                                }),
+                            ))
+                        })
+                },
+            ))
+            .child(zeile(t!("Betreff"), &x.betreff, cx).when(niedrig, |d| {
                 d.child(datei_dazu(false, cx))
                     .child(wichtig(cx))
                     .child(senden_wie(cx))
-                    .child(zum_menue("gestalten", zeichen::SCHRIFT, "Text gestalten", false, Tun::GestaltWahl, cx))
+                    .child(zum_menue("gestalten", zeichen::SCHRIFT, t!("Text gestalten"), false, Tun::GestaltWahl, cx))
                     .children(rechtschreibung(cx))
             }))
             .children(x.spaeter.as_ref().map(|[tag, um]| {
@@ -5996,12 +6028,12 @@ impl MailSeite {
                     .flex()
                     .items_center()
                     .gap(px(ABSTAND_S))
-                    .child(satz("spaeter", "Geht hinaus am", SCHRIFT_SECONDARY, s.soft))
+                    .child(satz("spaeter", t!("Geht hinaus am"), SCHRIFT_SECONDARY, s.soft))
                     .child(eingabefeld(tag, window, cx).w(px(130.)))
                     .child(satz("spaeter-um", "um", SCHRIFT_SECONDARY, s.soft))
                     .child(eingabefeld(um, window, cx).w(px(80.)))
                     .child(
-                        knopf("spaeter-weg", "Doch gleich", Art::Ruhig, cx)
+                        knopf("spaeter-weg", t!("Doch gleich"), Art::Ruhig, cx)
                             .h(px(32.))
                             .px(px(12.))
                             .on_click(Self::klick(Tun::Spaeter(None), cx)),
@@ -6026,7 +6058,7 @@ impl MailSeite {
                         .when(gestalt::ist_bild(&name) && !inhalt.contains(&gestalt::platzhalter(&name)), |d| {
                             let platz = gestalt::platzhalter(&name);
                             d.child(
-                                knopf(("datei-text", i), "In den Text", Art::Ruhig, cx)
+                                knopf(("datei-text", i), t!("In den Text"), Art::Ruhig, cx)
                                     .h(px(26.))
                                     .px(px(8.))
                                     .flex_none()
@@ -6043,7 +6075,7 @@ impl MailSeite {
                         .child(
                             Button::new(("datei-weg", i))
                                 .tasten_bleiben()
-                                .accessibility_label(format!("{name} entfernen"))
+                                .accessibility_label(tf!("{name} entfernen"; name))
                                 .size(px(26.))
                                 .flex()
                                 .flex_none()
@@ -6073,10 +6105,10 @@ impl MailSeite {
             }))
             .children(
                 gestalt::hat_tabelle(&inhalt)
-                    .then(|| satz("tabelle", "Die Spalten gehen als Tabelle hinaus.", SCHRIFT_SMALL, s.soft)),
+                    .then(|| satz("tabelle", t!("Die Spalten gehen als Tabelle hinaus."), SCHRIFT_SMALL, s.soft)),
             )
             .children(groessen.then(|| {
-                satz("groesse", "Wie groß die Schrift ist, siehst du erst in der fertigen Mail.", SCHRIFT_SMALL, s.soft)
+                satz("groesse", t!("Wie groß die Schrift ist, siehst du erst in der fertigen Mail."), SCHRIFT_SMALL, s.soft)
             }))
             .children(x.fehler.clone().map(|f| satz("schreibfehler", f, SCHRIFT_SECONDARY, s.alert)))
             .child(
@@ -6107,7 +6139,14 @@ impl MailSeite {
                                 .children(schrift(cx))
                                 .child(trenner(s))
                                 .child(datei_dazu(true, cx))
-                                .child(zum_menue("bausteine", zeichen::SPRECHEN, "Textbausteine", false, Tun::BausteinWahl, cx))
+                                .child(zum_menue(
+                                    "bausteine",
+                                    zeichen::SPRECHEN,
+                                    t!("Textbausteine"),
+                                    false,
+                                    Tun::BausteinWahl,
+                                    cx,
+                                ))
                                 .child(trenner(s))
                                 .child(wichtig(cx))
                                 .child(senden_wie(cx))
@@ -6140,7 +6179,7 @@ impl MailSeite {
         div()
             .id("vorschlaege")
             .role(Role::ListBox)
-            .aria_label("Aus dem Adressbuch")
+            .aria_label(t!("Aus dem Adressbuch"))
             .p(px(4.))
             .flex()
             .flex_col()
@@ -6180,34 +6219,37 @@ impl MailSeite {
         let anzahl = self.postfach.anzahl() + self.postfach.verdeckt();
         let text = if self.postfach.sucht() {
             let wo = match self.fernsuche {
-                Fernsuche::Fertig(false, 0) if self.postfach.frage().hier => "in diesem Ordner".to_string(),
-                Fernsuche::Laeuft(..) => "suche weiter auf dem Server".to_string(),
+                Fernsuche::Fertig(false, 0) if self.postfach.frage().hier => t!("in diesem Ordner").to_string(),
+                Fernsuche::Laeuft(..) => t!("suche weiter auf dem Server").to_string(),
                 Fernsuche::Fertig(mehr, fehlen) => {
-                    let wo = if mehr { "je Ordner nur die neuesten. Ein Wort mehr hilft" } else { "in allen Ordnern" };
+                    let wo = if mehr { t!("je Ordner nur die neuesten. Ein Wort mehr hilft") } else { t!("in allen Ordnern") };
                     match fehlen {
                         0 => wo.into(),
-                        1 if mehr => format!("{wo}. 1 Ordner ließ sich nicht durchsuchen"),
-                        n if mehr => format!("{wo}. {n} Ordner ließen sich nicht durchsuchen"),
-                        1 => "1 Ordner ließ sich nicht durchsuchen".into(),
-                        n => format!("{n} Ordner ließen sich nicht durchsuchen"),
+                        1 if mehr => tf!("{wo}. 1 Ordner ließ sich nicht durchsuchen"; wo),
+                        n if mehr => tf!("{wo}. {n} Ordner ließen sich nicht durchsuchen"; wo, n),
+                        1 => t!("1 Ordner ließ sich nicht durchsuchen").into(),
+                        n => tf!("{n} Ordner ließen sich nicht durchsuchen"; n),
                     }
                 }
-                Fernsuche::Gescheitert if self.draht.is_some() => "nicht alles durchsucht".into(),
-                _ if self.draht.is_some() => "nur in den geladenen Mails".into(),
-                _ => "in allen Ordnern".into(),
+                Fernsuche::Gescheitert if self.draht.is_some() => t!("nicht alles durchsucht").into(),
+                _ if self.draht.is_some() => t!("nur in den geladenen Mails").into(),
+                _ => t!("in allen Ordnern").into(),
             };
-            format!("{} gefunden, {wo}", punkte(anzahl))
+            tf!("{} gefunden, {wo}", punkte(anzahl); wo)
         } else if let Some(gesamt) = self.postfach.gesamt(self.postfach.offener()) {
             let ungelesen = self.postfach.ungelesen(self.postfach.offener());
             if self.postfach.filter() == Filter::Alle {
-                format!("Geladen: {} von {}, ungelesen: {}", punkte(anzahl), punkte(gesamt), punkte(ungelesen))
+                tf!("Geladen: {} von {}, ungelesen: {}", punkte(anzahl), punkte(gesamt), punkte(ungelesen))
             } else {
-                let mehr =
-                    if self.draht.is_none() || self.sicht.alles || self.sicht.fehler { "" } else { ", weiter unten kommen mehr" };
-                format!("Gezeigt: {}{mehr}", punkte(anzahl))
+                let mehr = if self.draht.is_none() || self.sicht.alles || self.sicht.fehler {
+                    ""
+                } else {
+                    t!(", weiter unten kommen mehr")
+                };
+                tf!("Gezeigt: {}{mehr}", punkte(anzahl); mehr)
             }
         } else {
-            format!("Elemente: {}, ungelesen: {}", punkte(anzahl), punkte(self.postfach.ungelesen(self.postfach.offener())))
+            tf!("Elemente: {}, ungelesen: {}", punkte(anzahl), punkte(self.postfach.ungelesen(self.postfach.offener())))
         };
         let rueck = |id: &'static str, text: &'static str| {
             Button::new(id)
@@ -6239,10 +6281,10 @@ impl MailSeite {
             })
             .children((!self.bedenkzeit.is_empty()).then(|| {
                 let text = match self.bedenkzeit.len() {
-                    1 => "Deine Mail geht gleich hinaus.".to_string(),
-                    n => format!("{n} Mails gehen gleich hinaus."),
+                    1 => t!("Deine Mail geht gleich hinaus.").to_string(),
+                    n => tf!("{n} Mails gehen gleich hinaus."; n),
                 };
-                let knopf = rueck("senden-zurueck", "Zurückholen");
+                let knopf = rueck("senden-zurueck", t!("Zurückholen"));
                 div()
                     .flex()
                     .min_w_0()
@@ -6252,28 +6294,30 @@ impl MailSeite {
                     .child(knopf.flex_none().on_click(cx.listener(|this, _, window, cx| this.senden_zurueck(window, cx))))
             }))
             .children(self.liegt.as_ref().map(|betreff| {
-                let text = format!("Nicht gesendet: „{betreff}“. Sie liegt unter „Entwürfe“.");
+                let text = tf!("Nicht gesendet: „{betreff}“. Sie liegt unter „Entwürfe“."; betreff);
                 div()
                     .flex()
                     .min_w_0()
                     .items_center()
                     .gap(px(ABSTAND_S))
                     .child(satz("liegt", text, SCHRIFT_SMALL, s.alert).truncate())
-                    .child(rueck("liegt-oeffnen", "Entwürfe öffnen").flex_none().on_click(cx.listener(|this, _, window, cx| {
-                        this.liegt = None;
-                        if let Some(i) = this.postfach.finden(0, Ablage::Entwuerfe) {
-                            this.ordner_oeffnen(i, window, cx);
-                            this.fokus_hier(None, cx).focus(window, cx);
-                        }
-                        cx.notify();
-                    })))
+                    .child(rueck("liegt-oeffnen", t!("Entwürfe öffnen")).flex_none().on_click(cx.listener(
+                        |this, _, window, cx| {
+                            this.liegt = None;
+                            if let Some(i) = this.postfach.finden(0, Ablage::Entwuerfe) {
+                                this.ordner_oeffnen(i, window, cx);
+                                this.fokus_hier(None, cx).focus(window, cx);
+                            }
+                            cx.notify();
+                        },
+                    )))
             }))
             .children((!self.verworfen.is_empty()).then(|| {
                 let text = match self.verworfen.len() {
-                    1 => "Verworfen.".to_string(),
-                    n => format!("{n} Mails verworfen."),
+                    1 => t!("Verworfen.").to_string(),
+                    n => tf!("{n} Mails verworfen."; n),
                 };
-                let knopf = rueck("verworfen-zurueck", "Rückgängig");
+                let knopf = rueck("verworfen-zurueck", t!("Rückgängig"));
                 div()
                     .flex()
                     .flex_none()
@@ -6283,19 +6327,19 @@ impl MailSeite {
                     .child(knopf.on_click(cx.listener(|this, _, window, cx| this.verworfen_zurueck(window, cx))))
             }))
             .children(self.kontakt_weg.as_ref().map(|_| {
-                let knopf = rueck("kontakt-zurueck", "Rückgängig");
+                let knopf = rueck("kontakt-zurueck", t!("Rückgängig"));
                 div()
                     .flex()
                     .flex_none()
                     .items_center()
                     .gap(px(ABSTAND_S))
-                    .child(satz("kontakt-verworfen", "Kontakt verworfen.", SCHRIFT_SMALL, s.ink))
+                    .child(satz("kontakt-verworfen", t!("Kontakt verworfen."), SCHRIFT_SMALL, s.ink))
                     .child(knopf.on_click(cx.listener(|this, _, window, cx| this.kontakt_zurueck(window, cx))))
             }))
             .children(match &self.stand {
                 // In einer leeren Liste steht es schon groß.
                 Stand::Getrennt(grund) if !self.postfach.zeilen().is_empty() => {
-                    let knopf = rueck("nochmal-unten", "Nochmal versuchen");
+                    let knopf = rueck("nochmal-unten", t!("Nochmal versuchen"));
                     let zeile = div().flex().min_w_0().items_center().gap(px(ABSTAND_S));
                     let grund = satz("getrennt-unten", grund.clone(), SCHRIFT_SMALL, s.alert).truncate();
                     Some(zeile.child(grund).child(knopf.flex_none().on_click(cx.listener(|this, _, _, cx| this.verbinden(cx)))))
@@ -6303,16 +6347,16 @@ impl MailSeite {
                 _ => None,
             })
             .children(self.ohne.as_ref().map(|(text, _)| {
-                let knopf = rueck("wieder-da", "Nochmal versuchen");
+                let knopf = rueck("wieder-da", t!("Nochmal versuchen"));
                 let zeile = div().flex().min_w_0().items_center().gap(px(ABSTAND_S));
                 let text = satz("ohne-netz", text.clone(), SCHRIFT_SMALL, s.ink).truncate();
                 zeile.child(text).child(knopf.flex_none().on_click(cx.listener(|this, _, _, cx| {
                     this.verbinden_leise();
-                    this.melden("Ich sehe nach, ob der Server wieder da ist.", false, cx);
+                    this.melden(t!("Ich sehe nach, ob der Server wieder da ist."), false, cx);
                 })))
             }))
             .children(self.meldung.clone().map(|(text, zurueck)| {
-                let knopf = rueck("rueck", "Rückgängig");
+                let knopf = rueck("rueck", t!("Rückgängig"));
                 div()
                     .flex()
                     .min_w_0()
@@ -6332,14 +6376,14 @@ impl MailSeite {
         div()
             .id("web")
             .role(Role::Group)
-            .aria_label("Mail im Original")
+            .aria_label(t!("Mail im Original"))
             .track_focus(&self.web_fokus)
             .flex_1()
             .min_h_0()
             .w_full()
             .relative()
             .when(o.laedt && text.is_none(), |d| {
-                d.child(satz("laedt", "Mail wird geladen.", SCHRIFT_BODY, s.soft).absolute().left(px(ABSTAND_XL)))
+                d.child(satz("laedt", t!("Mail wird geladen."), SCHRIFT_BODY, s.soft).absolute().left(px(ABSTAND_XL)))
             })
             .children(text.map(|t| div().absolute().inset_0().flex().flex_col().child(t)))
             .child(
@@ -6381,8 +6425,7 @@ fn wege(p: &Postfach) -> Vec<(usize, Vec<String>)> {
 
 /// „Mo 28.12., 8:00“
 fn zeitpunkt((tag, m): frei::Punkt) -> String {
-    let (_, monat, t) = tag.teile();
-    format!("{} {t}.{monat}., {}", &WOCHENTAGE[tag.wochentag()][..2], uhr(m))
+    format!("{} {}, {}", wochentag_kurz(tag.wochentag()), tag.kurz(), uhr(m))
 }
 
 fn kreis(name: &str, groesse: f32, s: Stil) -> Div {
@@ -6416,7 +6459,7 @@ pub fn punkte(n: usize) -> String {
     let z = n.to_string();
     z.char_indices().fold(String::new(), |mut o, (i, c)| {
         if i > 0 && (z.len() - i) % 3 == 0 {
-            o.push('.');
+            o.push(if deskpulse_kern::sprache::englisch() { ',' } else { '.' });
         }
         o.push(c);
         o
@@ -6473,7 +6516,7 @@ impl Render for MailSeite {
                 Some(Inhalt::Html(_) | Inhalt::Text(_)) => {
                     cx.defer_in(window, move |this, window, cx| this.tun(Tun::Antwort(art), window, cx))
                 }
-                Some(_) => self.melden("Die Mail ließ sich nicht laden. Ohne sie geht keine Antwort auf.", false, cx),
+                Some(_) => self.melden(t!("Die Mail ließ sich nicht laden. Ohne sie geht keine Antwort auf."), false, cx),
                 None => self.meldung = None,
             }
         }

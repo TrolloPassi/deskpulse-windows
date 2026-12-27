@@ -2,6 +2,7 @@
 //! Argument steht einzeln, und Passwörter kommen darin nie vor.
 
 use deskpulse_kern::fern::{Aufruf, Rechner};
+use deskpulse_kern::t;
 use std::{
     ffi::OsString,
     fs, io,
@@ -69,21 +70,21 @@ fn befehl(s: &Start) -> Command {
 
 /// Das Fenster von SSH geht mit dem Programm zu, samt Fehlertext. Darum gibt es das Programm zurück, zum Abwarten.
 pub fn starten(r: &Rechner, ordner: &Path) -> Result<Option<Child>, String> {
-    let system = system32().ok_or("Windows nennt seinen Programmordner nicht.")?;
+    let system = system32().ok_or(t!("Windows nennt seinen Programmordner nicht."))?;
     let s = planen(r, ordner, &system)?;
     if let Some((datei, daten)) = &s.datei {
         let schreiben = || -> io::Result<()> {
             fs::create_dir_all(datei.parent().unwrap_or(ordner))?;
             fs::write(datei, daten)
         };
-        schreiben().map_err(|_| "Die Datei für Remotedesktop ließ sich nicht schreiben.")?;
+        schreiben().map_err(|_| t!("Die Datei für Remotedesktop ließ sich nicht schreiben."))?;
     }
     befehl(&s).spawn().map(|c| s.konsole.then_some(c)).map_err(|e| match (e.kind(), s.konsole) {
         (io::ErrorKind::NotFound, true) => {
-            "Auf diesem PC fehlt der OpenSSH-Client. Du findest ihn in Windows unter Optionale Features.".into()
+            t!("Auf diesem PC fehlt der OpenSSH-Client. Du findest ihn in Windows unter Optionale Features.").into()
         }
-        (io::ErrorKind::NotFound, _) => "Auf diesem PC fehlt Remotedesktop.".into(),
-        _ => "Windows hat das Programm nicht gestartet.".into(),
+        (io::ErrorKind::NotFound, _) => t!("Auf diesem PC fehlt Remotedesktop.").into(),
+        _ => t!("Windows hat das Programm nicht gestartet.").into(),
     })
 }
 

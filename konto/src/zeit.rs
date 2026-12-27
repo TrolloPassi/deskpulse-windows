@@ -32,6 +32,9 @@ impl Zeit {
 
     pub fn text(self) -> String {
         let (_, m, t) = self.tag.teile();
+        if deskpulse_kern::sprache::englisch() {
+            return format!("{} {}", self.tag.kurz(), uhr(self.minute));
+        }
         format!("{t:02}.{m:02}. {}", uhr(self.minute))
     }
 

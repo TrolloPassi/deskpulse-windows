@@ -7,6 +7,7 @@ use crate::{
     zeit::{ganzer_tag, iso, jetzt},
 };
 use deskpulse_kern::serie::{Ende, Serie, Takt};
+use deskpulse_kern::t;
 
 const RAUM: &str = r#"xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav""#;
 
@@ -169,12 +170,12 @@ fn muster(regel: &str, tag: Datum) -> Option<Serie> {
 
 /// Hakt ab oder nimmt den Haken zurück. Wiederholt sich die Aufgabe, rückt sie stattdessen auf den nächsten Tag.
 fn abhaken(ics: &str, fertig: bool, jetzt: Zeit, zone: Zone) -> Erg<String> {
-    let fehlt = || Fehler::Antwort("keine Aufgabe".into());
+    let fehlt = || Fehler::Antwort(t!("keine Aufgabe").into());
     let mut alle = zeilen(ics);
     let (_, meine) = innen(&alle).ok_or_else(fehlt)?;
     let da = aufgabe("", ics, zone);
     if let (true, Some(tag), Some(r)) = (fertig, da.and_then(|a| a.faellig), wert(&alle, &meine, "RRULE")) {
-        let nicht = || Fehler::Fehlt("So eine wiederkehrende Aufgabe kann DeskPulse nicht abhaken.".into());
+        let nicht = || Fehler::Fehlt(t!("So eine wiederkehrende Aufgabe kann DeskPulse nicht abhaken.").into());
         if r.1.contains("COUNT") {
             return Err(nicht());
         }
@@ -278,9 +279,9 @@ pub(super) fn einladung_weiter(von: &str, an: &[String], betreff: &str, brief: &
 fn fehler(status: u32) -> Fehler {
     match status {
         401 => Fehler::Anmeldung,
-        403 => Fehler::Fehlt("Dafür fehlt dem Konto das Recht.".into()),
-        404 | 405 | 501 => Fehler::Fehlt("Der Server bietet Aufgaben nicht über CalDAV an.".into()),
-        409 | 412 => Fehler::Fehlt("Die Aufgabe wurde inzwischen geändert.".into()),
+        403 => Fehler::Fehlt(t!("Dafür fehlt dem Konto das Recht.").into()),
+        404 | 405 | 501 => Fehler::Fehlt(t!("Der Server bietet Aufgaben nicht über CalDAV an.").into()),
+        409 | 412 => Fehler::Fehlt(t!("Die Aufgabe wurde inzwischen geändert.").into()),
         429 | 502..=504 => voll(status),
         s => Fehler::Antwort(format!("Status {s}")),
     }
@@ -336,8 +337,10 @@ impl Jmap {
             mein && !r.alle("calendar").is_empty() && (arten.is_empty() || arten.iter().any(|a| a.attribut("name") == "VTODO"))
         };
         let r = k.alle("response").into_iter().find(passt).map(|r| r.wert(&["href"]).trim().to_string());
-        let r =
-            hier(&self.ziel, &r.ok_or_else(|| Fehler::Fehlt("In diesem Konto gibt es keinen Kalender für Aufgaben.".into()))?)?;
+        let r = hier(
+            &self.ziel,
+            &r.ok_or_else(|| Fehler::Fehlt(t!("In diesem Konto gibt es keinen Kalender für Aufgaben.").into()))?,
+        )?;
         self.dav = Some(r.clone());
         Ok(r)
     }
@@ -413,7 +416,7 @@ impl Jmap {
                     sicher(id)
                 );
                 let da = self.dav_holen(&k, &frage)?.into_iter().next();
-                let (_, stand, ics) = da.ok_or_else(|| Fehler::Fehlt("Die Aufgabe gibt es nicht mehr.".into()))?;
+                let (_, stand, ics) = da.ok_or_else(|| Fehler::Fehlt(t!("Die Aufgabe gibt es nicht mehr.").into()))?;
                 let neu = abhaken(&ics, *fertig, jetzt(zone), zone)?;
                 // Nur, wenn inzwischen niemand anderes sie geändert hat.
                 let gut = !stand.is_empty() && !stand.contains(['\r', '\n']);

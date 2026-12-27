@@ -7,6 +7,7 @@ use crate::{
     kategorie::Kategorie,
     suche::Frage,
 };
+use crate::{t, tf};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     path::PathBuf,
@@ -36,7 +37,7 @@ impl Anhang {
             0 => String::new(),
             1..=1023 => "1 KB".into(),
             1024..=1_048_575 => format!("{} KB", self.byte / 1024),
-            b => format!("{:.1} MB", b as f64 / 1_048_576.).replace('.', ","),
+            b => crate::sprache::komma(format!("{:.1} MB", b as f64 / 1_048_576.)),
         }
     }
 }
@@ -109,10 +110,10 @@ impl Sortierung {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Neueste => "Neueste zuerst",
-            Self::Aelteste => "Älteste zuerst",
-            Self::Absender => "Nach Absender",
-            Self::Betreff => "Nach Betreff",
+            Self::Neueste => t!("Neueste zuerst"),
+            Self::Aelteste => t!("Älteste zuerst"),
+            Self::Absender => t!("Nach Absender"),
+            Self::Betreff => t!("Nach Betreff"),
         }
     }
 
@@ -1472,7 +1473,7 @@ impl Postfach {
             an.retain(|a| !a.is_empty() && schon.insert(a.to_lowercase()));
             cc.retain(|a| !a.is_empty() && schon.insert(a.to_lowercase()));
         }
-        let vorsatz = if art == Antwort::Weiter { "WG: " } else { "AW: " };
+        let vorsatz = if art == Antwort::Weiter { t!("WG: ") } else { t!("AW: ") };
         let betreff = echter_betreff(m);
         let schon = betreff.get(..vorsatz.len()).is_some_and(|b| b.eq_ignore_ascii_case(vorsatz));
         let betreff = if schon { betreff.into() } else { format!("{vorsatz}{betreff}") };
@@ -1500,14 +1501,14 @@ impl Postfach {
             an: an.join("; "),
             cc: cc.join("; "),
             betreff,
-            text: format!(
+            text: tf!(
                 "\n\n\n________________________________\nVon: {} <{}>\nGesendet: {}, {}\nAn: {}\nBetreff: {}\n\n{text}",
                 m.von,
                 m.adresse,
                 m.tag.lang(),
                 m.uhr,
                 adressen(&m.an).join("; "),
-                m.betreff
+                m.betreff; text
             ),
             ..Entwurf::default()
         })
@@ -1536,17 +1537,17 @@ impl Postfach {
     }
 
     fn ablegen_neu(&mut self, e: Entwurf, an: Vec<String>, uhr: String, art: Art) -> Result<(), String> {
-        let ordner = self.finden(e.konto, art).ok_or("In diesem Postfach fehlt der Ordner dafür.")?;
+        let ordner = self.finden(e.konto, art).ok_or(t!("In diesem Postfach fehlt der Ordner dafür."))?;
         let wer =
             |t: &str| t.split([';', ',']).map(str::trim).filter(|a| !a.is_empty()).map(|a| Wer::from(a.to_string())).collect();
         let m = Mail {
             id: String::new(),
-            von: "Pascal".into(),
+            von: t!("Pascal").into(),
             adresse: self.konten[e.konto].adresse.clone(),
             an: an.into_iter().map(Wer::from).collect(),
             cc: wer(&e.cc),
             bcc: wer(&e.bcc),
-            betreff: if e.betreff.trim().is_empty() { "(Ohne Betreff)".into() } else { e.betreff.trim().into() },
+            betreff: if e.betreff.trim().is_empty() { t!("(Ohne Betreff)").into() } else { e.betreff.trim().into() },
             vorschau: e.text.lines().map(str::trim).find(|z| !z.is_empty()).unwrap_or("").into(),
             tag: self.heute,
             uhr,
@@ -1640,7 +1641,7 @@ impl Postfach {
 
 /// Was die Liste statt eines leeren Betreffs zeigt, soll niemand verschicken.
 fn echter_betreff(m: &Mail) -> &str {
-    if m.betreff == "(Ohne Betreff)" { "" } else { &m.betreff }
+    if ["(Ohne Betreff)", "(No subject)"].contains(&m.betreff.as_str()) { "" } else { &m.betreff }
 }
 
 /// Merkt sich einen Text als Baustein. Er heißt wie seine erste Zeile. Gibt es den Namen schon, gilt der neue Text.
@@ -1678,7 +1679,7 @@ fn suchtext(m: &Mail) -> String {
 }
 
 pub fn dateiname(d: &std::path::Path) -> String {
-    d.file_name().map_or("Datei".into(), |n| n.to_string_lossy().into_owned())
+    d.file_name().map_or(t!("Datei").into(), |n| n.to_string_lossy().into_owned())
 }
 
 impl Entwurf {
@@ -1691,10 +1692,10 @@ impl Entwurf {
         alle.iter().filter(|t| !t.trim().is_empty()).try_for_each(|t| empfaenger(t).map(|_| ()))?;
         // Sonst setzt Exchange den Absender von selbst wieder ein.
         if matches!(self.art, Some(Antwort::Absender | Antwort::Alle)) && self.an.trim().is_empty() {
-            return Err("Trag unter „An“ noch jemanden ein.".into());
+            return Err(t!("Trag unter „An“ noch jemanden ein.").into());
         }
         if self.betreff.trim().is_empty() {
-            return Err("Gib der Mail noch einen Betreff.".into());
+            return Err(t!("Gib der Mail noch einen Betreff.").into());
         }
         Ok(())
     }
@@ -1796,10 +1797,10 @@ fn ist_adresse(a: &str) -> bool {
 pub fn empfaenger(text: &str) -> Result<Vec<String>, String> {
     let an = zerlegen(text);
     if an.is_empty() {
-        return Err("An wen geht die Mail? Trag eine Adresse ein.".into());
+        return Err(t!("An wen geht die Mail? Trag eine Adresse ein.").into());
     }
     match an.iter().find(|a| !ist_adresse(a)) {
-        Some(a) => Err(format!("„{a}“ ist keine Mailadresse.")),
+        Some(a) => Err(tf!("„{a}“ ist keine Mailadresse."; a)),
         None => Ok(an),
     }
 }
@@ -1807,13 +1808,13 @@ pub fn empfaenger(text: &str) -> Result<Vec<String>, String> {
 fn zeitraum(heute: Datum, tag: Datum) -> &'static str {
     let (h, t) = (heute.teile(), tag.teile());
     match heute.0 - tag.0 {
-        ..=0 => "Heute",
-        1 => "Gestern",
-        _ if tag >= heute.montag() => "Diese Woche",
-        _ if tag >= heute.montag() + -7 => "Letzte Woche",
-        _ if (h.0, h.1) == (t.0, t.1) => "Diesen Monat",
-        _ if tag >= heute.monatsanfang().plus_monate(-1) => "Letzten Monat",
-        _ => "Älter",
+        ..=0 => t!("Heute"),
+        1 => t!("Gestern"),
+        _ if tag >= heute.montag() => t!("Diese Woche"),
+        _ if tag >= heute.montag() + -7 => t!("Letzte Woche"),
+        _ if (h.0, h.1) == (t.0, t.1) => t!("Diesen Monat"),
+        _ if tag >= heute.monatsanfang().plus_monate(-1) => t!("Letzten Monat"),
+        _ => t!("Älter"),
     }
 }
 
@@ -1822,7 +1823,7 @@ pub fn wann(heute: Datum, m: &Mail) -> String {
     if m.tag >= heute {
         m.uhr.clone()
     } else if m.tag >= heute.montag() + -7 {
-        format!("{} {}", &crate::datum::WOCHENTAGE[m.tag.wochentag()][..2], m.uhr)
+        format!("{} {}", crate::datum::wochentag_kurz(m.tag.wochentag()), m.uhr)
     } else {
         m.tag.to_string()
     }

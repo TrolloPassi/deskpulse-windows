@@ -7,13 +7,15 @@ mod seiten;
 use crate::stil::px;
 use crate::{stil::*, system, teile::*};
 use deskpulse_kern::{
-    datum::{WOCHENTAGE, uhr},
+    datum::{uhr, wochentag},
+    sprache::liste,
     systeme::{
         Art as Sorte, Aufgabe, Farm, Maschine, Punkt as Messpunkt, Schnappschuss, Seite, Seitenstand, VOLL, bytes, prozent, seit,
         welle,
     },
     tag,
 };
+use deskpulse_kern::{t, tf};
 use deskpulse_konto::{
     Fehler,
     proxmox::{Rahmen, Rechte, Schalten, Vertrauen, ortszeit},
@@ -46,7 +48,8 @@ enum Reiter {
     Seiten,
 }
 
-const REITER: [(Reiter, &str); 3] = [(Reiter::Server, "Server"), (Reiter::Fern, "Fernzugriff"), (Reiter::Seiten, "Webseiten")];
+const REITER: [(Reiter, &str); 3] =
+    [(Reiter::Server, "Server#mehrere"), (Reiter::Fern, "Fernzugriff"), (Reiter::Seiten, "Webseiten")];
 const RAHMEN: [(Rahmen, &str); 4] =
     [(Rahmen::Stunde, "Stunde"), (Rahmen::Tag, "Tag"), (Rahmen::Woche, "Woche"), (Rahmen::Monat, "Monat")];
 
@@ -134,12 +137,9 @@ fn jetzt() -> i64 {
 fn zeitpunkt(sekunden: i64) -> String {
     let z = ortszeit(sekunden, zeit::windows_zone);
     let tag = match zeit::heute(zeit::windows_zone).0 - z.tag.0 {
-        0 => "Heute".to_string(),
-        1 => "Gestern".to_string(),
-        _ => {
-            let (_, m, t) = z.tag.teile();
-            format!("{} {t}.{m}.", WOCHENTAGE[z.tag.wochentag()])
-        }
+        0 => t!("Heute").to_string(),
+        1 => t!("Gestern").to_string(),
+        _ => format!("{} {}", wochentag(z.tag.wochentag()), z.tag.kurz()),
     };
     format!("{tag}, {}", uhr(z.minute))
 }
@@ -162,8 +162,8 @@ impl SystemSeite {
                 }
             }
         });
-        let notiz = eingabe("Wofür?", "", "Wofür? Zum Beispiel vor dem Update", window, cx);
-        let suche = eingabe("Rechner suchen", "", "Suchen", window, cx);
+        let notiz = eingabe(t!("Wofür?"), "", t!("Wofür? Zum Beispiel vor dem Update"), window, cx);
+        let suche = eingabe(t!("Rechner suchen"), "", t!("Suchen"), window, cx);
         let abos = vec![
             cx.subscribe_in(&notiz, window, |this, _, e, window, cx| {
                 if matches!(e, InputEvent::PressEnter { .. }) {
@@ -260,8 +260,8 @@ impl SystemSeite {
         let mut aus: Vec<String> = vec![];
         for v in &self.verbindungen {
             match &v.vertrauen {
-                Some(Vertrauen::Geaendert { .. }) => aus.push(format!("{}: anderes Zertifikat als bisher", v.adresse)),
-                _ if v.fehler.is_some() => aus.push(format!("{} ist nicht erreichbar", v.adresse)),
+                Some(Vertrauen::Geaendert { .. }) => aus.push(tf!("{}: anderes Zertifikat als bisher", v.adresse)),
+                _ if v.fehler.is_some() => aus.push(tf!("{} ist nicht erreichbar", v.adresse)),
                 _ => {}
             }
             if v.fehler.is_none() {
@@ -315,7 +315,7 @@ impl SystemSeite {
                 }
             }
             Nachricht::Stand(Err(f)) => {
-                crate::protokoll::fehler("Systeme", "Stand holen", &f);
+                crate::protokoll::fehler(t!("Systeme"), t!("Stand holen"), &f);
                 v.halt = !matches!(f, Fehler::Netz(_) | Fehler::Antwort(_) | Fehler::Abgelehnt(..));
                 v.aussetzer += 1;
                 // Ein einzelner Aussetzer ist noch keine Meldung wert, solange Zahlen dastehen.
@@ -345,7 +345,7 @@ impl SystemSeite {
             }
             Nachricht::Lauf(id, l) => {
                 if l.ausgang == Ausgang::Fehler {
-                    crate::protokoll::schlug_fehl("Systeme", "Maschine schalten");
+                    crate::protokoll::schlug_fehl(t!("Systeme"), t!("Maschine schalten"));
                 }
                 if l.ausgang == Ausgang::Fertig {
                     let (id, seit) = (ort(id.clone()), l.seit);
@@ -467,7 +467,8 @@ impl SystemSeite {
             v.holen(Auftrag::Tun(m.clone(), tat));
         }
         // Bis die erste Antwort kommt, sind die Knöpfe schon zu.
-        let l = Lauf { text: "Wird gesendet".into(), ausgang: Ausgang::Laeuft, anteil: None, seit: std::time::Instant::now() };
+        let l =
+            Lauf { text: t!("Wird gesendet").into(), ausgang: Ausgang::Laeuft, anteil: None, seit: std::time::Instant::now() };
         if zurueck {
             self.setzt_zurueck.insert(ort.clone());
         } else {
@@ -536,8 +537,8 @@ impl SystemSeite {
             .gap(px(2.))
             .when(breit, |d| {
                 d.child(
-                    self.zeile("uebersicht".into(), "Übersicht, alle Server".into(), uebersicht, 0, s)
-                        .child(div().flex_1().schrift(SCHRIFT_HEADLINE).child("Übersicht"))
+                    self.zeile("uebersicht".into(), t!("Übersicht, alle Server").into(), uebersicht, 0, s)
+                        .child(div().flex_1().schrift(SCHRIFT_HEADLINE).child(t!("Übersicht")))
                         .on_click(cx.listener(|this, _, _, cx| this.waehlen(None, cx))),
                 )
             })
@@ -586,12 +587,12 @@ impl SystemSeite {
         let unten = lauf.map_or_else(
             || match (m.laeuft, m.art) {
                 (false, Sorte::Server) => "Offline".into(),
-                (false, _) => format!("{}, aus", m.sorte()),
+                (false, _) => tf!("{}, aus", m.sorte()),
                 _ => m.sorte(),
             },
             |l| l.text.clone(),
         );
-        let werte = format!("Prozessor {}, Arbeitsspeicher {}", prozent(m.cpu), prozent(m.ram_anteil()));
+        let werte = tf!("Prozessor {}, Arbeitsspeicher {}", prozent(m.cpu), prozent(m.ram_anteil()));
         let name = format!("{}, {}{}", m.name, unten, if m.laeuft { format!(", {werte}") } else { String::new() });
         let leise = if an && s.kontrast { s.on_solid } else { s.soft };
         let grund = if an && s.kontrast { s.on_solid } else { s.ink };
@@ -628,10 +629,10 @@ impl SystemSeite {
     /// Hinweise, die über allem stehen: fehlende Zugänge, Zertifikate, Fehler.
     fn hinweise(&self, s: Stil, cx: &mut Context<Self>) -> Vec<AnyElement> {
         if self.verbindungen.is_empty() {
-            let t = "Verbinde Proxmox in den Einstellungen.";
-            let u = "Fernzugriff und Webseiten gehen auch ohne.";
+            let t = t!("Verbinde Proxmox in den Einstellungen.");
+            let u = t!("Fernzugriff und Webseiten gehen auch ohne.");
             return vec![
-                tafel(("ohne", 0), "Noch kein Server", cx)
+                tafel(("ohne", 0), t!("Noch kein Server"), cx)
                     .child(satz("ohne-text", t, SCHRIFT_BODY, s.ink))
                     .child(satz("ohne-rest", u, SCHRIFT_BODY, s.soft))
                     .into_any_element(),
@@ -642,12 +643,12 @@ impl SystemSeite {
             if let Some(n) = &v.vertrauen {
                 aus.push(self.zertifikat(i, &v.adresse, n, s, cx));
             } else if let Some(f) = &v.fehler {
-                let stand = if v.farm.is_some() { format!("Die Zahlen sind von {}.", v.um) } else { String::new() };
+                let stand = if v.farm.is_some() { tf!("Die Zahlen sind von {}.", v.um) } else { String::new() };
                 aus.push(
-                    tafel(("getrennt", i), format!("{} antwortet nicht wie erwartet", v.adresse), cx)
+                    tafel(("getrennt", i), tf!("{} antwortet nicht wie erwartet", v.adresse), cx)
                         .child(satz(("grund", i), f.clone(), SCHRIFT_BODY, s.alert))
                         .when(!stand.is_empty(), |d| d.child(satz(("von", i), stand, SCHRIFT_SECONDARY, s.soft)))
-                        .child(div().flex().child(knopf(("nochmal", i), "Nochmal versuchen", Art::Ruhig, cx).on_click(
+                        .child(div().flex().child(knopf(("nochmal", i), t!("Nochmal versuchen"), Art::Ruhig, cx).on_click(
                             cx.listener(move |this, _, _, cx| {
                                 if let Some(v) = this.verbindungen.get_mut(i) {
                                     (v.fehler, v.halt) = (None, false);
@@ -659,7 +660,7 @@ impl SystemSeite {
                         .into_any_element(),
                 );
             } else if v.farm.is_none() {
-                aus.push(satz(("laedt", i), format!("Verbinde mit {}.", v.adresse), SCHRIFT_BODY, s.soft).into_any_element());
+                aus.push(satz(("laedt", i), tf!("Verbinde mit {}.", v.adresse), SCHRIFT_BODY, s.soft).into_any_element());
             }
             for (j, (titel, text)) in v.farm.iter().flat_map(Farm::warnungen).enumerate() {
                 aus.push(
@@ -694,18 +695,22 @@ impl SystemSeite {
     fn zertifikat(&self, i: usize, adresse: &str, v: &Vertrauen, s: Stil, cx: &mut Context<Self>) -> AnyElement {
         let (titel, text, alt, neu, knopftext) = match v {
             Vertrauen::Geaendert { alt, neu } => (
-                format!("Achtung, {adresse} hat sich geändert"),
-                "Er zeigt ein anderes Zertifikat als beim letzten Mal. Hast du dort nichts erneuert, verbinde dich nicht. Dein Zugang wurde nicht gesendet.",
+                tf!("Achtung, {adresse} hat sich geändert"; adresse),
+                t!(
+                    "Er zeigt ein anderes Zertifikat als beim letzten Mal. Hast du dort nichts erneuert, verbinde dich nicht. Dein Zugang wurde nicht gesendet."
+                ),
                 Some(alt.clone()),
                 neu.clone(),
-                "Trotzdem vertrauen",
+                t!("Trotzdem vertrauen"),
             ),
             Vertrauen::Unbekannt(neu) => (
-                format!("Ist das {adresse}?"),
-                "Windows kennt das Zertifikat nicht, bei Proxmox ist das normal. Vergleiche den Fingerabdruck mit dem in Proxmox unter Knoten, System, Zertifikate. Dein Zugang geht erst danach raus.",
+                tf!("Ist das {adresse}?"; adresse),
+                t!(
+                    "Windows kennt das Zertifikat nicht, bei Proxmox ist das normal. Vergleiche den Fingerabdruck mit dem in Proxmox unter Knoten, System, Zertifikate. Dein Zugang geht erst danach raus."
+                ),
                 None,
                 neu.clone(),
-                "Vertrauen",
+                t!("Vertrauen"),
             ),
             _ => return div().into_any_element(),
         };
@@ -718,8 +723,8 @@ impl SystemSeite {
         let ja = neu.clone();
         tafel(("zertifikat", i), titel, cx)
             .child(satz(("zertifikat-text", i), text, SCHRIFT_BODY, s.soft).max_w(px(720.)))
-            .children(alt.map(|t| abdruck("abdruck-alt", "Bisher", t)))
-            .child(abdruck("abdruck-neu", if riskant { "Jetzt" } else { "Fingerabdruck" }, neu))
+            .children(alt.map(|t| abdruck("abdruck-alt", t!("Bisher"), t)))
+            .child(abdruck("abdruck-neu", if riskant { t!("Jetzt") } else { t!("Fingerabdruck") }, neu))
             .child(div().flex().child(
                 knopf(("vertrauen", i), knopftext, if riskant { Art::Riskant } else { Art::Voll }, cx).on_click(cx.listener(
                     move |this, _, _, cx| {
@@ -765,17 +770,17 @@ impl SystemSeite {
             .when(da && !breit, |d| {
                 d.child(
                     div()
-                        .child(ueberschrift("alle-maschinen", "Maschinen", SCHRIFT_CARD_TITLE, 2).pb(px(ABSTAND_S)))
+                        .child(ueberschrift("alle-maschinen", t!("Maschinen"), SCHRIFT_CARD_TITLE, 2).pb(px(ABSTAND_S)))
                         .child(self.liste(breit, s, cx)),
                 )
             })
             .when(!speicher.is_empty(), |d| {
-                d.child(tafel(("speicher", 0), "Speicher", cx).children(speicher.iter().enumerate().map(|(i, m)| {
-                    let name = if server.len() > 1 { format!("{} auf {}", m.name, m.server) } else { m.name.clone() };
+                d.child(tafel(("speicher", 0), t!("Speicher"), cx).children(speicher.iter().enumerate().map(|(i, m)| {
+                    let name = if server.len() > 1 { tf!("{} auf {}", m.name, m.server) } else { m.name.clone() };
                     let belegt = if m.laeuft {
-                        format!("{} von {}", bytes(m.platte), bytes(m.platte_max))
+                        tf!("{} von {}", bytes(m.platte), bytes(m.platte_max))
                     } else {
-                        "Nicht verfügbar".into()
+                        t!("Nicht verfügbar").into()
                     };
                     div()
                         .id(("speicher-zeile", i))
@@ -803,8 +808,15 @@ impl SystemSeite {
                         .when(!zwei, |d| d.flex_col())
                         .items_start()
                         .gap(px(ABSTAND_L))
-                        .child(aufgabenkarte("backups", "Backups", "In den letzten Aufgaben steht kein Backup.", &backups, s, cx))
-                        .child(aufgabenkarte("aufgaben", "Aufgaben", "Gerade nichts.", &aufgaben, s, cx)),
+                        .child(aufgabenkarte(
+                            "backups",
+                            t!("Backups"),
+                            t!("In den letzten Aufgaben steht kein Backup."),
+                            &backups,
+                            s,
+                            cx,
+                        ))
+                        .child(aufgabenkarte("aufgaben", t!("Aufgaben"), t!("Gerade nichts."), &aufgaben, s, cx)),
                 )
             })
     }
@@ -816,12 +828,12 @@ impl SystemSeite {
             Some(Ok(v)) if m.laeuft => v.iter().filter_map(|p| p.cpu).collect(),
             _ => vec![],
         };
-        let unten = if m.laeuft { format!("Läuft seit {}", seit(m.laufzeit)) } else { "Offline".into() };
+        let unten = if m.laeuft { tf!("Läuft seit {}", seit(m.laufzeit)) } else { "Offline".into() };
         let name = if m.laeuft {
             let (c, r, p) = (prozent(m.cpu), prozent(m.ram_anteil()), prozent(m.platte_anteil()));
-            format!("{}, {unten}, Prozessor {c}, Arbeitsspeicher {r}, Platte {p}", m.name)
+            tf!("{}, {unten}, Prozessor {c}, Arbeitsspeicher {r}, Platte {p}", m.name; unten, c, r, p)
         } else {
-            format!("{}, offline", m.name)
+            tf!("{}, offline", m.name)
         };
         let farbe = if m.laeuft && m.cpu < VOLL { s.hero_line } else { s.pulse };
         let teil = |name: &'static str, wert: f64| {
@@ -873,12 +885,16 @@ impl SystemSeite {
                     .schrift(SCHRIFT_SECONDARY)
                     .text_color(s.hero_soft)
                     .child(div().min_w_0().truncate().child(unten))
-                    .when(m.laeuft, |d| d.child(div().flex_none().child("Prozessor"))),
+                    .when(m.laeuft, |d| d.child(div().flex_none().child(t!("Prozessor")))),
             )
             .child(div().h(px(48.)).my(px(ABSTAND_M)).mx(px(-18.)).child(pulslinie(werte, farbe)))
             .when(m.laeuft, |b| {
                 b.child(
-                    div().flex().gap(px(ABSTAND_L)).child(teil("RAM", m.ram_anteil())).child(teil("Platte", m.platte_anteil())),
+                    div()
+                        .flex()
+                        .gap(px(ABSTAND_L))
+                        .child(teil("RAM", m.ram_anteil()))
+                        .child(teil(t!("Platte"), m.platte_anteil())),
                 )
             })
             .on_click(cx.listener(move |this, _, _, cx| this.waehlen(Some(ort.clone()), cx)))
@@ -906,19 +922,21 @@ impl SystemSeite {
         let reihe = |f: fn(&Messpunkt) -> Option<f64>| -> Vec<(i64, f64)> {
             punkte.iter().filter_map(|p| Some((p.zeit, f(p)?))).collect()
         };
-        let kerne = format!("{} Kerne", m.kerne as i64);
-        let ram = format!("{} von {}", bytes(m.ram), bytes(m.ram_max));
+        let kerne = tf!("{} Kerne", m.kerne as i64);
+        let ram = tf!("{} von {}", bytes(m.ram), bytes(m.ram_max));
         div()
             .flex()
             .flex_col()
             .gap(px(ABSTAND_L))
             .when(schmal, |d| {
-                d.child(div().flex().child(band_knopf("zurueck", zeichen::LINKS, "Alle Systeme", "Esc", true, cx).on_click(
-                    cx.listener(|this, _, window, cx| {
-                        this.waehlen(None, cx);
-                        this.fokus.focus(window, cx);
-                    }),
-                )))
+                d.child(div().flex().child(
+                    band_knopf("zurueck", zeichen::LINKS, t!("Alle Systeme"), t!("Esc"), true, cx).on_click(cx.listener(
+                        |this, _, window, cx| {
+                            this.waehlen(None, cx);
+                            this.fokus.focus(window, cx);
+                        },
+                    )),
+                ))
             })
             .child(div().child(ueberschrift("maschine", m.name.clone(), SCHRIFT_SECTION, 2).truncate()).child(satz(
                 "maschine-zustand",
@@ -929,8 +947,8 @@ impl SystemSeite {
             .child(self.steuern(ort, v, m, s, cx))
             .child(div().flex().child(self.auswahl(
                 "rahmen",
-                "Zeitraum",
-                &RAHMEN,
+                t!("Zeitraum"),
+                &liste(&RAHMEN),
                 self.rahmen,
                 |this, r, _, cx| {
                     (this.rahmen, this.zeiger) = (r, None);
@@ -947,14 +965,14 @@ impl SystemSeite {
                     .flex()
                     .when(breite < 640., |d| d.flex_col())
                     .gap(px(ABSTAND_L))
-                    .child(self.schaubild(0, "Prozessor", m.cpu, kerne, reihe(|p| p.cpu), s, cx))
-                    .child(self.schaubild(1, "Arbeitsspeicher", m.ram_anteil(), ram, reihe(|p| p.ram), s, cx)),
+                    .child(self.schaubild(0, t!("Prozessor"), m.cpu, kerne, reihe(|p| p.cpu), s, cx))
+                    .child(self.schaubild(1, t!("Arbeitsspeicher"), m.ram_anteil(), ram, reihe(|p| p.ram), s, cx)),
             )
             // Bei VMs weiß Proxmox nicht, was auf der Platte belegt ist.
             .when(m.platte > 0. && m.platte_max > 0., |d| {
-                let text = format!("{} von {}", bytes(m.platte), bytes(m.platte_max));
+                let text = tf!("{} von {}", bytes(m.platte), bytes(m.platte_max));
                 d.child(
-                    tafel(("platte", 0), "Festplatte", cx)
+                    tafel(("platte", 0), t!("Festplatte"), cx)
                         .child(satz("platte-text", format!("{text}, {}", prozent(m.platte_anteil())), SCHRIFT_BODY, s.soft))
                         .child(balken(m.platte_anteil(), 10., false, s)),
                 )
@@ -1012,7 +1030,7 @@ impl SystemSeite {
     }
 
     fn nein(&self, cx: &mut Context<Self>) -> Button {
-        knopf("nein", "Abbrechen", Art::Ruhig, cx)
+        knopf("nein", t!("Abbrechen"), Art::Ruhig, cx)
             .track_focus(&self.abbrechen)
             .on_click(cx.listener(|this, _, window, cx| this.schliessen(window, cx)))
     }
@@ -1022,29 +1040,30 @@ impl SystemSeite {
         if m.art == Sorte::Server {
             let n = v.farm.as_ref().map_or(0, |f| f.gaeste.iter().filter(|g| g.server == m.server && g.laeuft).count());
             let alle = match n {
-                0 => "Darauf läuft gerade nichts.".to_string(),
-                1 => "1 laufende Maschine wird dabei beendet.".into(),
-                n => format!("{n} laufende Maschinen werden dabei beendet."),
+                0 => t!("Darauf läuft gerade nichts.").to_string(),
+                1 => t!("1 laufende Maschine wird dabei beendet.").into(),
+                n => tf!("{n} laufende Maschinen werden dabei beendet."; n),
             };
             return match was {
-                Schalten::NeuStarten => format!("{alle} Bis der Server wieder da ist, dauert es einige Minuten."),
-                _ => format!("{alle} Wieder einschalten kannst du den Server nur vor Ort."),
+                Schalten::NeuStarten => tf!("{alle} Bis der Server wieder da ist, dauert es einige Minuten."; alle),
+                _ => tf!("{alle} Wieder einschalten kannst du den Server nur vor Ort."; alle),
             };
         }
         match was {
             Schalten::Ausschalten => {
-                "Das wirkt wie Stecker ziehen. Ungespeichertes geht verloren, im schlimmsten Fall werden Daten beschädigt.".into()
+                t!("Das wirkt wie Stecker ziehen. Ungespeichertes geht verloren, im schlimmsten Fall werden Daten beschädigt.")
+                    .into()
             }
-            _ => "Alles, was darauf läuft, ist so lange nicht erreichbar.".into(),
+            _ => t!("Alles, was darauf läuft, ist so lange nicht erreichbar.").into(),
         }
     }
 
     /// Knöpfe zum Steuern. Was etwas unterbricht, fragt vorher nach.
     fn steuern(&self, ort: &Ort, v: &Verbindung, m: &Maschine, s: Stil, cx: &mut Context<Self>) -> AnyElement {
         let (server, r) = (m.art == Sorte::Server, v.rechte);
-        let karte = tafel(("steuern", 0), "Steuern", cx);
+        let karte = tafel(("steuern", 0), t!("Steuern"), cx);
         if r.nur_ansehen() {
-            let t = "Dieser Zugang darf nur ansehen. Zum Steuern braucht das Token in Proxmox mehr Rechte.";
+            let t = t!("Dieser Zugang darf nur ansehen. Zum Steuern braucht das Token in Proxmox mehr Rechte.");
             return karte.child(satz("nur-ansehen", t, SCHRIFT_BODY, s.soft)).into_any_element();
         }
         let zu = self.beschaeftigt(ort);
@@ -1052,10 +1071,10 @@ impl SystemSeite {
         let inhalt = match &self.frage {
             Some(Frage::Schalten(was)) => {
                 let name = match was {
-                    Schalten::Starten => "Starten",
-                    Schalten::Herunterfahren => "Herunterfahren",
-                    Schalten::NeuStarten => "Neu starten",
-                    Schalten::Ausschalten => "Sofort ausschalten",
+                    Schalten::Starten => t!("Starten"),
+                    Schalten::Herunterfahren => t!("Herunterfahren"),
+                    Schalten::NeuStarten => t!("Neu starten"),
+                    Schalten::Ausschalten => t!("Sofort ausschalten"),
                 };
                 let titel = format!("{} {}?", m.name, name.to_lowercase());
                 self.rueckfrage(titel.into(), self.folge(v, m, *was), name, Tat::Schalten(*was), s, cx)
@@ -1075,16 +1094,16 @@ impl SystemSeite {
                     })));
                 };
                 if m.laeuft && schalten {
-                    dazu("neustart", "Neu starten", Art::Ruhig, Some(Frage::Schalten(Schalten::NeuStarten)));
-                    dazu("herunter", "Herunterfahren", Art::Ruhig, Some(Frage::Schalten(Schalten::Herunterfahren)));
+                    dazu("neustart", t!("Neu starten"), Art::Ruhig, Some(Frage::Schalten(Schalten::NeuStarten)));
+                    dazu("herunter", t!("Herunterfahren"), Art::Ruhig, Some(Frage::Schalten(Schalten::Herunterfahren)));
                 } else if !server && schalten {
-                    dazu("starten", "Starten", Art::Voll, None);
+                    dazu("starten", t!("Starten"), Art::Voll, None);
                 }
                 if !server && r.backup {
-                    dazu("backup", "Backup", Art::Ruhig, Some(Frage::Backup));
+                    dazu("backup", t!("Backup"), Art::Ruhig, Some(Frage::Backup));
                 }
                 if !server && m.laeuft && schalten {
-                    dazu("ausschalten", "Ausschalten", Art::Ruhig, Some(Frage::Schalten(Schalten::Ausschalten)));
+                    dazu("ausschalten", t!("Ausschalten"), Art::Ruhig, Some(Frage::Schalten(Schalten::Ausschalten)));
                 }
                 let reihe = div().flex().flex_wrap().gap(px(10.)).children(knoepfe);
                 if hat_davor { reihe.into_any_element() } else { reihe.track_focus(&self.davor).into_any_element() }
@@ -1093,14 +1112,14 @@ impl SystemSeite {
         karte
             .child(inhalt)
             .when(server && !m.laeuft, |d| {
-                d.child(satz("aus", "Der Server ist aus. Einschalten geht nur vor Ort.", SCHRIFT_BODY, s.soft))
+                d.child(satz("aus", t!("Der Server ist aus. Einschalten geht nur vor Ort."), SCHRIFT_BODY, s.soft))
             })
             .when(server && m.laeuft && !schalten, |d| {
-                d.child(satz("nicht-schalten", "Diesen Server darf der Zugang nicht schalten.", SCHRIFT_BODY, s.soft))
+                d.child(satz("nicht-schalten", t!("Diesen Server darf der Zugang nicht schalten."), SCHRIFT_BODY, s.soft))
             })
             .children(self.laeufe.get(ort).map(|l| laufanzeige(l, s)))
             .when(self.gewarnt.as_ref() == Some(ort) && self.beschaeftigt(ort), |d| {
-                let t = "Schließt du DeskPulse jetzt, startet die Maschine danach nicht von selbst.";
+                let t = t!("Schließt du DeskPulse jetzt, startet die Maschine danach nicht von selbst.");
                 d.child(satz("zu-warnung", t, SCHRIFT_BODY, s.alert))
             })
             .into_any_element()
@@ -1112,9 +1131,11 @@ impl SystemSeite {
         let liste = ziele.unwrap_or(&leer);
         let wahl = self.ziel.min(liste.len().saturating_sub(1));
         let text = match ziele {
-            None => "Ich suche die Speicher.",
-            Some(l) if l.is_empty() => "Auf diesem Server gibt es keinen Speicher für Backups, oder der Zugang sieht ihn nicht.",
-            _ => "Die Maschine läuft weiter. Ältere Backups bleiben.",
+            None => t!("Ich suche die Speicher."),
+            Some(l) if l.is_empty() => {
+                t!("Auf diesem Server gibt es keinen Speicher für Backups, oder der Zugang sieht ihn nicht.")
+            }
+            _ => t!("Die Maschine läuft weiter. Ältere Backups bleiben."),
         };
         let ziel = liste.get(wahl).cloned();
         div()
@@ -1123,11 +1144,17 @@ impl SystemSeite {
             .gap(px(ABSTAND_M))
             .relative()
             .child(self.ins_bild())
-            .child(ueberschrift("backup-titel", "Wohin mit dem Backup?", SCHRIFT_CARD_TITLE, 3))
+            .child(ueberschrift("backup-titel", t!("Wohin mit dem Backup?"), SCHRIFT_CARD_TITLE, 3))
             .child(satz("backup-text", text, SCHRIFT_BODY, s.soft))
             .child(
-                div().id("ziele").role(Role::RadioGroup).aria_label("Speicher").flex().flex_wrap().gap(px(ABSTAND_S)).children(
-                    liste.iter().enumerate().map(|(j, z)| {
+                div()
+                    .id("ziele")
+                    .role(Role::RadioGroup)
+                    .aria_label(t!("Speicher"))
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(ABSTAND_S))
+                    .children(liste.iter().enumerate().map(|(j, z)| {
                         let an = j == wahl;
                         knopf(("ziel", j), z.clone(), if an { Art::Gewaehlt } else { Art::Ruhig }, cx)
                             .role(Role::RadioButton)
@@ -1136,11 +1163,10 @@ impl SystemSeite {
                                 this.ziel = j;
                                 cx.notify();
                             }))
-                    }),
-                ),
+                    })),
             )
             .child(div().flex().flex_wrap().gap(px(10.)).child(self.nein(cx)).children(ziel.map(|z| {
-                knopf("sichern", "Backup starten", Art::Voll, cx)
+                knopf("sichern", t!("Backup starten"), Art::Voll, cx)
                     .on_click(cx.listener(move |this, _, window, cx| this.tun(Tat::Backup(z.clone()), window, cx)))
             })))
             .with_animation("aufklappen", FEDER_MORPH.animation(), |d, stand| d.opacity(stand.clamp(0.0, 1.0)))
@@ -1159,11 +1185,11 @@ impl SystemSeite {
                     .gap(px(ABSTAND_M))
                     .relative()
                     .child(self.ins_bild())
-                    .child(satz("snapshot-text", "Merkt sich den Stand, ohne den Arbeitsspeicher.", SCHRIFT_BODY, s.soft))
+                    .child(satz("snapshot-text", t!("Merkt sich den Stand, ohne den Arbeitsspeicher."), SCHRIFT_BODY, s.soft))
                     .child(eingabefeld(&self.notiz, window, cx).bg(s.ground).max_w(px(460.)))
                     .child(
                         div().flex().flex_wrap().gap(px(10.)).child(self.nein(cx)).child(
-                            knopf("snapshot-ja", "Snapshot erstellen", Art::Voll, cx)
+                            knopf("snapshot-ja", t!("Snapshot erstellen"), Art::Voll, cx)
                                 .on_click(cx.listener(|this, _, window, cx| this.snapshot_anlegen(window, cx))),
                         ),
                     ),
@@ -1171,7 +1197,7 @@ impl SystemSeite {
         } else if r.snapshot {
             karte.child(
                 div().flex().child(
-                    knopf("snapshot-neu", "Snapshot erstellen", Art::Ruhig, cx)
+                    knopf("snapshot-neu", t!("Snapshot erstellen"), Art::Ruhig, cx)
                         .disabled(zu)
                         .when(zu, |b| b.opacity(0.45))
                         .on_click(cx.listener(|this, _, window, cx| this.fragen(Frage::Neu, window, cx))),
@@ -1181,25 +1207,25 @@ impl SystemSeite {
             karte
         };
         let l = match self.snapshots.get(ort) {
-            None => return karte.child(satz("snapshots-laedt", "Wird geladen.", SCHRIFT_BODY, s.soft)),
+            None => return karte.child(satz("snapshots-laedt", t!("Wird geladen."), SCHRIFT_BODY, s.soft)),
             Some(Err(f)) => return karte.child(satz("snapshots-fehler", f.clone(), SCHRIFT_BODY, s.alert)),
             Some(Ok(l)) => l,
         };
         karte
             .when(l.is_empty(), |d| {
-                let t = "Noch keiner da. Mit einem Snapshot kannst du später zum heutigen Stand zurück.";
+                let t = t!("Noch keiner da. Mit einem Snapshot kannst du später zum heutigen Stand zurück.");
                 d.child(satz("snapshots-leer", t, SCHRIFT_BODY, s.soft))
             })
             .children(l.iter().enumerate().map(|(i, x)| {
                 let wann = zeitpunkt(x.zeit);
                 match &self.frage {
                     Some(Frage::Zurueck(f)) if f == x => {
-                        let t = format!("Alles, was seit dem Stand „{wann}“ dazugekommen ist, geht verloren. Das lässt sich nicht rückgängig machen.");
-                        return self.rueckfrage("Zurücksetzen?".into(), t, "Zurücksetzen", Tat::Zurueck(x.name.clone()), s, cx);
+                        let t = tf!("Alles, was seit dem Stand „{wann}“ dazugekommen ist, geht verloren. Das lässt sich nicht rückgängig machen."; wann);
+                        return self.rueckfrage(t!("Zurücksetzen?").into(), t, t!("Zurücksetzen"), Tat::Zurueck(x.name.clone()), s, cx);
                     }
                     Some(Frage::Loeschen(f)) if f == x => {
-                        let t = format!("Danach kannst du nicht mehr zum Stand „{wann}“ zurück. Die Maschine selbst bleibt, wie sie ist.");
-                        return self.rueckfrage("Snapshot löschen?".into(), t, "Löschen", Tat::Loeschen(x.name.clone()), s, cx);
+                        let t = tf!("Danach kannst du nicht mehr zum Stand „{wann}“ zurück. Die Maschine selbst bleibt, wie sie ist."; wann);
+                        return self.rueckfrage(t!("Snapshot löschen?").into(), t, t!("Löschen"), Tat::Loeschen(x.name.clone()), s, cx);
                     }
                     _ => {}
                 }
@@ -1226,8 +1252,8 @@ impl SystemSeite {
                             .child(div().schrift(SCHRIFT_HEADLINE).truncate().child(titel.clone()))
                             .child(div().schrift(SCHRIFT_SECONDARY).text_color(s.soft).child(wann)),
                     )
-                    .when(r.zurueck, |d| d.child(tun("zurueck-zu", "Zurücksetzen", Frage::Zurueck(x.clone()))))
-                    .when(r.snapshot, |d| d.child(tun("snapshot-weg", "Löschen", Frage::Loeschen(x.clone()))))
+                    .when(r.zurueck, |d| d.child(tun("zurueck-zu", t!("Zurücksetzen"), Frage::Zurueck(x.clone()))))
+                    .when(r.snapshot, |d| d.child(tun("snapshot-weg", t!("Löschen"), Frage::Loeschen(x.clone()))))
                     .into_any_element()
             }))
     }
@@ -1249,9 +1275,9 @@ impl SystemSeite {
         let hoch = werte.iter().map(|w| w.1).fold(0., f64::max);
         let (von, bis) = (werte.first().map_or(0, |w| w.0), werte.last().map_or(0, |w| w.0));
         let vorlesen = if werte.is_empty() {
-            "Noch kein Verlauf".to_string()
+            t!("Noch kein Verlauf").to_string()
         } else {
-            format!("Verlauf von {} bis {}, höchstens {}", zeitpunkt(von), zeitpunkt(bis), prozent(hoch))
+            tf!("Verlauf von {} bis {}, höchstens {}", zeitpunkt(von), zeitpunkt(bis), prozent(hoch))
         };
         let x = move |t: i64| if bis > von { (t - von) as f32 / (bis - von) as f32 } else { 0. };
         let orte: Rc<Vec<f32>> = Rc::new(werte.iter().map(|w| x(w.0)).collect());
@@ -1331,7 +1357,7 @@ impl SystemSeite {
                                         .justify_center()
                                         .schrift(SCHRIFT_SECONDARY)
                                         .text_color(s.soft)
-                                        .child("Noch kein Verlauf"),
+                                        .child(t!("Noch kein Verlauf")),
                                 )
                             }),
                     ),
@@ -1367,7 +1393,7 @@ impl SystemSeite {
                 .child(
                     rollen("maschinen")
                         .role(Role::Group)
-                        .aria_label("Maschinen")
+                        .aria_label(t!("Maschinen"))
                         .w(px(340.))
                         .flex_none()
                         .px(px(4.))
@@ -1460,7 +1486,7 @@ fn laufanzeige(l: &Lauf, s: Stil) -> Stateful<Div> {
         Ausgang::Fertig => ("\u{E73E}", s.good),
         Ausgang::Fehler => ("\u{E711}", s.alert),
     };
-    let zeit = if laeuft { format!(", seit {}", tag::dauer(l.seit.elapsed())) } else { String::new() };
+    let zeit = if laeuft { tf!(", seit {}", tag::dauer(l.seit.elapsed())) } else { String::new() };
     let anteil = l.anteil.filter(|_| laeuft);
     let text = anteil.map_or(l.text.clone(), |a| format!("{}, {}", l.text, prozent(a.into())));
     div()
@@ -1474,7 +1500,7 @@ fn laufanzeige(l: &Lauf, s: Stil) -> Stateful<Div> {
             div()
                 .id("lauf-linie")
                 .role(Role::ProgressIndicator)
-                .aria_label("Fortschritt")
+                .aria_label(t!("Fortschritt"))
                 .aria_numeric_value((a * 100.).round() as f64)
                 .aria_min_numeric_value(0.)
                 .aria_max_numeric_value(100.)
@@ -1606,8 +1632,8 @@ impl Render for SystemSeite {
         };
         let reiter = kopf_reiter(
             "reiter",
-            "Ansicht",
-            &REITER,
+            t!("Ansicht"),
+            &liste(&REITER),
             self.reiter,
             |this: &mut Self, r, _, cx| {
                 this.reiter = r;
@@ -1622,7 +1648,7 @@ impl Render for SystemSeite {
             .flex()
             .flex_col()
             .gap(px(ABSTAND_M))
-            .child(kopf_titel("Systeme", "systeme", reiter, s))
+            .child(kopf_titel(t!("Systeme"), "systeme", reiter, s))
             .child(div().flex_1().min_h_0().px(px(rand - 4.)).child(inhalt))
     }
 }

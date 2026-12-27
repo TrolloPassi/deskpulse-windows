@@ -1,6 +1,7 @@
 //! Anhänge aus Tickets auf die Platte legen. Sie kommen von Fremden, darum bekommt jede Datei einen
 //! harmlosen Namen und den Vermerk „aus dem Internet“, und Programme öffnet die App nie.
 
+use deskpulse_kern::{t, tf};
 use std::{
     fs,
     io::{self, Write as _},
@@ -40,7 +41,7 @@ pub fn saubern(name: &str) -> String {
     let geraet = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&vorne.as_str())
         || vorne.strip_prefix("COM").or(vorne.strip_prefix("LPT")).is_some_and(|r| r.chars().count() == 1);
     if geraet || stamm.is_empty() {
-        stamm = format!("Anhang {stamm}").trim().into();
+        stamm = tf!("Anhang {stamm}"; stamm).trim().into();
     }
     match ende {
         Some(e) if !e.is_empty() => format!("{stamm}.{e}"),
@@ -68,7 +69,7 @@ pub fn ablegen(ordner: &Path, name: &str, daten: &[u8]) -> io::Result<PathBuf> {
             Err(e) => return Err(e),
         }
     }
-    Err(io::Error::other("zu viele Dateien mit diesem Namen"))
+    Err(io::Error::other(t!("zu viele Dateien mit diesem Namen")))
 }
 
 /// Speichert dorthin, wo jemand es im Fenster von Windows gewählt hat. Das Fenster hat schon gefragt, ob es ersetzen soll.

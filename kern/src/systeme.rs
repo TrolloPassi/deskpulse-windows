@@ -1,5 +1,6 @@
 //! Server, Gäste, Speicher und Webseiten: was davon zu zeigen ist und was jemanden braucht.
 
+use crate::{t, tf};
 use serde::{Deserialize, Serialize};
 
 /// Ab hier gilt etwas als voll.
@@ -53,16 +54,16 @@ impl Maschine {
         match self.art {
             Art::Server => "Server".into(),
             Art::Vm => format!("VM {}", self.nummer),
-            Art::Container => format!("Container {}", self.nummer),
-            Art::Speicher => "Speicher".into(),
+            Art::Container => tf!("Container {}", self.nummer),
+            Art::Speicher => t!("Speicher").into(),
         }
     }
 
     pub fn zustand(&self) -> String {
         match (self.laeuft, self.art) {
-            (true, _) => format!("{}, läuft seit {}", self.sorte(), seit(self.laufzeit)),
-            (_, Art::Server) => format!("{}, offline", self.sorte()),
-            _ => format!("{}, aus", self.sorte()),
+            (true, _) => tf!("{}, läuft seit {}", self.sorte(), seit(self.laufzeit)),
+            (_, Art::Server) => tf!("{}, offline", self.sorte()),
+            _ => tf!("{}, aus", self.sorte()),
         }
     }
 }
@@ -116,27 +117,27 @@ impl Aufgabe {
 
     pub fn name(&self) -> String {
         let was = match self.typ.as_str() {
-            "vzdump" => "Backup",
+            "vzdump" => t!("Backup"),
             "qmstart" | "vzstart" => "Start",
-            "qmstop" | "vzstop" => "Ausschalten",
-            "qmshutdown" | "vzshutdown" => "Herunterfahren",
-            "qmreboot" | "vzreboot" => "Neustart",
-            "qmreset" => "Harter Neustart",
+            "qmstop" | "vzstop" => t!("Ausschalten"),
+            "qmshutdown" | "vzshutdown" => t!("Herunterfahren"),
+            "qmreboot" | "vzreboot" => t!("Neustart"),
+            "qmreset" => t!("Harter Neustart"),
             "qmsnapshot" | "vzsnapshot" => "Snapshot",
-            "qmdelsnapshot" | "vzdelsnapshot" => "Snapshot löschen",
-            "qmrollback" | "vzrollback" => "Zurücksetzen",
-            "qmcreate" | "vzcreate" => "Anlegen",
-            "qmdestroy" | "vzdestroy" => "Löschen",
-            "qmrestore" | "vzrestore" => "Wiederherstellen",
-            "qmigrate" | "vzmigrate" => "Umzug",
-            "qmclone" | "vzclone" => "Kopieren",
-            "vncproxy" | "vncshell" | "termproxy" | "spiceproxy" | "spiceshell" => "Konsole",
-            "aptupdate" => "Paketliste holen",
-            "aptupgrade" => "Updates einspielen",
-            "startall" => "Alle starten",
-            "stopall" => "Alle herunterfahren",
-            "imgcopy" | "download" => "Datei kopieren",
-            "imgdel" => "Datei löschen",
+            "qmdelsnapshot" | "vzdelsnapshot" => t!("Snapshot löschen"),
+            "qmrollback" | "vzrollback" => t!("Zurücksetzen"),
+            "qmcreate" | "vzcreate" => t!("Anlegen"),
+            "qmdestroy" | "vzdestroy" => t!("Löschen"),
+            "qmrestore" | "vzrestore" => t!("Wiederherstellen"),
+            "qmigrate" | "vzmigrate" => t!("Umzug"),
+            "qmclone" | "vzclone" => t!("Kopieren"),
+            "vncproxy" | "vncshell" | "termproxy" | "spiceproxy" | "spiceshell" => t!("Konsole"),
+            "aptupdate" => t!("Paketliste holen"),
+            "aptupgrade" => t!("Updates einspielen"),
+            "startall" => t!("Alle starten"),
+            "stopall" => t!("Alle herunterfahren"),
+            "imgcopy" | "download" => t!("Datei kopieren"),
+            "imgdel" => t!("Datei löschen"),
             andere => andere,
         };
         if self.ziel.is_empty() { was.into() } else { format!("{was} {}", self.ziel) }
@@ -145,8 +146,8 @@ impl Aufgabe {
     /// „Läuft gerade", „1 Std. 12 Min." oder warum es nicht ging.
     pub fn ergebnis(&self) -> String {
         match self.ende {
-            None => "Läuft gerade".into(),
-            Some(_) if !self.gut() => format!("Fehlgeschlagen: {}", self.stand),
+            None => t!("Läuft gerade").into(),
+            Some(_) if !self.gut() => tf!("Fehlgeschlagen: {}", self.stand),
             Some(e) => dauer((e - self.beginn) as f64),
         }
     }
@@ -175,14 +176,14 @@ impl Farm {
     pub fn warnungen(&self) -> Vec<(String, String)> {
         let weg = self.server.iter().filter(|m| !m.laeuft);
         let mut aus: Vec<_> =
-            weg.map(|m| (format!("{} ist offline", m.name), "Proxmox erreicht diesen Server nicht.".to_string())).collect();
+            weg.map(|m| (tf!("{} ist offline", m.name), t!("Proxmox erreicht diesen Server nicht.").to_string())).collect();
         // Speicher, der nicht da ist, meldet nur alte Zahlen.
         for m in self.speicher.iter().filter(|m| m.laeuft && m.platte_anteil() >= VOLL) {
             let frei = bytes(m.platte_max - m.platte);
-            aus.push((format!("{} läuft voll", m.name), format!("{} belegt, noch {frei} frei.", prozent(m.platte_anteil()))));
+            aus.push((tf!("{} läuft voll", m.name), tf!("{} belegt, noch {frei} frei.", prozent(m.platte_anteil()); frei)));
         }
         if let Some(b) = self.backups().next().filter(|b| !b.gut()) {
-            aus.push(("Letztes Backup ist fehlgeschlagen".into(), b.stand.clone()));
+            aus.push((t!("Letztes Backup ist fehlgeschlagen").into(), b.stand.clone()));
         }
         aus
     }
@@ -239,23 +240,23 @@ impl Seitenstand {
     /// „Zertifikat noch 6 Tage"
     pub fn zertifikat(&self, jetzt: i64) -> Option<String> {
         Some(match self.tage(jetzt)? {
-            ..0 => "Zertifikat ist abgelaufen".into(),
-            0 => "Zertifikat läuft heute ab".into(),
-            1 => "Zertifikat noch 1 Tag".into(),
-            t => format!("Zertifikat noch {t} Tage"),
+            ..0 => t!("Zertifikat ist abgelaufen").into(),
+            0 => t!("Zertifikat läuft heute ab").into(),
+            1 => t!("Zertifikat noch 1 Tag").into(),
+            t => tf!("Zertifikat noch {t} Tage"; t),
         })
     }
 
     pub fn problem(&self, titel: &str, jetzt: i64) -> Option<String> {
         if self.weg() {
-            return Some(format!("{titel} antwortet nicht"));
+            return Some(tf!("{titel} antwortet nicht"; titel));
         }
         self.zertifikat(jetzt).filter(|_| self.laeuft_ab(jetzt)).map(|t| format!("{titel}: {t}"))
     }
 }
 
 pub fn prozent(anteil: f64) -> String {
-    format!("{} %", (anteil * 100.0).round() as i64)
+    format!("{}{}%", (anteil * 100.0).round() as i64, if crate::sprache::englisch() { "" } else { " " })
 }
 
 /// „1,8 TB", in Schritten von 1024 wie bei Proxmox.
@@ -266,19 +267,24 @@ pub fn bytes(b: f64) -> String {
         wert /= 1024.0;
         i += 1;
     }
-    let text = if i > 0 && wert < 9.95 { format!("{wert:.1}").replace('.', ",") } else { format!("{wert:.0}") };
-    format!("{} {}", text.strip_suffix(",0").unwrap_or(&text), NAMEN[i])
+    let text = if i > 0 && wert < 9.95 { crate::sprache::komma(format!("{wert:.1}")) } else { format!("{wert:.0}") };
+    format!(
+        "{} {}",
+        text.strip_suffix([',', '.'].map(|c| format!("{c}0")).iter().find(|e| text.ends_with(*e)).map_or("-", |e| e))
+            .unwrap_or(&text),
+        t!(NAMEN[i])
+    )
 }
 
 /// Passt hinter „seit": „41 Tagen", „3 Std.".
 pub fn seit(sekunden: f64) -> String {
     let s = sekunden.max(0.0) as i64;
     match (s / 86_400, s / 3600) {
-        (0, 0) if s < 60 => "eben".into(),
-        (0, 0) => format!("{} Min.", s / 60),
-        (0, h) => format!("{h} Std."),
-        (1, _) => "1 Tag".into(),
-        (t, _) => format!("{t} Tagen"),
+        (0, 0) if s < 60 => t!("eben").into(),
+        (0, 0) => tf!("{} Min.", s / 60),
+        (0, h) => tf!("{h} Std."; h),
+        (1, _) => t!("1 Tag").into(),
+        (t, _) => tf!("{t} Tagen"; t),
     }
 }
 
@@ -286,10 +292,10 @@ pub fn seit(sekunden: f64) -> String {
 pub fn dauer(sekunden: f64) -> String {
     let m = (sekunden.max(0.0) / 60.0).round() as i64;
     match (m / 60, m % 60) {
-        (0, 0) => "unter 1 Min.".into(),
-        (0, m) => format!("{m} Min."),
-        (h, 0) => format!("{h} Std."),
-        (h, m) => format!("{h} Std. {m} Min."),
+        (0, 0) => t!("unter 1 Min.").into(),
+        (0, m) => tf!("{m} Min."; m),
+        (h, 0) => tf!("{h} Std."; h),
+        (h, m) => tf!("{h} Std. {m} Min."; h, m),
     }
 }
 
