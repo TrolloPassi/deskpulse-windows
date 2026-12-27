@@ -1,7 +1,7 @@
 """Packt target/fassung/DeskPulse.exe als Paket für den Microsoft Store: target/store/DeskPulse.msix.
 
     python werkzeug/fassung.py
-    python werkzeug/storepaket.py --version 1.0.0 --name 12345Firma.DeskPulse --herausgeber "CN=…" --anzeige "Firma"
+    python werkzeug/storepaket.py --version 1.2.0 --name 12345Firma.DeskPulse --herausgeber "CN=…" --anzeige "Firma"
 Name, Herausgeber und Anzeigename stehen im Partner Center unter „Produktidentität“ und müssen genau stimmen.
 Ohne sie entsteht ein Paket nur zum Ansehen. Signiert wird nichts, das macht der Store. Hochgeladen auch nichts.
 """
@@ -33,11 +33,12 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/>
   </Dependencies>
   <Resources>
+    <Resource Language="en-US"/>
     <Resource Language="de-DE"/>
   </Resources>
   <Applications>
     <Application Id="DeskPulse" Executable="DeskPulse.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="DeskPulse" Description="Mails, Kalender, Räume und Tickets an einem Ort"
+      <uap:VisualElements DisplayName="DeskPulse" Description="Mail, calendar, tickets, servers and remote access in one app"
         BackgroundColor="transparent" Square150x150Logo="bilder\\Kachel.png" Square44x44Logo="bilder\\Symbol.png"/>
       <Extensions>
         <desktop:Extension Category="windows.startupTask" Executable="DeskPulse.exe" EntryPoint="Windows.FullTrustApplication">
@@ -105,7 +106,7 @@ def main():
     text = MANIFEST.format(name=quoteattr(w.name), herausgeber=quoteattr(w.herausgeber), anzeige=escape(w.anzeige), version=f"{w.version}.0")
     (inhalt / "AppxManifest.xml").write_text(text, encoding="utf-8")
     pri, conf = werkzeug("makepri"), ZIEL / "bilder.xml"
-    lauf(pri, "createconfig", "/cf", conf, "/dq", "de-DE", "/o")
+    lauf(pri, "createconfig", "/cf", conf, "/dq", "en-US", "/o")
     # Sonst teilt makepri die Bilder nach Größe auf eigene Dateien auf, die nur in einem Bündel etwas nützen.
     conf.write_text(re.sub(r"<packaging>.*?</packaging>", "", conf.read_text(encoding="utf-8"), flags=re.S), encoding="utf-8")
     lauf(pri, "new", "/pr", inhalt, "/cf", conf, "/of", inhalt / "resources.pri", "/mn", inhalt / "AppxManifest.xml", "/o")
