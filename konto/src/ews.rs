@@ -1245,7 +1245,7 @@ mod tests {
 
     fn huelle(innen: &str) -> String {
         format!(
-            r#"<?xml version="1.0"?><s:Envelope xmlns:s="s"><s:Header><h:ServerVersionInfo xmlns:h="h" MajorVersion="15" MinorVersion="2" MajorBuildNumber="1544" MinorBuildNumber="4"/></s:Header><s:Body xmlns:m="m" xmlns:t="t">{innen}</s:Body></s:Envelope>"#
+            r#"<?xml version="1.0"?><s:Envelope xmlns:s="s"><s:Header><h:ServerVersionInfo xmlns:h="h" MajorVersion="15" MinorVersion="2" MajorBuildNumber="1000" MinorBuildNumber="1"/></s:Header><s:Body xmlns:m="m" xmlns:t="t">{innen}</s:Body></s:Envelope>"#
         )
     }
 
@@ -1306,7 +1306,7 @@ mod tests {
         // Die zweite Seite beginnt nach allen Ordnern der ersten, auch den ausgelassenen.
         assert!(gefragt.borrow()[2].contains(r#"Offset="2""#));
         assert!(gefragt.borrow()[0].starts_with(PFAD));
-        assert!(e.version().starts_with("Exchange 15.2.1544.4"));
+        assert!(e.version().starts_with("Exchange 15.2.1000.1"));
     }
 
     #[test]

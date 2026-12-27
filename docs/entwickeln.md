@@ -226,7 +226,7 @@ Enter ohne Eingabe sucht das Exchange selbst. Sonst fragt es nach Server, Name u
 - Mehrere Mails: Löschen, Archivieren, Verschieben, Ziehen, Gelesen, Fahne und Rückgängig gelten für die ganze Auswahl, bis zu 50 je Anfrage (`aendern_viele`). Antworten und Weiterleiten gehen wie in Outlook nur mit einer. Strg+A nimmt nur, was schon geladen ist. Was aus der Liste verschwindet, ist nicht mehr ausgewählt.
 - Suche: Geladene Mails zeigt die App sofort, danach fragt sie den Server, 20 Ordner auf einmal, je Ordner die neuesten 50 Treffer. So findet sie auch Wörter mitten in alten Mails. Was man tippt, ist immer normaler Text, nie ein Suchbefehl (`suchfrage` in `ews.rs`). Treffer stehen erst in der Ordnerliste, wenn sie bis dorthin geladen ist. Ließ sich ein Ordner nicht durchsuchen, steht das unten. In `--echt-probe` findet „plan“ alles, „geht nicht“ zeigt den Fehler. Noch nie an einem echten Exchange gelaufen.
 
-Geprüft gegen Stalwart 1.3.2 auf dem eigenen PC mit erfundenen Daten: beide Wege zeigen dasselbe, eine Raumbuchung erscheint als belegt. Windows-Anmeldung gegen einen kleinen Testserver von Windows. Am 23.12.2026 auch gegen ein echtes Exchange 2019 (15.2.1544) mit Windows-Anmeldung über Negotiate: Ordner, Mails und eine geöffnete Mail kamen an, Server, Räume mit Belegung und Adressbuch fanden sich ohne Eingabe, auch in der App mit `--echt`. Die Kalenderabfrage lief durch, fand die eigenen Termine.
+Geprüft gegen Stalwart 1.3.2 auf dem eigenen PC mit erfundenen Daten: beide Wege zeigen dasselbe, eine Raumbuchung erscheint als belegt. Windows-Anmeldung gegen einen kleinen Testserver von Windows. Exchange 2019 mit Windows-Anmeldung über Negotiate: siehe oben, in der VM.
 
 Stalwart nimmt keine Windows-Anmeldung an, und Räume zeigt es erst mit `allowDirectoryQueries`. Raumlisten sind dort Verteiler, in denen Räume stehen.
 
@@ -273,8 +273,8 @@ Am echten Windows 11: Hell, Dunkel, schmal, breit. Alles mit der Tastatur, auch 
 
 ## Nicht geprüft
 
-- **Alles, was in einem echten Postfach etwas ändert:** Senden, Entwürfe, Fahnen, Gelesen, Verschieben, Löschen, Termine und Einladungen. Geprüft mit `--echt-probe`, Tests, am Testserver und am Exchange in der VM, im Postfach der Firma nie. Probier es zuerst mit einer Mail an dich selbst.
-- Geteilte Postfächer und Kalender, automatische Antwort, Sortieren, Filter, Kategorien, Ordner ändern und leeren, Wichtigkeit, Einladungen in der Mail, Mails als Anhang und die Absenderprüfung (`dmarc=fail`) im Postfach der Firma. Mails als Anhang und die Absenderprüfung liefen auch in der VM nicht.
+- **Alles, was in einem echten Postfach etwas ändert:** Senden, Entwürfe, Fahnen, Gelesen, Verschieben, Löschen, Termine und Einladungen. Geprüft mit `--echt-probe`, Tests, am Testserver und am Exchange in der VM, in einem echten Postfach nie. Probier es zuerst mit einer Mail an dich selbst.
+- Geteilte Postfächer und Kalender, automatische Antwort, Sortieren, Filter, Kategorien, Ordner ändern und leeren, Wichtigkeit, Einladungen in der Mail, Mails als Anhang und die Absenderprüfung (`dmarc=fail`) in einem echten Postfach. Mails als Anhang und die Absenderprüfung liefen auch in der VM nicht.
 - Drucken auf Papier. Das Druckfenster ging auf, die Vorschau ist angesehen, auch mit einer Mail, die den Kopf fälschen will.
 - Einen echten Anhang von Exchange öffnen, Speichern unter und Dateien hineinziehen.
 - Alter PC, virtuelle Maschine, Remotedesktop, Windows 10.

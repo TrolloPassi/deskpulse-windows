@@ -9,6 +9,12 @@
 - A PC with an unknown or changed certificate is only opened after you say yes
 - **Import from Royal TS:** folders, names, addresses, ports and users from a `.rtsz` file. Passwords are not included
 
+Known limits:
+
+- Remote Desktop has only run against a Linux test server so far, not against a real Windows PC. Sound, clipboard and the AltGr key are untested. [Tell us how it goes](https://github.com/TrolloPassi/deskpulse-windows/issues)
+- The import has only seen files we made ourselves, not one saved by Royal TS
+- The file is not signed, so Windows warns on first start
+
 ## 1.1.0
 
 - **English:** the whole app is now available in English and German. It follows the language of Windows. Change it under "Settings", "General".
