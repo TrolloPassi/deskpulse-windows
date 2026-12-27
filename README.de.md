@@ -10,11 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/TrolloPassi/deskpulse-windows/actions/workflows/pruefen.yml"><img src="https://github.com/TrolloPassi/deskpulse-windows/actions/workflows/pruefen.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="../../releases/latest"><img src="https://img.shields.io/badge/Version-1.0.0-2438A8" alt="Version 1.0.0"></a>
-  <a href="#download"><img src="https://img.shields.io/badge/Windows-10%20%7C%2011-2438A8" alt="Windows 10 | 11"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/Lizenz-GPL--3.0-2438A8" alt="GPL-3.0"></a>
-  <a href="https://github.com/zed-industries/zed/tree/main/crates/gpui"><img src="https://img.shields.io/badge/Rust-GPUI-FF7A66" alt="Rust, GPUI"></a>
+  <a href="../../releases/latest"><img src="docs/bilder/schild-release-de.png" width="185" alt="Download"></a>
+  <a href="#download"><img src="docs/bilder/schild-windows.png" width="122" alt="Windows 10 | 11"></a>
+  <a href="LICENSE"><img src="docs/bilder/schild-lizenz-de.png" width="116" alt="GPL-3.0"></a>
+  <a href="https://github.com/zed-industries/zed/tree/main/crates/gpui"><img src="docs/bilder/schild-rust.png" width="91" alt="Rust, GPUI"></a>
 </p>
 
 <p align="center">
@@ -27,10 +26,7 @@
   <a href="README.md">English</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/bilder/mail-dunkel.png">
-  <img src="docs/bilder/mail-hell.png" alt="Posteingang mit einer geöffneten Mail">
-</picture>
+<img src="docs/bilder/mail.png" alt="Posteingang mit einer geöffneten Mail">
 
 ## Funktionen
 
@@ -50,28 +46,16 @@ Hell, dunkel und hoher Kontrast. Alles geht mit der Tastatur.
 
 <table>
   <tr>
-    <td width="50%"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/bilder/kalender-dunkel.png">
-  <img src="docs/bilder/kalender-hell.png" alt="Kalender, Arbeitswoche">
-</picture></td>
-    <td width="50%"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/bilder/raeume-dunkel.png">
-  <img src="docs/bilder/raeume-hell.png" alt="Räume und ihre freien Zeiten">
-</picture></td>
+    <td width="50%"><img src="docs/bilder/kalender.png" alt="Kalender, Arbeitswoche"></td>
+    <td width="50%"><img src="docs/bilder/raeume.png" alt="Räume und ihre freien Zeiten"></td>
   </tr>
   <tr>
     <td align="center">Kalender</td>
     <td align="center">Räume</td>
   </tr>
   <tr>
-    <td><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/bilder/tickets-dunkel.png">
-  <img src="docs/bilder/tickets-hell.png" alt="Ein geöffnetes Ticket">
-</picture></td>
-    <td><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/bilder/systeme-dunkel.png">
-  <img src="docs/bilder/systeme-hell.png" alt="Server und Speicher">
-</picture></td>
+    <td><img src="docs/bilder/tickets.png" alt="Ein geöffnetes Ticket"></td>
+    <td><img src="docs/bilder/systeme.png" alt="Server und Speicher"></td>
   </tr>
   <tr>
     <td align="center">Tickets</td>
