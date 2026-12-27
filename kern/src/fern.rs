@@ -32,6 +32,9 @@ pub struct Rechner {
     pub art: Art,
     #[serde(default)]
     pub gruppe: String,
+    /// Fingerabdruck des Zertifikats, dem beim ersten Verbinden vertraut wurde.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abdruck: Option<String>,
 }
 
 /// Was Windows starten soll. Jedes Argument steht einzeln, eine Shell ist nie dazwischen.
@@ -72,9 +75,28 @@ fn benutzer(name: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Nimmt neue Rechner in die Liste auf. Was es dort schon gibt, bleibt, wie es ist. Zurück kommt, wie viele neu sind.
+pub fn dazu(liste: &mut Vec<Rechner>, neue: Vec<Rechner>) -> usize {
+    let vorher = liste.len();
+    for r in neue {
+        let gleich =
+            |a: &Rechner| (a.adresse.to_lowercase(), a.art) == (r.adresse.to_lowercase(), r.art) && a.titel() == r.titel();
+        if !liste.iter().any(gleich) {
+            let nr = liste.iter().map(|r| r.nr).max().unwrap_or(0) + 1;
+            liste.push(Rechner { nr, ..r });
+        }
+    }
+    liste.len() - vorher
+}
+
 impl Rechner {
     pub fn titel(&self) -> &str {
         if self.name.is_empty() { &self.adresse } else { &self.name }
+    }
+
+    /// Name und Port, geprüft.
+    pub fn ziel(&self) -> Result<(&str, Option<u16>), &'static str> {
+        ziel(&self.adresse)
     }
 
     /// Ohne Leerzeichen am Rand, so wie es gespeichert wird.
@@ -150,6 +172,16 @@ pub fn gruppen<'a>(liste: &'a [Rechner], suche: &str) -> Vec<(&'a str, Vec<&'a R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn import_verdoppelt_nichts() {
+        let r = |name: &str, adresse: &str| Rechner { name: name.into(), adresse: adresse.into(), ..Default::default() };
+        let mut l = vec![Rechner { nr: 7, benutzer: "jana".into(), ..r("Wiki", "wiki.example") }];
+        assert_eq!(dazu(&mut l, vec![r("Wiki", "WIKI.example"), r("Lager", "lager.example"), r("Lager", "lager.example")]), 1);
+        assert_eq!(l.iter().map(|r| r.nr).collect::<Vec<_>>(), [7, 8]);
+        assert_eq!(l[0].benutzer, "jana");
+        assert_eq!(dazu(&mut l, vec![r("Lager", "lager.example")]), 0);
+    }
 
     fn r(art: Art, adresse: &str, benutzer: &str) -> Rechner {
         Rechner { art, adresse: adresse.into(), benutzer: benutzer.into(), ..Default::default() }

@@ -1,0 +1,9 @@
+[package]
+name = "deskpulse-fern"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[build-dependencies]
+cc = "1"

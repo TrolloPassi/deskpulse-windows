@@ -15,6 +15,11 @@ SPECTRE = "Microsoft Visual Studio/*/*/VC/Tools/MSVC/*/lib/spectre/x64/libcmt.li
 
 
 def main():
+    # Ohne baut die App auch, dann aber ohne eigenes Remotedesktop.
+    freerdp = pathlib.Path(os.environ.get("DESKPULSE_FREERDP", HIER / "target/freerdp/fertig"))
+    if not (freerdp / "lib/libssl.lib").exists():
+        print("FreeRDP fehlt. Erst python werkzeug/freerdp.py")
+        return 1
     daheim = pathlib.Path.home()
     # RUSTFLAGS ersetzt die Angaben aus .cargo/config.toml, darum steht der Schutz hier noch einmal.
     flaggen = ["-C", "control-flow-guard", "-C", "target-feature=+crt-static", "-C", "link-args=/NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib",

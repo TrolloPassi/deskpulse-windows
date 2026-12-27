@@ -14,6 +14,8 @@ pub enum Dienst {
     Mailserver,
     Zammad,
     Proxmox,
+    /// Ein anderer PC.
+    Fern,
 }
 
 impl Dienst {
@@ -22,6 +24,7 @@ impl Dienst {
             Self::Mailserver => "mailserver",
             Self::Zammad => "zammad",
             Self::Proxmox => "proxmox",
+            Self::Fern => "fern",
         }
     }
 }

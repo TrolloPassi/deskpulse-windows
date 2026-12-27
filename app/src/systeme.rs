@@ -3,7 +3,9 @@
 mod draht;
 mod fern;
 mod seiten;
+mod sitzung;
 
+use crate::einstellungen::haken;
 use crate::stil::px;
 use crate::{stil::*, system, teile::*};
 use deskpulse_kern::{
@@ -122,6 +124,8 @@ pub struct SystemSeite {
     /// Seit dem letzten Nachsehen wurde gezeichnet, die Seite ist also zu sehen.
     gesehen: bool,
     fern: fern::Fern,
+    /// Ein Menü ist offen und läge unter dem Bild des anderen PCs.
+    pub verdeckt: bool,
     webseiten: seiten::Webseiten,
     melden: mpsc::UnboundedSender<Post>,
     _abos: Vec<Subscription>,
@@ -173,6 +177,11 @@ impl SystemSeite {
         let notiz = eingabe(t!("Wofür?"), "", t!("Wofür? Zum Beispiel vor dem Update"), window, cx);
         let suche = eingabe(t!("Rechner suchen"), "", t!("Suchen"), window, cx);
         let abos = vec![
+            cx.observe_window_activation(window, |this, window, _| {
+                if window.is_window_active() {
+                    this.fern_wieder_aktiv();
+                }
+            }),
             cx.subscribe_in(&notiz, window, |this, _, e, window, cx| {
                 if matches!(e, InputEvent::PressEnter { .. }) {
                     this.snapshot_anlegen(window, cx);
@@ -210,6 +219,7 @@ impl SystemSeite {
             hinrollen: Rc::default(),
             gesehen: false,
             fern: fern::Fern::neu(echt, suche),
+            verdeckt: false,
             webseiten: seiten::Webseiten::neu(echt, melden.clone()),
             melden,
             _abos: abos,
@@ -1633,6 +1643,9 @@ impl Render for SystemSeite {
         let fenster = masse(window.viewport_size().width);
         let rand = if fenster < 760. { ABSTAND_L } else { ABSTAND_PAGE };
         let breite = fenster - if fenster < 760. { 64. } else { 96. } - 2. * rand;
+        if self.reiter != Reiter::Fern {
+            self.fern_verstecken();
+        }
         let inhalt = match self.reiter {
             Reiter::Server => self.server(breite, s, window, cx),
             Reiter::Fern => self.fern_zeigen(breite, s, window, cx),

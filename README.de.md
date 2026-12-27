@@ -39,7 +39,7 @@
 | **Aufgaben und Kontakte** | Aufgaben mit Termin, Adressbuch samt Verzeichnis der Firma |
 | **Tickets** | Zammad: lesen, antworten, zuweisen, interne Notizen, Checklisten, Makros, Zeiterfassung |
 | **Server** | Proxmox: Auslastung, Speicher und Backups im Blick, VMs starten und stoppen, Snapshots |
-| **Fernzugriff** | Alle PCs und Server in einer Liste. Ein Klick öffnet Remotedesktop (RDP) oder SSH |
+| **Fernzugriff** | Windows-PCs öffnen direkt in der App mit Remotedesktop (RDP), mehrere in Reitern, mit Vollbild und Ton. SSH öffnet im Terminal. Deine Liste kommt per Import aus Royal TS |
 | **Webseiten** | Prüft jede Minute, ob deine Seiten antworten, und warnt, bevor ein Zertifikat abläuft |
 | **Schnell** | Kein Browser als Unterbau. Auf einem aktuellen PC war das Fenster beim Messen in 0,14 Sekunden da |
 | **Privat** | Keine Werbung, keine Statistik. Bilder aus dem Netz sind aus, bis du sie lädst. Einmal am Tag fragt DeskPulse bei GitHub nach einer neuen Fassung, das lässt sich abschalten |
@@ -104,13 +104,13 @@ Erst nur ansehen? Mit `.\DeskPulse.exe --demo` ist alles erfunden und nichts geh
 | Ohne Exchange | JMAP, Aufgaben über CalDAV | Stalwart 1.3.2 |
 | Tickets | Zammad | erfundener Server |
 | Server | Proxmox VE | erfundener Server |
-| Fernzugriff | RDP und SSH mit den Programmen von Windows | |
+| Fernzugriff | RDP direkt in der App, SSH mit dem Programm von Windows | |
 
 Microsoft 365, Gmail und reines IMAP gehen noch nicht, siehe [Kommt noch](#kommt-noch).
 
 ## Kommt noch
 
-- **Remotedesktop direkt in der App:** mehrere PCs in Reitern, Import aus Royal TS
+- **SSH direkt in der App**, in denselben Reitern wie Remotedesktop
 - **Mehr Postfächer:** IMAP und SMTP, zum Beispiel iCloud, GMX, WEB.DE oder dein eigener Server
 - **Microsoft 365 und Outlook.com**
 - **Gmail und Google Kalender**

@@ -1,16 +1,19 @@
-//! Die Liste anderer Rechner. Ein Klick öffnet Remotedesktop oder SSH von Windows.
+//! Die Liste anderer Rechner. Ein Klick öffnet den PC hier in der App, siehe `sitzung.rs`, oder SSH von Windows.
 
 use super::*;
 use deskpulse_kern::{
     ablage,
-    fern::{Art as Weg, Rechner, gruppen},
+    fern::{Art as Weg, Rechner, dazu, gruppen},
 };
 use deskpulse_kern::{t, tf};
-use deskpulse_konto::fernstart;
+use deskpulse_konto::{Fehler, fernstart, royal};
+use std::path::PathBuf;
+
+use super::sitzung::{Offen, Wortfrage};
 
 const WEGE: [(Weg, &str); 2] = [(Weg::Rdp, "Remotedesktop"), (Weg::Ssh, "SSH")];
 
-struct Formular {
+pub(super) struct Formular {
     /// 0 bei einem neuen.
     nr: u64,
     name: Entity<InputState>,
@@ -23,13 +26,19 @@ struct Formular {
 }
 
 pub struct Fern {
-    echt: bool,
-    liste: Vec<Rechner>,
-    suche: Entity<InputState>,
-    formular: Option<Formular>,
-    fragt: Option<u64>,
+    pub(super) echt: bool,
+    pub(super) liste: Vec<Rechner>,
+    pub(super) suche: Entity<InputState>,
+    pub(super) formular: Option<Formular>,
+    pub(super) fragt: Option<u64>,
     /// Text und ob es schiefging.
-    meldung: Option<(String, bool)>,
+    pub(super) meldung: Option<(String, bool)>,
+    pub(super) sitzungen: Vec<Offen>,
+    /// Diese ist statt der Liste zu sehen.
+    pub(super) vorn: Option<u64>,
+    pub(super) wortfrage: Option<Wortfrage>,
+    /// Nur mit `--fern`.
+    pub(super) probewort: Option<String>,
 }
 
 fn datei() -> Option<std::path::PathBuf> {
@@ -53,6 +62,7 @@ fn erfunden() -> Vec<Rechner> {
         benutzer: benutzer.into(),
         art,
         gruppe: gruppe.into(),
+        abdruck: None,
     })
     .collect()
 }
@@ -60,11 +70,22 @@ fn erfunden() -> Vec<Rechner> {
 impl Fern {
     pub fn neu(echt: bool, suche: Entity<InputState>) -> Self {
         let liste = if echt { datei().map_or(vec![], |d| ablage::laden(&d)) } else { erfunden() };
-        Self { echt, liste, suche, formular: None, fragt: None, meldung: None }
+        Self {
+            echt,
+            liste,
+            suche,
+            formular: None,
+            fragt: None,
+            meldung: None,
+            sitzungen: vec![],
+            vorn: None,
+            wortfrage: None,
+            probewort: None,
+        }
     }
 
     pub fn schliessen(&mut self) -> bool {
-        self.fragt.take().is_some() || self.formular.take().is_some()
+        self.fragt.take().is_some() || self.formular.take().is_some() || self.sitzung_schliessen()
     }
 
     /// Schreibt die Liste. In der Demo bleibt sie nur bis zum Schließen.
@@ -77,7 +98,7 @@ impl Fern {
     }
 
     /// Ändert die Liste nur, wenn das auch auf der Platte ankommt.
-    fn aendern(&mut self, f: impl FnOnce(&mut Vec<Rechner>)) -> Result<(), String> {
+    pub(super) fn aendern(&mut self, f: impl FnOnce(&mut Vec<Rechner>)) -> Result<(), String> {
         let alt = self.liste.clone();
         f(&mut self.liste);
         self.sichern().inspect_err(|_| self.liste = alt)
@@ -105,7 +126,7 @@ impl SystemSeite {
             })
             .into();
         name.update(cx, |e, cx| e.focus(window, cx));
-        (self.fern.meldung, self.fern.fragt) = (None, None);
+        (self.fern.meldung, self.fern.fragt, self.fern.wortfrage) = (None, None, None);
         self.rollen.set_offset(Point::default());
         self.fern.formular = Some(Formular { nr: r.nr, name, adresse, benutzer, gruppe, weg: r.art, fehler: None, _abos: abos });
         cx.notify();
@@ -121,7 +142,12 @@ impl SystemSeite {
             benutzer: text(&f.benutzer),
             art: f.weg,
             gruppe: text(&f.gruppe),
+            abdruck: None,
         };
+        let alt = self.fern.liste.iter().find(|r| r.nr == neu.nr).cloned();
+        // Derselbe PC bleibt bekannt, ein anderer muss sich neu ausweisen.
+        let neu =
+            Rechner { abdruck: alt.as_ref().filter(|a| a.adresse == neu.adresse.trim()).and_then(|a| a.abdruck.clone()), ..neu };
         let erg = neu.sauber().and_then(|neu| {
             self.fern.aendern(|l| match l.iter_mut().find(|r| r.nr == neu.nr) {
                 Some(r) => *r = neu,
@@ -130,6 +156,11 @@ impl SystemSeite {
         });
         match erg {
             Ok(()) => {
+                if let Some(a) = alt.filter(|a| {
+                    !self.fern.liste.iter().any(|r| r.nr == a.nr && r.adresse == a.adresse && r.benutzer == a.benutzer)
+                }) {
+                    self.sitzung_vergessen(&a);
+                }
                 self.fern.formular = None;
                 self.fokus.focus(window, cx);
             }
@@ -144,8 +175,12 @@ impl SystemSeite {
 
     fn fern_loeschen(&mut self, nr: u64, window: &mut Window, cx: &mut Context<Self>) {
         self.fern.fragt = None;
+        let weg = self.fern.liste.iter().find(|r| r.nr == nr).cloned();
         self.fern.meldung = match self.fern.aendern(|l| l.retain(|r| r.nr != nr)) {
             Ok(()) => {
+                if let Some(r) = weg {
+                    self.sitzung_vergessen(&r);
+                }
                 if let Some(o) = system::ordner().filter(|_| self.fern.echt) {
                     fernstart::aufraeumen(&o, nr);
                 }
@@ -157,7 +192,79 @@ impl SystemSeite {
         cx.notify();
     }
 
-    fn fern_oeffnen(&mut self, nr: u64, cx: &mut Context<Self>) {
+    /// Für `--fern`: ein PC nur für diesen Lauf, gleich geöffnet. In die Liste auf der Platte kommt er nicht.
+    pub fn fern_probe(&mut self, adresse: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.fern.echt = false;
+        self.fern.probewort = std::env::var("FERN_WORT").ok();
+        self.reiter = Reiter::Fern;
+        // Mehrere mit Komma getrennt.
+        for (i, adresse) in adresse.split(',').enumerate() {
+            let nr = sitzung::PROBE + i as u64;
+            let r = Rechner {
+                nr,
+                name: format!("Test {}", i + 1),
+                adresse: adresse.into(),
+                benutzer: "test".into(),
+                ..Default::default()
+            };
+            self.fern.liste.push(r.clone());
+            self.sitzung_oeffnen(r, window, cx);
+        }
+    }
+
+    fn fern_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let was = PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(t!("Importieren").into()) };
+        let frage = crate::draussen::waehlen(was, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            if let Some(pfad) = frage.await.and_then(|l| l.into_iter().next()) {
+                let _ = this.update(cx, |this, cx| this.fern_einlesen(pfad, cx));
+            }
+        })
+        .detach();
+    }
+
+    /// Eine Datei aus Royal TS. Eine große braucht etwas, darum nebenher.
+    pub fn fern_einlesen(&mut self, pfad: PathBuf, cx: &mut Context<Self>) {
+        let lesen = cx.background_executor().spawn(async move {
+            let nicht = || t!("Die Datei lässt sich nicht lesen.").to_string();
+            let gross = std::fs::metadata(&pfad).map_err(|_| nicht())?.len();
+            if gross > royal::GROSS as u64 {
+                return Err(nicht());
+            }
+            royal::lesen(&std::fs::read(&pfad).map_err(|_| nicht())?).map_err(|e| match e {
+                Fehler::Antwort(t) => t,
+                e => e.text(),
+            })
+        });
+        cx.spawn(async move |this, cx| {
+            let fund = lesen.await;
+            let _ = this.update(cx, |this, cx| {
+                this.fern.meldung = Some(match fund {
+                    Ok(f) => {
+                        let (alle, weg) = (f.rechner.len(), f.uebersprungen);
+                        let mut neu = 0;
+                        match this.fern.aendern(|l| neu = dazu(l, f.rechner)) {
+                            Ok(()) => (importiert(neu, alle - neu, weg), false),
+                            Err(t) => (t, true),
+                        }
+                    }
+                    Err(t) => (t, true),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn fern_oeffnen(&mut self, nr: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let hier = |r: &&Rechner| r.nr == nr && r.art == Weg::Rdp && (self.fern.echt || nr >= sitzung::PROBE);
+        match self.fern.liste.iter().find(hier).filter(|_| deskpulse_fern::DA).cloned() {
+            Some(r) => self.sitzung_oeffnen(r, window, cx),
+            None => self.fern_mit_windows(nr, cx),
+        }
+    }
+
+    pub(super) fn fern_mit_windows(&mut self, nr: u64, cx: &mut Context<Self>) {
         let Some(r) = self.fern.liste.iter().find(|r| r.nr == nr) else { return };
         let (wie, titel) = (r.art.name(), r.titel().to_string());
         self.fern.meldung = Some(if !self.fern.echt {
@@ -196,6 +303,11 @@ impl SystemSeite {
     }
 
     pub(super) fn fern_zeigen(&mut self, breite: f32, s: Stil, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(e) = self.sitzung_zeigen(breite, s, window, cx) {
+            return e;
+        }
+        self.fern.verstecken();
+        let wortfrage = self.wortfrage_zeigen(s, window, cx);
         let suche = self.fern.suche.read(cx).value().to_string();
         let leer = self.fern.liste.is_empty();
         let formular = self.fern.formular.as_ref().map(|f| self.fern_eingabe(f, breite, s, window, cx));
@@ -213,7 +325,8 @@ impl SystemSeite {
             .flex()
             .flex_col()
             .gap(px(ABSTAND_L))
-            .when(formular.is_none(), |d| {
+            .children(self.reiterleiste(s, cx))
+            .when(formular.is_none() && wortfrage.is_none(), |d| {
                 d.child(
                     div()
                         .flex()
@@ -221,21 +334,33 @@ impl SystemSeite {
                         .flex_wrap()
                         .items_center()
                         .gap(px(ABSTAND_M))
-                        .when(!leer, |d| d.child(eingabefeld(&self.fern.suche, window, cx).flex_1().min_w(px(180.)).max_w(px(360.))))
-                        .child(knopf("rechner-neu", t!("Rechner hinzufügen"), Art::Voll, cx).on_click(cx.listener(
-                            |this, _, window, cx| this.fern_formular(Rechner::default(), window, cx),
-                        ))),
+                        .when(!leer, |d| {
+                            d.child(eingabefeld(&self.fern.suche, window, cx).flex_1().min_w(px(180.)).max_w(px(360.)))
+                        })
+                        .child(
+                            knopf("rechner-neu", t!("Rechner hinzufügen"), Art::Voll, cx)
+                                .on_click(cx.listener(|this, _, window, cx| this.fern_formular(Rechner::default(), window, cx))),
+                        )
+                        .child(
+                            knopf("rechner-import", t!("Aus Royal TS importieren"), Art::Ruhig, cx)
+                                .on_click(cx.listener(|this, _, window, cx| this.fern_import(window, cx))),
+                        ),
                 )
             })
             .children(formular)
-            .children(self.fern.meldung.clone().map(|(t, schlecht)| {
-                satz("fern-meldung", t, SCHRIFT_BODY, if schlecht { s.alert } else { s.ink }).flex_none()
-            }))
+            .children(wortfrage)
+            .children(
+                self.fern.meldung.clone().map(|(t, schlecht)| {
+                    satz("fern-meldung", t, SCHRIFT_BODY, if schlecht { s.alert } else { s.ink }).flex_none()
+                }),
+            )
             .when(leer, |d| {
-                let t = t!("Öffne Windows-PCs mit Remotedesktop und Server mit SSH. Das Passwort fragt Windows, die App speichert es nicht.");
+                let t = t!("Öffne Windows-PCs mit Remotedesktop und Server mit SSH, alles aus einer Liste.");
                 d.child(satz("fern-leer", t, SCHRIFT_BODY, s.soft).max_w(px(720.)))
             })
-            .when(!leer && gruppen.is_empty(), |d| d.child(satz("fern-nichts", t!("Dazu passt kein Rechner."), SCHRIFT_BODY, s.soft)))
+            .when(!leer && gruppen.is_empty(), |d| {
+                d.child(satz("fern-nichts", t!("Dazu passt kein Rechner."), SCHRIFT_BODY, s.soft))
+            })
             .children(gruppen.into_iter().enumerate().map(|(i, (name, l))| {
                 let titel = if name.is_empty() { t!("Ohne Gruppe").to_string() } else { name.to_string() };
                 div()
@@ -244,7 +369,14 @@ impl SystemSeite {
                     .flex_col()
                     .gap(px(ABSTAND_S))
                     .when(mehrere, |d| d.child(ueberschrift(("fern-gruppe", i), titel, SCHRIFT_CARD_TITLE, 2)))
-                    .child(div().grid().items_start().grid_cols(spalten).gap(px(ABSTAND_M)).children(l.into_iter().map(|r| self.rechner(r, s, cx))))
+                    .child(
+                        div()
+                            .grid()
+                            .items_start()
+                            .grid_cols(spalten)
+                            .gap(px(ABSTAND_M))
+                            .children(l.into_iter().map(|r| self.rechner(r, s, cx))),
+                    )
             }))
             .into_any_element()
     }
@@ -319,7 +451,7 @@ impl SystemSeite {
                     .rounded(px(ECKE_ROW))
                     .drueber(s, move |b| b.bg(s.hauch(0.10)))
                     .focus_visible(move |b| ring(b, s.surface, s.accent))
-                    .child(kleinzeichen(if r.art == Weg::Rdp { "\u{E7F4}" } else { "\u{E756}" }, 20.).text_color(s.soft))
+                    .child(kleinzeichen(bildchen(r.art), 20.).text_color(s.soft))
                     .child(
                         div()
                             .flex_1()
@@ -328,7 +460,7 @@ impl SystemSeite {
                             .child(div().schrift(SCHRIFT_HEADLINE).truncate().child(r.titel().to_string()))
                             .child(div().schrift(SCHRIFT_SECONDARY).text_color(s.soft).truncate().child(unten.clone())),
                     )
-                    .on_click(cx.listener(move |this, _, _, cx| this.fern_oeffnen(nr, cx))),
+                    .on_click(cx.listener(move |this, _, window, cx| this.fern_oeffnen(nr, window, cx))),
             )
             .child(
                 klein("rechner-aendern", zeichen::STIFT, t!("Bearbeiten"))
@@ -386,7 +518,7 @@ impl SystemSeite {
             .children(felder)
             .child(satz(
                 "fern-passwort",
-                t!("Das Passwort fragt Windows beim Verbinden. DeskPulse speichert es nicht."),
+                t!("Nach dem Passwort wirst du erst beim Verbinden gefragt."),
                 SCHRIFT_SECONDARY,
                 s.soft,
             ))
@@ -398,4 +530,27 @@ impl SystemSeite {
                 ),
             )
     }
+}
+
+/// Was der Import gebracht hat.
+fn importiert(neu: usize, da: usize, weg: usize) -> String {
+    let mut t = match neu {
+        0 => t!("Nichts Neues in der Datei.").to_string(),
+        1 => t!("1 Rechner importiert.").into(),
+        n => tf!("{n} Rechner importiert."; n),
+    };
+    if da > 0 {
+        t += &format!(" {}", tf!("Schon da: {da}."; da));
+    }
+    if weg > 0 {
+        t += &format!(" {}", tf!("Nicht möglich, zum Beispiel VNC oder Webseiten: {weg}."; weg));
+    }
+    if neu > 0 {
+        t += &format!(" {}", t!("Passwörter kommen nicht mit."));
+    }
+    t
+}
+
+pub(super) fn bildchen(w: Weg) -> &'static str {
+    if w == Weg::Rdp { "\u{E7F4}" } else { "\u{E756}" }
 }

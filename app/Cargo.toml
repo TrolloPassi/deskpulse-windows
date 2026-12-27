@@ -6,6 +6,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+deskpulse-fern = { path = "../fern" }
 deskpulse-kern = { path = "../kern" }
 deskpulse-konto = { path = "../konto" }
 # GPUI ist vor Version 1 und ändert sich noch, darum genau diese Fassungen.
@@ -21,6 +22,7 @@ windows = { version = "0.62", features = [
     "Win32_Storage_FileSystem",
     "Win32_System_Antimalware",
     "Win32_System_Com",
+    "Win32_System_DataExchange",
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",
     "Win32_System_ProcessStatus",

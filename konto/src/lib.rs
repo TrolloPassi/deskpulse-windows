@@ -16,6 +16,7 @@ pub mod neues;
 pub mod probe;
 pub mod proxmox;
 pub mod proxmox_probe;
+pub mod royal;
 pub mod seiten;
 pub mod siegel;
 pub mod speicher;

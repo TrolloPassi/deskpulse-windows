@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 base64 = "0.23"
 deskpulse-kern = { path = "../kern" }
+miniz_oxide = "0.8"
 quick-xml = "0.41"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0
+
+- **Remote Desktop inside the app:** Windows PCs open right in DeskPulse, several at once in tabs, each with an x to close it. All your computers stay on the left
+- Full screen, sound, text clipboard in both directions, and the picture follows the size of the window
+- Passwords are only asked for when you connect. If you like, Windows remembers them encrypted
+- A PC with an unknown or changed certificate is only opened after you say yes
+- **Import from Royal TS:** folders, names, addresses, ports and users from a `.rtsz` file. Passwords are not included
+
 ## 1.1.0
 
 - **English:** the whole app is now available in English and German. It follows the language of Windows. Change it under "Settings", "General".

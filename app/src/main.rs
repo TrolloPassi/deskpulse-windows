@@ -10,6 +10,7 @@ mod druck;
 mod echt;
 mod einstellungen;
 mod feld;
+mod fernbild;
 mod hinweis;
 mod kalender;
 mod kontakte;
@@ -103,6 +104,10 @@ struct Schalter {
     ruhig: bool,
     messen: Option<String>,
     ansicht: Option<usize>,
+    /// Ein RDP-Server zum Testen, `host:port`. Benutzer ist „test“, das Passwort steht in `FERN_WORT`.
+    fern: Option<String>,
+    /// Liest beim Start diese Datei aus Royal TS ein.
+    royal: Option<PathBuf>,
     neu: bool,
     antworten: bool,
     dauer: Option<u64>,
@@ -161,6 +166,8 @@ impl Schalter {
                 "--einfach" => s.einfach = true,
                 "--neu" => s.neu = true,
                 "--antworten" => s.antworten = true,
+                "--fern" => s.fern = Some(wert()),
+                "--royal" => s.royal = Some(wert().into()),
                 "--ansicht" => s.ansicht = wert().parse::<usize>().ok().and_then(|n| n.checked_sub(1)),
                 "--fragen" => s.fragen = true,
                 "--backup" => s.backup = true,
@@ -451,7 +458,7 @@ impl Fenster {
             }),
             cx.subscribe(&einstellungen, |this, _, ZugaengeNeu(dienst), cx| match dienst {
                 // Gilt ab dem Neustart, den bietet die Karte an.
-                deskpulse_konto::tresor::Dienst::Mailserver => {}
+                deskpulse_konto::tresor::Dienst::Mailserver | deskpulse_konto::tresor::Dienst::Fern => {}
                 deskpulse_konto::tresor::Dienst::Zammad => this.tickets.update(cx, |t, cx| t.verbinden(cx)),
                 // Neu verbinden vergisst, was dort gerade läuft. Darum nur, wenn es auch darum geht.
                 deskpulse_konto::tresor::Dienst::Proxmox => this.systeme.update(cx, |s, cx| s.verbinden(cx)),
@@ -1086,6 +1093,9 @@ impl Fenster {
         if i != 1 {
             self.mail.update(cx, |m, _| m.original_verstecken());
         }
+        if i != 4 {
+            self.systeme.read(cx).fern_verstecken();
+        }
         // Regeln stellt jemand vielleicht in Outlook um.
         if let Some(d) = self.draht.as_ref().filter(|_| i == 5) {
             d.holen(Auftrag::Regeln(None));
@@ -1404,6 +1414,12 @@ impl Render for Fenster {
                 window.activate_window();
             });
         }
+        if self.systeme.read(cx).verdeckt != verdeckt {
+            self.systeme.update(cx, |x, cx| {
+                x.verdeckt = verdeckt;
+                cx.notify();
+            });
+        }
         if self.mail.read(cx).verdeckt != verdeckt {
             self.mail.update(cx, |m, cx| {
                 m.verdeckt = verdeckt;
@@ -1597,6 +1613,12 @@ fn main() {
             let fenster = cx.new(|cx| Fenster::neu(&schalter, wahl, bereich, window, cx));
             let (start, mail) = (fenster.read(cx).start.clone(), fenster.read(cx).mail.clone());
             let kalender = fenster.read(cx).kalender.clone();
+            if let Some(p) = schalter.royal.clone() {
+                fenster.read(cx).systeme.clone().update(cx, |s, cx| s.fern_einlesen(p, cx));
+            }
+            if let Some(z) = schalter.fern.clone() {
+                fenster.read(cx).systeme.clone().update(cx, |s, cx| s.fern_probe(z, window, cx));
+            }
             if let Some(i) = schalter.ansicht.filter(|_| bereich == 4) {
                 fenster.read(cx).systeme.clone().update(cx, |s, cx| s.reiter_waehlen(i, cx));
             } else if let Some(i) = schalter.ansicht {

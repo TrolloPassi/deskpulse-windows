@@ -4,6 +4,7 @@ Eine Probe in Rust mit GPUI: Startseite, Mails und Kalender mit Raumbuchung. Ohn
 
 - `kern/`: Daten und Logik, kennt GPUI nicht.
 - `konto/`: Verbindung zu Exchange (EWS) und zu Mailservern ohne Exchange (JMAP, Aufgaben über CalDAV).
+- `fern/`: Remotedesktop mit FreeRDP. `bruecke/` ist C, `src/draht.rs` die einzige Stelle, die damit spricht.
 - `app/`: nur die Anzeige. `build.rs` erzeugt Farben, Größen, Federn und Symbole aus `design/tokens.json`.
 
 ## Bauen und starten
@@ -24,6 +25,8 @@ cargo run --release
 | `--testserver` | der Testserver auf diesem PC, siehe „Testserver“ |
 | `--testserver-jmap` | derselbe ohne Exchange, also über JMAP |
 | `--neue-fassung 9.9.9` | zeigt oben den Hinweis auf eine neue Fassung, ohne jemanden zu fragen |
+| `--fern 127.0.0.1:3390` | öffnet einen RDP-Testserver mit dem Benutzer „test“, mehrere mit Komma. Das Passwort steht in der Umgebung unter `FERN_WORT` |
+| `--royal DATEI` | liest eine Datei aus Royal TS ein |
 | `--ruhig` | keine Bewegung |
 | `--bereich 2` | Bereich 1 bis 6 öffnen |
 | `--ansicht 5` | Kalender: Tag, Arbeitswoche, Woche, Monat, Räume. Systeme: Server, Fernzugriff, Webseiten |
@@ -56,6 +59,7 @@ Alle brauchen Python und laufen im obersten Ordner.
 | `python werkzeug/fassung.py` | Baut die exe zum Weitergeben, ohne Pfade und Namen von diesem PC. Sie läuft ohne Installer und ohne Admin, am besten fest abgelegt, sonst findet der Autostart sie nicht mehr. Lädt nichts hoch |
 | `python werkzeug/storepaket.py` | Packt diese exe für den Microsoft Store. Braucht Pillow und das Windows SDK, lädt nichts hoch |
 | `python werkzeug/virustotal.py DeskPulse.exe ORDNER` | Schickt die exe zu VirusTotal und schreibt das Ergebnis auf. Läuft bei jedem Release auf GitHub (`virustotal.yml`), der Schlüssel liegt dort als `VT_API_KEY` |
+| `python werkzeug/freerdp.py` | Lädt FreeRDP und OpenSSL mit fester Prüfsumme und baut beide nach `target/freerdp`. Einmal nötig, dauert rund 10 Minuten. Braucht CMake, Ninja, NASM und Perl. Ohne läuft alles, nur öffnet Remotedesktop dann das Programm von Windows. Liegt es woanders: `DESKPULSE_FREERDP` |
 | `python werkzeug/lizenzen.py` | Sammelt die Lizenztexte aller fremden Teile in `app/lizenzen.txt`. Nötig nach jeder Änderung an `Cargo.lock`, `pruefen.py` achtet darauf |
 | `python werkzeug/langsam.py` | Start, gestaltete Mail, Rollen und Bedienung auf nachgestellten langsamen PCs |
 | `.\messen.ps1` | Tempo und Speicher, siehe „Messen“ |

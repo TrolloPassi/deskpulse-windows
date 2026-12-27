@@ -849,7 +849,6 @@ In der Demo startet nichts. Sonst öffnet sich jetzt {wie} für {}.	Nothing star
 SSH zu {titel} kam nicht zustande oder brach ab. Prüfe Adresse, Benutzer und Passwort.	SSH to {titel} couldn't connect or was cut off. Check address, user and password.
 {wie} für {} wird geöffnet.	Opening {wie} for {}.
 Rechner hinzufügen	Add computer
-Öffne Windows-PCs mit Remotedesktop und Server mit SSH. Das Passwort fragt Windows, die App speichert es nicht.	Open Windows PCs with Remote Desktop and servers with SSH. Windows asks for the password, the app doesn't store it.
 Dazu passt kein Rechner.	No computer matches this.
 Ohne Gruppe	No group
 Am Rechner ändert sich nichts. Nur der Eintrag verschwindet.	Nothing changes on the computer. Only the entry disappears.
@@ -1649,7 +1648,6 @@ Angefangenes wird gesichert.	Saving what you started.
 Hier ist noch etwas nicht gesichert.	Something here isn't saved yet.
 Im Task-Manager ist der Autostart für DeskPulse aus. Schalte ihn dort wieder ein.	Startup for DeskPulse is turned off in Task Manager. Turn it back on there.
 {} entfernen?	Remove {}?
-Das Passwort fragt Windows beim Verbinden. DeskPulse speichert es nicht.	Windows asks for the password when connecting. DeskPulse doesn't store it.
 DeskPulse prüft jede Minute, ob deine Seiten antworten, und warnt 14 Tage bevor ein Zertifikat abläuft.	DeskPulse checks every minute whether your sites respond, and warns you 14 days before a certificate expires.
 DeskPulse schaut dann nicht mehr nach ihr.	DeskPulse then stops checking it.
 Adresse, ohne etwas davor gilt https	Address, https is used if nothing is in front
@@ -1880,3 +1878,44 @@ Sprache	Language
 {} von {seiten}	{} of {seiten}
 Kalender#mehrere	Calendars
 Server#mehrere	Servers
+Achtung, {} hat sich geändert	Careful, {} has changed
+Alle Rechner	All computers
+Benutzer oder Passwort stimmen nicht.	The user name or password is wrong.
+Bild von {}. Strg+Alt+Pos1 holt die Tastatur zurück.	Screen of {}. Ctrl+Alt+Home gives the keyboard back.
+Das Passwort fehlt noch.	Enter a password.
+Der Benutzer fehlt noch.	Enter a user.
+Der PC antwortet nicht. Ist er an, stimmt die Adresse, und ist Remotedesktop dort eingeschaltet?	The PC does not answer. Is it on, is the address right, and is Remote Desktop enabled there?
+Die Fernsteuerung startet nicht.	Remote access did not start.
+Die Verbindung ist abgebrochen.	The connection was lost.
+Die Verbindung kam nicht zustande, Fehler {}.	Could not connect, error {}.
+Dieses Konto darf sich dort nicht anmelden, oder es ist gesperrt.	This account may not sign in there, or it is locked.
+Er zeigt ein anderes Zertifikat als beim letzten Mal. Hat dort niemand etwas erneuert, verbinde dich nicht. Dein Passwort wurde nicht gesendet.	It shows a different certificate than last time. If nobody renewed anything there, do not connect. Your password was not sent.
+Ist das {}?	Is this {}?
+Mit Windows öffnen	Open with Windows
+Mit {} verbinden	Connect to {}
+Nach dem Passwort wirst du erst beim Verbinden gefragt.	You are asked for the password when you connect.
+Nicht verbinden	Do not connect
+Nicht verbunden. Dein Passwort wurde nicht gesendet.	Not connected. Your password was not sent.
+Offene Rechner	Open computers
+Passwort merken	Remember password
+Strg+Alt+Entf	Ctrl+Alt+Del
+Strg+Alt+Pos1 beendet das Vollbild	Ctrl+Alt+Home leaves full screen
+Trennen und schließen	Disconnect and close
+Verbindung wird aufgebaut.	Connecting.
+Vollbild	Full screen
+Windows bewahrt es verschlüsselt auf, nur für dich.	Windows keeps it encrypted, just for you.
+Windows kennt das Zertifikat nicht. Bei PCs ohne Firmennetz ist das normal. Dein Passwort geht erst danach hinaus.	Windows does not know this certificate. That is normal for PCs outside a company network. Your password is only sent after this.
+verbindet	connecting
+{} schließen	Close {}
+{} öffnen	Open {}
+Öffne Windows-PCs mit Remotedesktop und Server mit SSH, alles aus einer Liste.	Open Windows PCs with Remote Desktop and servers with SSH, all from one list.
+Aus Royal TS importieren	Import from Royal TS
+Importieren	Import
+Das ist keine lesbare Datei aus Royal TS. Mit Passwort verschlüsselte gehen nicht.	This is not a readable Royal TS file. Files encrypted with a password do not work.
+Die Datei lässt sich nicht lesen.	The file cannot be read.
+Nichts Neues in der Datei.	Nothing new in the file.
+1 Rechner importiert.	1 computer imported.
+{n} Rechner importiert.	{n} computers imported.
+Schon da: {da}.	Already there: {da}.
+Nicht möglich, zum Beispiel VNC oder Webseiten: {weg}.	Not possible, such as VNC or websites: {weg}.
+Passwörter kommen nicht mit.	Passwords are not included.

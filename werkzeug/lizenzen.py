@@ -66,6 +66,8 @@ def bauen():
     gruppen.setdefault(lesen(HIER / "app/schrift/OFL.txt"), []).append("Archivo Expanded, Schrift (OFL-1.1)")
     # Der kleine Teil von Microsoft, der das WebView2 startet. Der Text stammt aus dessen NuGet-Paket.
     gruppen.setdefault(lesen(HIER / "app/webview2-lizenz.txt"), []).append("WebView2 Loader von Microsoft (BSD-3-Clause)")
+    # Beide stehen unter genau diesem Text, auch wenn FreeRDP auf diesem PC nicht gebaut ist.
+    gruppen.setdefault(lesen(HIER / "fern/apache-lizenz.txt"), []).append("FreeRDP 3.35.0 mit WinPR, OpenSSL 3.5.10 (Apache-2.0)")
     gruppen.setdefault(MIT.format(wer="Copyright (c) The Rust Project Contributors"), []).append("Rust, Standardbibliothek (MIT OR Apache-2.0)")
     kopf = "Diese Teile von anderen stecken in DeskPulse. Danke dafür.\nErzeugt von werkzeug/lizenzen.py, nicht von Hand ändern."
     trenner = "\n\n" + "=" * 80 + "\n\n"

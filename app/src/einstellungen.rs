@@ -190,6 +190,7 @@ fn name_von(d: Dienst) -> &'static str {
         Dienst::Mailserver => t!("Mailserver"),
         Dienst::Zammad => "Zammad",
         Dienst::Proxmox => "Proxmox",
+        Dienst::Fern => t!("Fernzugriff"),
     }
 }
 
@@ -199,6 +200,7 @@ fn felder_von(d: Dienst) -> [&'static str; 3] {
         Dienst::Mailserver => ["Server", t!("Name"), t!("Passwort")],
         Dienst::Zammad => [t!("Adresse"), "", "Token"],
         Dienst::Proxmox => [t!("Adresse"), t!("Name des Tokens"), t!("Geheimnis")],
+        Dienst::Fern => [t!("Adresse"), t!("Benutzer"), t!("Passwort")],
     }
 }
 
@@ -223,6 +225,8 @@ fn pruefen(z: &Zugang, echt: bool) -> Erg<String> {
         Dienst::Mailserver => jmap::anmelden(z, windows_zone).map(|(_, ich)| ich.name),
         Dienst::Zammad => zammad::pruefen(z),
         Dienst::Proxmox => proxmox::pruefen(z),
+        // Hat hier keine Karte, gefragt wird beim Verbinden unter „Systeme“.
+        Dienst::Fern => Ok(z.name.clone()),
     }
 }
 
@@ -555,7 +559,7 @@ impl EinstellungsSeite {
             .child(textfeld(&self.was, 96., aktiv, s))
             .when(self.wahl.protokoll, |d| {
                 d.child(
-                    Self::haken(
+                    haken(
                         "mit-protokoll",
                         t!("Protokoll mitschicken"),
                         t!("Welche Funktionen du benutzt hast und welche Fehler kamen. Nie Namen, Betreffe oder Texte"),
@@ -626,7 +630,7 @@ impl EinstellungsSeite {
                 s.soft,
             ))
             .child(
-                Self::haken(
+                haken(
                     "protokoll",
                     t!("Protokoll führen"),
                     t!("Bleibt auf diesem PC und wird nach 7 Tagen gelöscht"),
@@ -670,7 +674,7 @@ impl EinstellungsSeite {
                 cx,
             ))
             .child(
-                Self::haken(
+                haken(
                     "anhang-pruefen",
                     t!("An vergessene Anhänge erinnern"),
                     t!("Wenn du von einem Anhang schreibst und keiner dranhängt"),
@@ -680,7 +684,7 @@ impl EinstellungsSeite {
                 .on_click(cx.listener(|this, _, _, cx| this.aendern(|w| w.anhang_pruefen ^= true, cx))),
             )
             .child(
-                Self::haken(
+                haken(
                     "rechtschreibung",
                     t!("Rechtschreibung prüfen"),
                     t!("Auch falsche Wochentage und Anreden. Alles bleibt auf diesem PC."),
@@ -691,7 +695,7 @@ impl EinstellungsSeite {
             )
             .when(self.post != Post::Demo, |d| {
                 d.child(
-                    Self::haken(
+                    haken(
                         "lokal",
                         t!("Auch ohne Verbindung lesen"),
                         t!(
@@ -734,6 +738,7 @@ impl EinstellungsSeite {
             Dienst::Mailserver => ("mail.firma.example", Some("name@firma.example")),
             Dienst::Zammad => ("tickets.firma.example", None),
             Dienst::Proxmox => ("proxmox.firma.example:8006", Some("name@pam!deskpulse")),
+            Dienst::Fern => ("pc.firma.example", Some("FIRMA\\name")),
         };
         let [_, name_heisst, was] = felder_von(dienst);
         let adresse = eingabe(t!("Adresse"), "", beispiel, window, cx);
@@ -992,6 +997,7 @@ impl EinstellungsSeite {
             ),
             Dienst::Zammad => ("zammad", t!("Deine Tickets, hier und auf der Startseite.")),
             Dienst::Proxmox => ("proxmox", t!("Deine Server, VMs und Backups.")),
+            Dienst::Fern => ("fern", ""),
         };
         let neustart = self.neustart && karte_.dienst == Dienst::Mailserver && karte_.formular.is_none();
         karte(id, name_von(karte_.dienst), cx)
@@ -1172,6 +1178,7 @@ impl EinstellungsSeite {
                 t!("Der Name hier ist die ganze Token-ID, etwa name@pam!deskpulse. Das Geheimnis zeigt Proxmox nur einmal."),
                 t!("Unter „Berechtigungen“ braucht das Token eine Rolle. Zum Ansehen reicht PVEAuditor."),
             ],
+            Dienst::Fern => &[],
         };
         let [adresse, name, geheim] = felder_von(dienst);
         div()
@@ -1321,48 +1328,6 @@ impl EinstellungsSeite {
         )
     }
 
-    /// Etwas zum An- und Ausschalten.
-    fn haken(id: &'static str, name: &'static str, dazu: &'static str, an: bool, s: Stil) -> Button {
-        Button::new(id)
-            .accessibility_label(name)
-            .role(Role::CheckBox)
-            .aria_toggled(if an { Toggled::True } else { Toggled::False })
-            .flex()
-            .items_center()
-            .justify_start()
-            .text_left()
-            .gap(px(ABSTAND_M))
-            .min_h(px(36.))
-            .py(px(6.))
-            .px(px(ABSTAND_S))
-            .mx(px(-ABSTAND_S))
-            .rounded(px(ECKE_FIELD))
-            .text_color(s.ink)
-            .drueber(s, move |b| b.bg(s.hauch(0.10)))
-            .focus_visible(move |b| ring(b, s.surface, s.accent))
-            .child(
-                div()
-                    .size(px(20.))
-                    .flex_none()
-                    .rounded(px(6.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .border_2()
-                    .border_color(if an { s.accent } else { s.soft })
-                    .when(an, |d| d.bg(s.accent).text_color(if s.kontrast { s.on_solid } else { s.hero_ink }))
-                    .when(an, |d| d.child(kleinzeichen(zeichen::HAKEN, 12.))),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(div().schrift(SCHRIFT_BODY).child(name))
-                    .when(!dazu.is_empty(), |d| d.child(div().schrift(SCHRIFT_SMALL).text_color(s.soft).child(dazu))),
-            )
-            .when(!dazu.is_empty(), |b| b.aria_description(dazu))
-    }
-
     fn aussehen(&self, s: Stil, cx: &mut Context<Self>) -> AnyElement {
         let w = &self.wahl;
         let farben = [(Farben::Windows, t!("Wie Windows")), (Farben::Hell, t!("Hell")), (Farben::Dunkel, t!("Dunkel"))];
@@ -1440,7 +1405,7 @@ impl EinstellungsSeite {
             ))
             .child(satz("ab-wann", t!("Gilt ab dem nächsten Start."), SCHRIFT_SMALL, s.soft))
             .child(
-                Self::haken("autostart", t!("Mit Windows starten"), "", self.autostart, s)
+                haken("autostart", t!("Mit Windows starten"), "", self.autostart, s)
                     .on_click(cx.listener(|this, _, _, cx| this.autostart_umschalten(cx))),
             )
             .children(self.autostart_fehler.clone().map(|t| satz("autostart-fehler", t, SCHRIFT_SECONDARY, s.alert)))
@@ -1457,11 +1422,11 @@ impl EinstellungsSeite {
                     .flex()
                     .flex_col()
                     .child(
-                        Self::haken("signatur-neu", t!("Unter neue Mails"), "", w.signatur_neu, s)
+                        haken("signatur-neu", t!("Unter neue Mails"), "", w.signatur_neu, s)
                             .on_click(cx.listener(|this, _, _, cx| this.aendern(|w| w.signatur_neu ^= true, cx))),
                     )
                     .child(
-                        Self::haken("signatur-antwort", t!("Unter Antworten und Weitergeleitetes"), "", w.signatur_antwort, s)
+                        haken("signatur-antwort", t!("Unter Antworten und Weitergeleitetes"), "", w.signatur_antwort, s)
                             .on_click(cx.listener(|this, _, _, cx| this.aendern(|w| w.signatur_antwort ^= true, cx))),
                     ),
             )
@@ -1472,7 +1437,7 @@ impl EinstellungsSeite {
         const { assert!(VORLAUF == 15) };
         let w = &self.wahl;
         let haken = |id, name, dazu, an, um: fn(&mut Einstellungen), cx: &mut Context<Self>| {
-            Self::haken(id, name, dazu, an, s).on_click(cx.listener(move |this, _, _, cx| this.aendern(um, cx)))
+            haken(id, name, dazu, an, s).on_click(cx.listener(move |this, _, _, cx| this.aendern(um, cx)))
         };
         karte("hinweise", t!("Hinweise von Windows"), cx)
             .child(
@@ -1637,4 +1602,46 @@ fn lagerstand(z: &Zustand) -> String {
         (true, Some(_)) => tf!("{} Mails, {mb} MB. Alles da.", crate::mail::punkte(z.da); mb),
         _ => tf!("{} von {} Mails, {mb} MB", crate::mail::punkte(z.da), crate::mail::punkte(z.mails); mb),
     }
+}
+
+/// Etwas zum An- und Ausschalten.
+pub fn haken(id: &'static str, name: &'static str, dazu: &'static str, an: bool, s: Stil) -> Button {
+    Button::new(id)
+        .accessibility_label(name)
+        .role(Role::CheckBox)
+        .aria_toggled(if an { Toggled::True } else { Toggled::False })
+        .flex()
+        .items_center()
+        .justify_start()
+        .text_left()
+        .gap(px(ABSTAND_M))
+        .min_h(px(36.))
+        .py(px(6.))
+        .px(px(ABSTAND_S))
+        .mx(px(-ABSTAND_S))
+        .rounded(px(ECKE_FIELD))
+        .text_color(s.ink)
+        .drueber(s, move |b| b.bg(s.hauch(0.10)))
+        .focus_visible(move |b| ring(b, s.surface, s.accent))
+        .child(
+            div()
+                .size(px(20.))
+                .flex_none()
+                .rounded(px(6.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .border_2()
+                .border_color(if an { s.accent } else { s.soft })
+                .when(an, |d| d.bg(s.accent).text_color(if s.kontrast { s.on_solid } else { s.hero_ink }))
+                .when(an, |d| d.child(kleinzeichen(zeichen::HAKEN, 12.))),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(div().schrift(SCHRIFT_BODY).child(name))
+                .when(!dazu.is_empty(), |d| d.child(div().schrift(SCHRIFT_SMALL).text_color(s.soft).child(dazu))),
+        )
+        .when(!dazu.is_empty(), |b| b.aria_description(dazu))
 }

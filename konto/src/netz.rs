@@ -68,6 +68,11 @@ impl Geheim {
         &self.0[..self.0.len() - 1]
     }
 
+    /// Für die Fernsteuerung, die Text braucht. Dort wird er nach dem Verbinden überschrieben.
+    pub fn als_text(&self) -> String {
+        String::from_utf16_lossy(self.zeichen())
+    }
+
     pub fn leer(&self) -> bool {
         self.zeichen().is_empty()
     }
