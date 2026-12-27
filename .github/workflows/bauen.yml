@@ -1,0 +1,46 @@
+name: Build
+
+# Baut die exe zum Weitergeben, samt FreeRDP. Nie für Pull Requests: Was hier entsteht, soll später signiert werden.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [fern/**, werkzeug/freerdp.py, werkzeug/fassung.py, .github/workflows/bauen.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  exe:
+    name: DeskPulse.exe
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: freerdp
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/freerdp/fertig
+          key: freerdp-${{ runner.os }}-${{ env.ImageOS }}-${{ hashFiles('werkzeug/freerdp.py') }}
+      - name: Build FreeRDP and OpenSSL
+        if: steps.freerdp.outputs.cache-hit != 'true'
+        run: |
+          $nasm = python -c "import sys; sys.path.insert(0, 'werkzeug'); import holen; print(holen.holen('nasm'))" | Select-Object -Last 1
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\nasm" | Out-Null
+          Copy-Item $nasm "$env:RUNNER_TEMP\nasm\nasm.exe"
+          python -u werkzeug/freerdp.py --kerne 4 --pfad "C:\Strawberry\perl\bin;$env:RUNNER_TEMP\nasm"
+      - name: Test Remote Desktop
+        run: cargo test --release --locked -p deskpulse-fern
+      - name: Build
+        run: python -u werkzeug/fassung.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: DeskPulse
+          path: target/fassung/DeskPulse.exe
+          if-no-files-found: error
+          retention-days: 14
