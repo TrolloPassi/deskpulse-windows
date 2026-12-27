@@ -1920,3 +1920,14 @@ Schon da: {da}.	Already there: {da}.
 Nicht möglich, zum Beispiel VNC oder Webseiten: {weg}.	Not possible, such as VNC or websites: {weg}.
 Passwörter kommen nicht mit.	Passwords are not included.
 PuTTY startet nicht.	PuTTY did not start.
+Raum suchen	Find a room
+Name oder Ort	Name or place
+Mehr als 40 Räume gehen nicht. Nimm erst einen heraus.	You can't have more than 40 rooms. Remove one first.
+Hier gibt es {} Räume. Such die, die du brauchst.	There are {} rooms here. Search for the ones you need.
+Kein Raum passt dazu.	No room matches.
+Es gibt noch mehr. Schreib etwas genauer.	There are more. Be a bit more specific.
+Das Adressbuch antwortet nicht.	The address book isn't responding.
+Dein Postfach liegt bei Microsoft 365. Das kann DeskPulse noch nicht.	Your mailbox is on Microsoft 365. DeskPulse can't use that yet.
+Der Proxy der Firma verlangt eine Anmeldung.	Your company's proxy asks for a sign-in.
+Die Verbindung brach ab.	The connection was lost.
+Such unter „Räume gerade“ die Räume, die du brauchst. Dann stehen sie hier.	Find the rooms you need under “Rooms right now”. They will show up here.

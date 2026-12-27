@@ -169,6 +169,44 @@ fn lesen<T: DeserializeOwned>(datei: &Path) -> io::Result<T> {
     Ok(serde_json::from_slice(&dpapi(&ablage::lesen(datei)?, false)?)?)
 }
 
+/// Alle Räume der Firma. Sie ändern sich selten, und jede Frage danach kostet die Domäne viel.
+#[derive(Serialize, Deserialize)]
+struct Raumliste {
+    /// Für welche Firma.
+    firma: String,
+    /// Sekunden seit 1970. Danach holt die App sie neu.
+    bis: u64,
+    raeume: Vec<Raum>,
+}
+
+const TAG: u64 = 24 * 3600;
+
+fn sekunden() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// Die gemerkte Liste, solange sie gilt. Sonst fragt es und merkt sie sich drei bis sechs Tage,
+/// jeder PC anders. Kommt nichts, ist die alte besser als keine.
+pub(crate) fn raeume_gemerkt(datei: &Path, firma: &str, fragen: impl FnOnce() -> Erg<Vec<Raum>>) -> Erg<Vec<Raum>> {
+    let alt = lesen::<Raumliste>(datei).ok().filter(|l| l.firma == firma);
+    let jetzt = sekunden();
+    let alt = match alt {
+        // Ging die Uhr einmal falsch, gilt die Liste nicht bis in alle Ewigkeit.
+        Some(l) if (jetzt..=jetzt + 6 * TAG).contains(&l.bis) => return Ok(l.raeume),
+        alt => alt,
+    };
+    match (fragen(), alt) {
+        (Ok(r), _) if !r.is_empty() => {
+            let bis = jetzt + crate::ruhe::gestreut(Duration::from_secs(3 * TAG)).as_secs();
+            let l = Raumliste { firma: firma.into(), bis, raeume: r };
+            let _ = schreiben(datei, &l);
+            Ok(l.raeume)
+        }
+        (_, Some(l)) => Ok(l.raeume),
+        (r, None) => r,
+    }
+}
+
 impl Lager {
     /// Was schon da ist. Lässt es sich nicht lesen, fängt es leer an.
     pub fn oeffnen(ort: &Path) -> Erg<Self> {
@@ -632,6 +670,28 @@ mod tests {
         let mut l = Lager::oeffnen(&ort).unwrap();
         assert!(gelesene(&mut l, &mut server, heute) > 3);
         Lager::loeschen(&ort).unwrap();
+    }
+
+    #[test]
+    fn raeume_nicht_jedes_mal() {
+        let ort = std::env::temp_dir().join(format!("deskpulse-raeume-{}", std::process::id()));
+        fs::create_dir_all(&ort).unwrap();
+        let datei = ort.join("raeume");
+        let r = |n: &str| vec![Raum { id: n.into(), name: n.into(), adresse: n.into(), info: String::new() }];
+        let nie = || -> Erg<Vec<Raum>> { panic!("Die Liste gilt noch") };
+        assert_eq!(raeume_gemerkt(&datei, "a", || Err(Fehler::Anmeldung)), Err(Fehler::Anmeldung));
+        assert_eq!(raeume_gemerkt(&datei, "a", || Ok(vec![])), Ok(vec![]));
+        assert_eq!(raeume_gemerkt(&datei, "a", || Ok(r("eins"))), Ok(r("eins")));
+        assert_eq!(raeume_gemerkt(&datei, "a", nie), Ok(r("eins")));
+        // Eine andere Firma bekommt nichts davon.
+        assert_eq!(raeume_gemerkt(&datei, "b", || Ok(r("zwei"))), Ok(r("zwei")));
+        // Abgelaufen, oder die Uhr ging falsch.
+        for bis in [sekunden() - 1, sekunden() + 90 * TAG] {
+            schreiben(&datei, &Raumliste { firma: "b".into(), bis, raeume: r("alt") }).unwrap();
+            assert_eq!(raeume_gemerkt(&datei, "b", || Err(Fehler::Netz("weg".into()))), Ok(r("alt")));
+            assert_eq!(raeume_gemerkt(&datei, "b", || Ok(r("neu"))), Ok(r("neu")));
+        }
+        fs::remove_dir_all(&ort).unwrap();
     }
 
     #[test]

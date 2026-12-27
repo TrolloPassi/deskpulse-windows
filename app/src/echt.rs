@@ -63,7 +63,7 @@ pub enum Auftrag {
     Leute(String),
     /// Durchsucht alle Mails auf dem Server, ab dem soundsovielten Ordner.
     Suche(String, usize),
-    /// Der Monat, der an diesem Tag beginnt, mit allen Räumen.
+    /// Der Monat, der an diesem Tag beginnt.
     Monat(Datum),
     /// Der Monat aus dem Kalender eines anderen.
     Fremd(String, Datum),
@@ -71,8 +71,8 @@ pub enum Auftrag {
     Schritt(Schritt),
     Anhang(Box<Holen>),
     Hinaus(Box<Post>),
-    /// Wann der soundsovielte Raum in dem Monat belegt ist.
-    Belegt(usize, Datum),
+    /// Wann die Räume mit diesen Adressen in dem Monat belegt sind.
+    Belegt(Vec<String>, Datum),
     /// Alles rund um einen Termin: öffnen, ändern, wer Zeit hat.
     Termin(termin::Frage),
     /// Die automatische Antwort holen, oder erst ändern und dann holen.
@@ -313,7 +313,7 @@ pub enum Nachricht {
     Fremd(String, Datum, Result<Vec<Termin>, Fehler>),
     /// Raum, Monat und die belegten Zeiten. Nichts, wenn der Server es nicht sagt.
     /// Dahinter, ob es nur an der Leitung lag.
-    Belegt(usize, Datum, Option<Vec<Termin>>, bool),
+    Belegt(String, Datum, Option<Vec<Termin>>, bool),
     /// Die Änderung ist auf dem Server, vielleicht mit neuer Kennung.
     Schritt(Schritt, Result<Option<String>, Fehler>),
     /// Wo der Anhang jetzt liegt.
@@ -709,7 +709,7 @@ fn verbinden(quelle: Quelle, von_hand: &[String]) -> Result<(Verbindung, Nachric
         }
         Quelle::Exchange => {
             let (s, ich) = finden::exchange(zeit::windows_zone)?;
-            (Box::new(s), ich)
+            (Box::new(s.mit_raumliste(crate::system::ordner().map(|o| o.join("raeume")))), ich)
         }
     };
     aufstellen(server, ich, von_hand, false)
@@ -1327,13 +1327,6 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
             Auftrag::Monat(ab) => {
                 let ende = ab.plus_monate(1);
                 let t = v.server.termine(ab, ende).map(|t| anzeige::termine(t, ab, ende));
-                // Einzeln, damit ein Klick nicht auf alle Räume warten muss.
-                for i in 0..v.raeume.len() {
-                    let b = Auftrag::Belegt(i, ab);
-                    if !offen.contains(&b) {
-                        offen.push(b);
-                    }
-                }
                 sagen(Nachricht::Termine(ab, t))
             }
             Auftrag::Fremd(adresse, ab) => {
@@ -1341,12 +1334,23 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
                 let t = v.server.termine_von(&adresse, ab, ende).map(|t| anzeige::termine(t, ab, ende));
                 sagen(Nachricht::Fremd(adresse, ab, t))
             }
-            Auftrag::Belegt(i, ab) => {
-                let Some(r) = v.raeume.get(i) else { return true };
+            Auftrag::Belegt(mut adressen, ab) => {
+                // Stück für Stück, damit ein Klick nicht auf alle Räume warten muss.
+                let rest = adressen.split_off(adressen.len().min(v.server.raeume_je_frage()));
+                let weiter = Auftrag::Belegt(rest, ab);
+                if !matches!(&weiter, Auftrag::Belegt(r, _) if r.is_empty()) && !offen.contains(&weiter) {
+                    offen.push(weiter);
+                }
+                let raeume: Vec<Raum> = v.raeume.iter().filter(|r| adressen.contains(&r.adresse)).cloned().collect();
+                if raeume.is_empty() {
+                    return true;
+                }
                 let ende = ab.plus_monate(1);
-                let b = v.server.belegt(r, ab, ende);
-                let netz = matches!(b, Err(Fehler::Netz(_)));
-                sagen(Nachricht::Belegt(i, ab, b.ok().map(|b| anzeige::belegung(b, ab, ende)), netz))
+                let alle = v.server.belegt_viele(&raeume, ab, ende);
+                raeume.into_iter().zip(alle).all(|(r, b)| {
+                    let netz = matches!(b, Err(Fehler::Netz(_)));
+                    sagen(Nachricht::Belegt(r.adresse, ab, b.ok().map(|b| anzeige::belegung(b, ab, ende)), netz))
+                })
             }
             Auftrag::Termin(f) => {
                 let e = f.ausfuehren(&mut *v.server, Some(&v.firma));

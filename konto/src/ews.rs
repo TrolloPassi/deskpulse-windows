@@ -117,6 +117,7 @@ pub struct Ews {
     postfach: Option<String>,
     /// Es sind auch Ordner aus anderen Postfächern im Spiel.
     fremde: bool,
+    raumliste: Option<std::path::PathBuf>,
     /// Was Autodiscover an geteilten Postfächern nennt.
     geteilt: Vec<Geteilt>,
 }
@@ -156,6 +157,33 @@ fn kopfform() -> String {
 }
 
 const NEUESTE: &str = r#"<m:SortOrder><t:FieldOrder Order="Descending"><t:FieldURI FieldURI="item:DateTimeReceived"/></t:FieldOrder></m:SortOrder>"#;
+
+/// Was der Server über einen Kalender sagt.
+fn belegungen(a: &Knoten, zone: Zone) -> Erg<Vec<(Spanne, Lage, String)>> {
+    a.kinder.iter().try_for_each(pruefen)?;
+    if matches!(a.wert(&["FreeBusyView", "FreeBusyViewType"]), "" | "None") {
+        return Err(Fehler::Fehlt(t!("Dieser Kalender ist nicht freigegeben.").into()));
+    }
+    let mut aus: Vec<_> = a
+        .alle("CalendarEvent")
+        .into_iter()
+        .filter_map(|e| {
+            let lage = match e.wert(&["BusyType"]) {
+                "Busy" => Lage::Beschaeftigt,
+                "Tentative" => Lage::Vorbehalt,
+                "OOF" => Lage::Abwesend,
+                "WorkingElsewhere" => Lage::Anderswo,
+                _ => return None,
+            };
+            let d = |feld| e.wert(&["CalendarEventDetails", feld]);
+            let titel = if d("IsPrivate") == "true" { "" } else { d("Subject").trim() };
+            let spanne = (aus_utc(e.wert(&["StartTime"]), zone)?, aus_utc(e.wert(&["EndTime"]), zone)?);
+            Some((spanne, lage, titel.to_string()))
+        })
+        .collect();
+    aus.sort();
+    Ok(aus)
+}
 
 /// Alle Mails in einer Antwort auf `FindItem`.
 fn koepfe(k: &Knoten, zone: Zone) -> Vec<Kopf> {
@@ -328,6 +356,7 @@ impl Ews {
             zone,
             version: String::new(),
             verzeichnis: None,
+            raumliste: None,
             lauschen: None,
             postfach: None,
             geteilt: vec![],
@@ -338,6 +367,17 @@ impl Ews {
     /// Fragt nach Zeiten, nie nach Titeln. Räume und Leute gehen gleich.
     /// Bei Räumen auch, worum es geht. Bei Personen fragt die App nur nach den Zeiten.
     fn verfuegbar(&mut self, adresse: &str, art: &str, von: Datum, bis: Datum) -> Erg<Vec<(Spanne, Lage, String)>> {
+        self.verfuegbar_viele(&[adresse], art, von, bis)?.remove(0)
+    }
+
+    /// Je Adresse eine Antwort, in derselben Reihenfolge.
+    fn verfuegbar_viele(
+        &mut self,
+        adressen: &[&str],
+        art: &str,
+        von: Datum,
+        bis: Datum,
+    ) -> Erg<Vec<Erg<Vec<(Spanne, Lage, String)>>>> {
         let genau = if art == "Room" { "Detailed" } else { "FreeBusy" };
         // Zone ohne Abstand, auch im Sommer: Die Antwort kommt in UTC, ohne es zu sagen.
         // Exchange verlangt trotzdem zwei verschiedene Umstelltage.
@@ -349,38 +389,27 @@ impl Ews {
         let (winter, sommer) = (ab(10), ab(3));
         let zone = self.zone;
         let utc = |d| Zeit::neu(d, 0).als_utc(zone).trim_end_matches('Z').to_string();
+        let wer: String = adressen
+            .iter()
+            .map(|a| {
+                format!(
+                    "<t:MailboxData><t:Email><t:Address>{}</t:Address></t:Email><t:AttendeeType>{art}</t:AttendeeType></t:MailboxData>",
+                    sicher(a)
+                )
+            })
+            .collect();
         let innen = format!(
-            "<t:TimeZone><t:Bias>0</t:Bias><t:StandardTime>{winter}</t:StandardTime><t:DaylightTime>{sommer}</t:DaylightTime></t:TimeZone><m:MailboxDataArray><t:MailboxData><t:Email><t:Address>{}</t:Address></t:Email><t:AttendeeType>{art}</t:AttendeeType></t:MailboxData></m:MailboxDataArray><t:FreeBusyViewOptions><t:TimeWindow><t:StartTime>{}</t:StartTime><t:EndTime>{}</t:EndTime></t:TimeWindow><t:RequestedView>{genau}</t:RequestedView></t:FreeBusyViewOptions>",
-            sicher(adresse),
+            "<t:TimeZone><t:Bias>0</t:Bias><t:StandardTime>{winter}</t:StandardTime><t:DaylightTime>{sommer}</t:DaylightTime></t:TimeZone><m:MailboxDataArray>{wer}</m:MailboxDataArray><t:FreeBusyViewOptions><t:TimeWindow><t:StartTime>{}</t:StartTime><t:EndTime>{}</t:EndTime></t:TimeWindow><t:RequestedView>{genau}</t:RequestedView></t:FreeBusyViewOptions>",
             utc(von),
             utc(bis)
         );
         let k = self.fragen(Befehl::GetUserAvailability, "", &innen)?;
         let antworten = k.alle("FreeBusyResponse");
-        let a = antworten.first().ok_or_else(|| Fehler::Antwort(t!("nichts über den Kalender").into()))?;
-        a.kinder.iter().try_for_each(pruefen)?;
-        if matches!(a.wert(&["FreeBusyView", "FreeBusyViewType"]), "" | "None") {
-            return Err(Fehler::Fehlt(t!("Dieser Kalender ist nicht freigegeben.").into()));
+        // Lieber gar nichts als der falsche Raum.
+        if antworten.len() != adressen.len() {
+            return Err(Fehler::Antwort(t!("nichts über den Kalender").into()));
         }
-        let mut aus: Vec<_> = a
-            .alle("CalendarEvent")
-            .into_iter()
-            .filter_map(|e| {
-                let lage = match e.wert(&["BusyType"]) {
-                    "Busy" => Lage::Beschaeftigt,
-                    "Tentative" => Lage::Vorbehalt,
-                    "OOF" => Lage::Abwesend,
-                    "WorkingElsewhere" => Lage::Anderswo,
-                    _ => return None,
-                };
-                let d = |feld| e.wert(&["CalendarEventDetails", feld]);
-                let titel = if d("IsPrivate") == "true" { "" } else { d("Subject").trim() };
-                let spanne = (aus_utc(e.wert(&["StartTime"]), zone)?, aus_utc(e.wert(&["EndTime"]), zone)?);
-                Some((spanne, lage, titel.to_string()))
-            })
-            .collect();
-        aus.sort();
-        Ok(aus)
+        Ok(antworten.into_iter().map(|a| belegungen(a, zone)).collect())
     }
 
     /// Prüft, ob es wirklich in das verlangte Postfach geht.
@@ -521,6 +550,11 @@ impl Ews {
         Self { verzeichnis: Some(v), ..self }
     }
 
+    /// Wo sich die App die Räume merkt.
+    pub fn mit_raumliste(self, datei: Option<std::path::PathBuf>) -> Self {
+        Self { raumliste: datei, ..self }
+    }
+
     pub fn mit_geteilten(self, geteilt: Vec<Geteilt>) -> Self {
         Self { geteilt, ..self }
     }
@@ -641,11 +675,13 @@ pub(crate) fn wachen<S: Horcht>(
         let (mut stand, mut weiter) = (false, true);
         let r = verbinden().and_then(|mut e| {
             e.horchen(&mut |m| {
+                crate::ruhe::meldet_jetzt(true);
                 stand = true;
                 weiter = melden(m);
                 weiter
             })
         });
+        crate::ruhe::meldet_jetzt(false);
         lief |= stand;
         match r {
             _ if !weiter => return Ende::Zu,
@@ -693,6 +729,23 @@ impl Ews {
     /// `fremd`: Im Kalender von jemand anderem bleibt Privates privat. Exchange schickt es bei Leserecht trotzdem mit,
     /// verbergen muss es das Programm.
     fn termine_in(&mut self, wo: &str, fremd: bool, von: Datum, bis: Datum) -> Erg<Vec<Eintrag>> {
+        if let Some(alle) = self.termine_stueck(wo, fremd, von, bis)? {
+            return Ok(alle);
+        }
+        // Mehr als tausend, etwa im Kalender eines ganzen Teams. Dann in zwei Hälften.
+        let mitte = von + (bis.0 - von.0) / 2;
+        if mitte == von {
+            // Lieber gar nichts zeigen als still etwas weglassen.
+            return Err(Fehler::Antwort(t!("mehr als 1000 Termine auf einmal").into()));
+        }
+        let mut aus = self.termine_in(wo, fremd, von, mitte)?;
+        // Was über die Mitte reicht, steht schon in der ersten.
+        aus.extend(self.termine_in(wo, fremd, mitte, bis)?.into_iter().filter(|e| e.von.tag >= mitte));
+        Ok(aus)
+    }
+
+    /// Nichts, wenn es zu viele für eine Antwort sind.
+    fn termine_stueck(&mut self, wo: &str, fremd: bool, von: Datum, bis: Datum) -> Erg<Option<Vec<Eintrag>>> {
         let zone = self.zone;
         let form = felder(&[
             "item:Subject",
@@ -717,9 +770,8 @@ impl Ews {
             ),
         )?;
         k.alle("FindItemResponseMessage").into_iter().try_for_each(pruefen)?;
-        // Lieber gar nichts zeigen als still etwas weglassen.
         if k.alle("RootFolder").iter().any(|w| !w.wahr_attribut("IncludesLastItemInRange")) {
-            return Err(Fehler::Antwort(t!("mehr als 1000 Termine auf einmal").into()));
+            return Ok(None);
         }
         let mut aus: Vec<_> = k
             .alle("CalendarItem")
@@ -749,7 +801,7 @@ impl Ews {
             })
             .collect();
         aus.sort_by_key(|e| (e.von, e.bis));
-        Ok(aus)
+        Ok(Some(aus))
     }
 }
 
@@ -1200,7 +1252,10 @@ impl Server for Ews {
 
     fn raeume(&mut self) -> Erg<Vec<Raum>> {
         if let Some(v) = &self.verzeichnis {
-            let r = v.raeume()?;
+            let r = match &self.raumliste {
+                Some(datei) => crate::lager::raeume_gemerkt(datei, v.firma(), || v.raeume())?,
+                None => v.raeume()?,
+            };
             if !r.is_empty() {
                 return Ok(r);
             }
@@ -1229,8 +1284,23 @@ impl Server for Ews {
     }
 
     fn belegt(&mut self, raum: &Raum, von: Datum, bis: Datum) -> Erg<Vec<(Spanne, String)>> {
-        let z = self.verfuegbar(&raum.adresse, "Room", von, bis)?;
-        Ok(z.into_iter().filter(|(_, l, _)| *l > Lage::Anderswo).map(|(s, _, t)| (s, t)).collect())
+        self.belegt_viele(std::slice::from_ref(raum), von, bis).remove(0)
+    }
+
+    fn raeume_je_frage(&self) -> usize {
+        // Hundert nimmt Exchange höchstens.
+        50
+    }
+
+    fn belegt_viele(&mut self, raeume: &[Raum], von: Datum, bis: Datum) -> Vec<Erg<Vec<(Spanne, String)>>> {
+        let adressen: Vec<&str> = raeume.iter().map(|r| r.adresse.as_str()).collect();
+        match self.verfuegbar_viele(&adressen, "Room", von, bis) {
+            Ok(alle) => alle
+                .into_iter()
+                .map(|z| z.map(|z| z.into_iter().filter(|(_, l, _)| *l > Lage::Anderswo).map(|(s, _, t)| (s, t)).collect()))
+                .collect(),
+            Err(f) => vec![Err(f); raeume.len()],
+        }
     }
 
     fn zeiten(&mut self, adresse: &str, von: Datum, bis: Datum) -> Erg<Vec<Zeitraum>> {
@@ -1270,6 +1340,51 @@ mod tests {
 
     fn z(t: u32, h: u16, m: u16) -> Zeit {
         Zeit::neu(Datum::neu(2026, 12, t).unwrap(), h * 60 + m)
+    }
+
+    #[test]
+    fn viele_raeume_mit_einer_frage() {
+        let ok = r#"<FreeBusyResponse><ResponseMessage ResponseClass="Success"/><FreeBusyView><FreeBusyViewType>FreeBusy</FreeBusyViewType><CalendarEventArray><CalendarEvent><StartTime>2026-12-23T13:45:00</StartTime><EndTime>2026-12-23T15:15:00</EndTime><BusyType>Busy</BusyType></CalendarEvent></CalendarEventArray></FreeBusyView></FreeBusyResponse>"#;
+        let nein = r#"<FreeBusyResponse><ResponseMessage ResponseClass="Error"><ResponseCode>ErrorNoFreeBusyAccess</ResponseCode></ResponseMessage></FreeBusyResponse>"#;
+        let h = |i: String| {
+            format!(
+                "<GetUserAvailabilityResponse><FreeBusyResponseArray>{i}</FreeBusyResponseArray></GetUserAvailabilityResponse>"
+            )
+        };
+        let (mut e, g) = ews(&[&h(format!("{nein}{ok}")), &h(ok.into())]);
+        let r = [raum_von_hand("elbe@firma.example"), raum_von_hand("alster@firma.example")];
+        let (von, bis) = (z(21, 0, 0).tag, z(28, 0, 0).tag);
+        let da = e.belegt_viele(&r, von, bis);
+        assert_eq!(g.borrow().len(), 1);
+        // Einer ohne Auskunft hält den anderen nicht auf und gilt nie als frei.
+        assert!(matches!(da[0], Err(Fehler::Fehlt(_) | Fehler::Abgelehnt(..))), "{da:?}");
+        assert_eq!(da[1], Ok(vec![((z(23, 14, 45), z(23, 16, 15)), String::new())]));
+        // Fehlt eine Antwort, weiß niemand, zu welchem Raum die andere gehört.
+        assert!(e.belegt_viele(&r, von, bis).iter().all(|r| matches!(r, Err(Fehler::Antwort(_)))));
+    }
+
+    #[test]
+    fn sehr_viele_termine_in_stuecken() {
+        let seite = |letzte: bool, i: &str| {
+            format!(
+                r#"<m:FindItemResponse><m:FindItemResponseMessage ResponseClass="Success"><m:RootFolder IncludesLastItemInRange="{letzte}"><t:Items>{i}</t:Items></m:RootFolder></m:FindItemResponseMessage></m:FindItemResponse>"#
+            )
+        };
+        let t = |id: &str, von: u32, bis: u32| {
+            format!(
+                r#"<t:CalendarItem><t:ItemId Id="{id}"/><t:Subject>{id}</t:Subject><t:Start>2026-12-{von:02}T09:00:00Z</t:Start><t:End>2026-12-{bis:02}T10:00:00Z</t:End></t:CalendarItem>"#
+            )
+        };
+        let d = |t| Datum::neu(2026, 12, t).unwrap();
+        let (viel, lang) = (seite(false, ""), t("lang", 4, 6));
+        let (vorn, hinten) = (seite(true, &(t("a", 2, 2) + &lang)), seite(true, &(lang + &t("b", 8, 8))));
+        let (mut e, g) = ews(&[&viel, &vorn, &hinten]);
+        let da = e.termine(d(1), d(11)).unwrap();
+        assert_eq!(da.iter().map(|e| e.titel.as_str()).collect::<Vec<_>>(), ["a", "lang", "b"]);
+        assert_eq!(g.borrow().len(), 3);
+        // An einem einzigen Tag geht es nicht weiter auseinander.
+        let (mut e, _) = ews(&[&viel]);
+        assert!(matches!(e.termine(d(1), d(2)), Err(Fehler::Antwort(_))));
     }
 
     #[test]

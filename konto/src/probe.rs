@@ -26,6 +26,9 @@ use std::{
     time::Duration,
 };
 
+/// So viele Räume kommen zu den dreien dazu, wie in einer großen Firma.
+pub static RAEUME: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 pub struct Probe {
     heute: Datum,
     /// Nach einer Weile kommen eine Mail und ein Termin dazu.
@@ -671,7 +674,10 @@ impl Server for Probe {
             adresse: format!("{}@firma.example", n.to_lowercase()),
             info: info.into(),
         };
-        Ok(vec![r("Alster", "6 Plätze"), r("Elbe", "8 Plätze"), r("Weser", "")])
+        let mut alle = vec![r("Alster", "6 Plätze"), r("Elbe", "8 Plätze"), r("Weser", "")];
+        let viele = RAEUME.load(std::sync::atomic::Ordering::Relaxed);
+        alle.extend((0..viele).map(|i| r(&format!("Raum {i:04}"), ["4 Plätze, Hamburg", "12 Plätze, München"][i % 2])));
+        Ok(alle)
     }
 
     fn personen(&mut self, text: &str) -> Erg<Vec<Person>> {

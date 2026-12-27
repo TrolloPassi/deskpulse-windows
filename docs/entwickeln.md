@@ -39,6 +39,7 @@ cargo run --release
 | `--ohne-netz` | der erfundene Server ist nicht zu erreichen |
 | `--lager ORDNER` | erfundene Mails zum Lesen ohne Verbindung liegen hier und bleiben dort. Erst mit `--echt-probe` füllen, dann mit `--ohne-netz` ansehen |
 | `--launen 7` | der erfundene Server ist mal langsam und lehnt mal ab |
+| `--raeume 3000` | der erfundene Server hat so viele Räume mehr, wie in einer großen Firma |
 | `--neben` | Fenster auf dem zweiten Bildschirm, ohne die Tastatur zu nehmen. Gibt es nur einen, liegt es unsichtbar daneben. Dateien, Links und Druckfenster gehen dann nicht auf |
 | `--fragen`, `--backup` | Rückfrage oder laufendes Backup zeigen |
 
@@ -218,11 +219,11 @@ Enter ohne Eingabe sucht das Exchange selbst. Sonst fragt es nach Server, Name u
 - Geöffnete Anhänge liegen in `%LOCALAPPDATA%\DeskPulse-Probe\anhaenge`, mit dem Vermerk „aus dem Internet“, und verschwinden beim Start nach drei Tagen.
 - Nur https mit gültigem Zertifikat und mindestens TLS 1.2, `http` nur zum eigenen PC. Umleitungen zu anderen Servern werden abgelehnt.
 - Ein falsches Passwort geht nur einmal hinaus, sonst sperrt der Server das Konto.
-- Der PC muss in der Domäne sein, dann finden sich Server und Räume ohne Eingabe: Das Active Directory nennt die Mailadresse, die Adresse für Autodiscover und alle Räume. Ohne Domäne kommen Räume aus den Raumlisten von Exchange.
+- Der PC muss in der Domäne sein, dann finden sich Server und Räume ohne Eingabe: Das Active Directory nennt die Mailadresse, die Adresse für Autodiscover und alle Räume. Ohne Domäne kommen Räume aus den Raumlisten von Exchange. Die Räume aus der Domäne merkt sich die App drei bis sechs Tage, verschlüsselt neben den Einstellungen. Nennt die Domäne mehrere Server für Autodiscover, kommen die vom eigenen Standort zuerst.
 - Die App verlangt immer ausdrücklich das Postfach zum Windows-Konto. Ohne das öffnete sie am 23.12.2026 ein anderes: Windows hatte für den Namen des Mailservers eine zweite Anmeldung gespeichert und nahm sie ungefragt. Passt die Anmeldung nicht, versucht die App den Servernamen aus dem Active Directory, sonst meldet sie einen Fehler.
 - Gestaltete Mails zeigt das WebView2, mit ihren eingebetteten Bildern. Bilder aus dem Netz kommen erst auf Klick, nur für diese Mail und nur über https. Skripte laufen nicht. Im Dunkeln rechnet `kern/src/farbe.rs` die Farben um, „Auf Weiß“ zeigt die Mail unverändert.
 - `--echt` schreibt keine Mails und Termine auf die Platte, nur geöffnete Anhänge. Geöffnete Mails gelten als gelesen. Ein Raum, zu dem der Server nichts sagt, heißt „nicht bekannt“, nie „frei“.
-- Neue Mails und eigene Termine meldet der Server sofort, über eine zweite Verbindung, die offen bleibt. Bricht sie ab, baut die App sie neu auf. Zusätzlich fragt sie alle zwei Minuten nach, denn Raumbuchungen von anderen meldet der Server nicht.
+- Neue Mails und eigene Termine meldet der Server sofort, über eine zweite Verbindung, die offen bleibt. Bricht sie ab, baut die App sie neu auf. Zusätzlich fragt sie alle zwei bis drei Minuten nach, denn Raumbuchungen von anderen meldet der Server nicht. Solange der Server von selbst meldet, sind das nur Kalender und Räume, und nur bei offenem Fenster; alles andere kommt jedes vierte Mal. Bis zu fünfzig Räume gehen in eine Anfrage. Hat die Firma mehr als vierzig, sucht sich jeder seine aus. Bittet Exchange um eine Pause, hält sich die App daran, und alle Wartezeiten sind auf jedem PC etwas anders.
 - Mehrere Mails: Löschen, Archivieren, Verschieben, Ziehen, Gelesen, Fahne und Rückgängig gelten für die ganze Auswahl, bis zu 50 je Anfrage (`aendern_viele`). Antworten und Weiterleiten gehen wie in Outlook nur mit einer. Strg+A nimmt nur, was schon geladen ist. Was aus der Liste verschwindet, ist nicht mehr ausgewählt.
 - Suche: Geladene Mails zeigt die App sofort, danach fragt sie den Server, 20 Ordner auf einmal, je Ordner die neuesten 50 Treffer. So findet sie auch Wörter mitten in alten Mails. Was man tippt, ist immer normaler Text, nie ein Suchbefehl (`suchfrage` in `ews.rs`). Treffer stehen erst in der Ordnerliste, wenn sie bis dorthin geladen ist. Ließ sich ein Ordner nicht durchsuchen, steht das unten. In `--echt-probe` findet „plan“ alles, „geht nicht“ zeigt den Fehler. Noch nie an einem echten Exchange gelaufen.
 

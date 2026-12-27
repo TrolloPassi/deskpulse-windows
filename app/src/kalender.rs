@@ -103,6 +103,45 @@ fn raeume_merken(raeume: &[deskpulse_kern::kalender::Raum]) {
     let _ = std::fs::write(p, aus.join("\n"));
 }
 
+/// Mehr Räume zeigt und fragt die App nicht von selbst. Hat die Firma mehr, sucht sich jeder seine aus.
+/// Sonst fragte jeder PC alle zwei Minuten nach jedem Raum im ganzen Haus.
+const RAEUME: usize = 40;
+/// So viele Treffer zeigt die Suche nach einem Raum.
+const RAUMTREFFER: usize = 8;
+
+type Raum = deskpulse_kern::kalender::Raum;
+
+fn wahldatei() -> Option<std::path::PathBuf> {
+    Some(crate::system::ordner()?.join("raeume-gewaehlt.txt"))
+}
+
+/// Welche Räume im Kalender stehen. Sind es zu viele für alle, kommen dahinter alle, aus denen sich wählen lässt.
+pub fn raeume_waehlen(alle: Vec<Raum>) -> (Vec<Raum>, Vec<Raum>) {
+    if alle.len() <= RAEUME {
+        return (alle, vec![]);
+    }
+    let text = wahldatei().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    (gewaehlt(&alle, &text), alle)
+}
+
+/// Eine Adresse je Zeile, in der Reihenfolge, in der jemand sie dazuholte.
+fn gewaehlt(alle: &[Raum], text: &str) -> Vec<Raum> {
+    text.lines().filter_map(|a| alle.iter().find(|r| r.adresse.eq_ignore_ascii_case(a.trim()))).take(RAEUME).cloned().collect()
+}
+
+/// Alle Wörter müssen im Namen, in der Adresse oder bei Plätzen und Ort vorkommen.
+fn raumsuche<'a>(alle: &'a [Raum], text: &str) -> Vec<&'a Raum> {
+    let worte: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
+    if worte.is_empty() {
+        return vec![];
+    }
+    let passt = |r: &&Raum| {
+        let da = format!("{} {} {}", r.name, r.info, r.adresse).to_lowercase();
+        worte.iter().all(|w| da.contains(w.as_str()))
+    };
+    alle.iter().filter(passt).take(RAUMTREFFER + 1).collect()
+}
+
 /// Diese Kalender von Kollegen hat jemand dazugeholt, auch für den nächsten Start.
 pub struct Kollegen(pub Vec<String>);
 
@@ -138,6 +177,11 @@ pub struct KalenderSeite {
     /// Eine Mailadresse, deren Kalender dazukommen soll.
     kollege: Entity<InputState>,
     kollege_fehler: Option<SharedString>,
+    /// Alle Räume der Firma, wenn es zu viele für den Kalender sind. Sonst leer.
+    alle_raeume: Vec<Raum>,
+    /// Die Suche darin: links und im Termin.
+    raumfeld: [Entity<InputState>; 2],
+    _raumabos: [Subscription; 2],
     /// Wonach bei anderen schon gefragt ist, und warum es nicht ging.
     fremd_gefragt: HashSet<(String, Datum)>,
     fremd_fehler: HashMap<String, SharedString>,
@@ -196,6 +240,19 @@ impl KalenderSeite {
             }
             _ => {}
         });
+        let raumfeld: [_; 2] = std::array::from_fn(|_| eingabe(t!("Raum suchen"), "", t!("Name oder Ort"), window, cx));
+        let raumabos = std::array::from_fn(|wo| {
+            cx.subscribe_in(&raumfeld[wo], window, move |this, feld, e: &InputEvent, window, cx| match e {
+                InputEvent::PressEnter { .. } => {
+                    let text = feld.read(cx).value();
+                    if let Some(a) = raumsuche(&this.alle_raeume, &text).first().map(|r| r.adresse.clone()) {
+                        this.raum_nehmen(wo, &a, window, cx);
+                    }
+                }
+                InputEvent::Change => cx.notify(),
+                _ => {}
+            })
+        });
         let rollen = ScrollHandle::new();
         // Der Tag beginnt bei halb acht, nicht um Mitternacht.
         rollen.set_offset(point(px(0.), px(-7.5 * STUNDE)));
@@ -204,6 +261,9 @@ impl KalenderSeite {
         let mut this = Self {
             kollege,
             kollege_fehler: None,
+            alle_raeume: vec![],
+            raumfeld,
+            _raumabos: raumabos,
             fremd_gefragt: HashSet::new(),
             fremd_fehler: HashMap::new(),
             _abo: abo,
@@ -248,10 +308,11 @@ impl KalenderSeite {
 
     // Vom Server
 
-    pub fn verbunden(&mut self, buch: Buch, cx: &mut Context<Self>) {
+    pub fn verbunden(&mut self, buch: Buch, alle_raeume: Vec<Raum>, cx: &mut Context<Self>) {
         // Was an war, bleibt an, und was aus war, bleibt aus.
         let vorher: Vec<_> = self.buch.kalender.iter().map(|k| (k.adresse.clone(), k.an)).collect();
-        self.buch = buch;
+        (self.buch, self.alle_raeume) = (buch, alle_raeume);
+        self.raeume_vom_formular();
         self.ladefehler = None;
         for k in &mut self.buch.kalender {
             k.an = vorher.iter().find(|(a, _)| *a == k.adresse).map_or(k.an, |(_, an)| *an);
@@ -352,7 +413,12 @@ impl KalenderSeite {
             return;
         }
         if let Some(d) = &self.draht {
-            return d.holen(Auftrag::Monat(m));
+            d.holen(Auftrag::Monat(m));
+            let raeume: Vec<_> = self.buch.raeume.iter().map(|r| r.adresse.clone()).collect();
+            if !raeume.is_empty() {
+                d.holen(Auftrag::Belegt(raeume, m));
+            }
+            return;
         }
         let ende = m.plus_monate(1);
         let termine = self
@@ -388,13 +454,98 @@ impl KalenderSeite {
     }
 
     /// `netz`: Es lag nur an der Leitung. Was dasteht, gilt dann weiter.
-    pub fn belegung_da(&mut self, raum: usize, monat: Datum, zeiten: Option<Vec<Termin>>, netz: bool, cx: &mut Context<Self>) {
+    pub fn belegung_da(&mut self, raum: &str, monat: Datum, zeiten: Option<Vec<Termin>>, netz: bool, cx: &mut Context<Self>) {
+        // Inzwischen hat ihn vielleicht jemand herausgenommen.
+        let Some(raum) = self.buch.raeume.iter().position(|r| r.adresse == raum) else { return };
         if netz && self.buch.stand(raum, monat) == deskpulse_kern::kalender::Stand::Bekannt {
             return;
         }
         crate::mess::notiz(if zeiten.is_some() { "belegt" } else { "belegt-unbekannt" }, zeiten.as_ref().map_or(0, Vec::len));
         self.buch.belegung_setzen(raum, monat, zeiten);
         cx.notify();
+    }
+
+    /// Einer aus der langen Liste kommt in den Kalender. Seine Belegung holt die App gleich.
+    fn raum_dazu(&mut self, adresse: &str) {
+        if self.buch.raeume.iter().any(|r| r.adresse.eq_ignore_ascii_case(adresse)) {
+            return;
+        }
+        let Some(r) = self.alle_raeume.iter().find(|r| r.adresse.eq_ignore_ascii_case(adresse)).cloned() else { return };
+        if let Some(d) = &self.draht {
+            self.gefragt.iter().for_each(|m| d.holen(Auftrag::Belegt(vec![r.adresse.clone()], *m)));
+        }
+        self.buch.raum_dazu(r);
+    }
+
+    /// Räume, die im offenen Termin stehen, gehören auch dann in die Auswahl, wenn sie sonst niemand braucht.
+    fn raeume_vom_formular(&mut self) {
+        for a in self.formular.as_ref().map_or(vec![], |f| f.raumadressen()) {
+            self.raum_dazu(&a);
+        }
+    }
+
+    /// Klappt es nicht, muss man sie beim nächsten Start eben noch einmal suchen.
+    fn wahl_merken(&self) {
+        let Some(p) = wahldatei().filter(|_| !self.alle_raeume.is_empty()) else { return };
+        let alle: Vec<_> = self.buch.raeume.iter().map(|r| r.adresse.as_str()).collect();
+        let _ = p.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(p, alle.join("\n"));
+    }
+
+    /// Ein Treffer der Suche. Im Termin ist er damit auch gebucht.
+    fn raum_nehmen(&mut self, wo: usize, adresse: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let da = |b: &Buch| b.raeume.iter().position(|r| r.adresse.eq_ignore_ascii_case(adresse));
+        if da(&self.buch).is_none() && self.buch.raeume.len() >= RAEUME {
+            self.meldung = Some(t!("Mehr als 40 Räume gehen nicht. Nimm erst einen heraus.").into());
+            return cx.notify();
+        }
+        self.raum_dazu(adresse);
+        self.wahl_merken();
+        self.raumfeld[wo].update(cx, |e, cx| e.set_value("", window, cx));
+        if wo == 1
+            && let Some(i) = da(&self.buch)
+            && !self.formular.as_ref().is_some_and(|f| f.raumadressen().iter().any(|a| a.eq_ignore_ascii_case(adresse)))
+        {
+            self.raum_umschalten(i, window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Das Feld und darunter, was passt. Nur wenn die Firma mehr Räume hat, als in den Kalender passen.
+    fn raumsuche_zeigen(&self, wo: usize, s: Stil, window: &Window, cx: &mut Context<Self>) -> Option<Div> {
+        if self.alle_raeume.is_empty() {
+            return None;
+        }
+        let text = self.raumfeld[wo].read(cx).value().to_string();
+        let mut treffer = raumsuche(&self.alle_raeume, &text);
+        let mehr = treffer.len() > RAUMTREFFER;
+        treffer.truncate(RAUMTREFFER);
+        let hinweis = match (text.trim().is_empty(), treffer.is_empty(), mehr) {
+            (true, ..) => Some(tf!("Hier gibt es {} Räume. Such die, die du brauchst.", self.alle_raeume.len())),
+            (_, true, _) => Some(t!("Kein Raum passt dazu.").to_string()),
+            (.., true) => Some(t!("Es gibt noch mehr. Schreib etwas genauer.").to_string()),
+            _ => None,
+        };
+        let zeilen: Vec<_> = treffer
+            .into_iter()
+            .enumerate()
+            .map(|(i, r)| {
+                let da = self.buch.raeume.iter().any(|x| x.adresse == r.adresse);
+                let (adresse, name) = (r.adresse.clone(), [r.name.as_str(), &r.info].join(", "));
+                self.haken((["raumsuche", "raumsuche-termin"][wo], i), name.trim_end_matches(", "), da, s.absender(&r.name), s)
+                    .on_click(cx.listener(move |this, _, window, cx| this.raum_nehmen(wo, &adresse, window, cx)))
+            })
+            .collect();
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .gap(px(ABSTAND_XS))
+                .child(eingabefeld(&self.raumfeld[wo], window, cx).when(wo == 0, |d| d.bg(s.ground)))
+                .children(zeilen)
+                .children(hinweis.map(|h| satz(["raumsuche-hinweis", "raumsuche-termin-hinweis"][wo], h, SCHRIFT_SMALL, s.soft))),
+        )
     }
 
     /// Nichts, solange der heutige Monat noch nicht da ist.
@@ -816,23 +967,14 @@ impl KalenderSeite {
                     .flex_none()
                     .child(div().flex().items_center().child(haken.flex_1().min_w_0()).when(k.von_hand, |d| {
                         let name = tf!("{} entfernen", k.name);
-                        d.child(
-                            knopf(("kalender-weg", i), "", Art::Ruhig, cx)
-                                .tasten_bleiben()
-                                .accessibility_label(name.clone())
-                                .size(px(28.))
-                                .px(px(0.))
-                                .child(kleinzeichen(zeichen::WEG, 10.))
-                                .tooltip(kurzhilfe(t!("Entfernen")))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.buch.kalender_weg(i);
-                                    this.offen = None;
-                                    this.fremd_gefragt.clear();
-                                    this.kollegen_merken(cx);
-                                    this.laden();
-                                    cx.notify();
-                                })),
-                        )
+                        d.child(self.weg_knopf(("kalender-weg", i), name, cx).on_click(cx.listener(move |this, _, _, cx| {
+                            this.buch.kalender_weg(i);
+                            this.offen = None;
+                            this.fremd_gefragt.clear();
+                            this.kollegen_merken(cx);
+                            this.laden();
+                            cx.notify();
+                        })))
                     }))
                     .children(fehler.map(|f| satz(("kalender-fehlt", i), f, SCHRIFT_SMALL, s.alert).px(px(ABSTAND_S))))
             }))
@@ -856,6 +998,7 @@ impl KalenderSeite {
                 )
             })
             .child(ueberschrift("raeume", t!("Räume gerade"), SCHRIFT_HEADLINE, 2).mt(px(ABSTAND_L)))
+            .children(self.raumsuche_zeigen(0, s, window, cx))
             .children(self.buch.raeume.iter().enumerate().map(|(i, r)| {
                 let (h, m) = (self.heute(), self.jetzt());
                 let jetzt = self.buch.belegt_bis(r, h, m);
@@ -870,7 +1013,7 @@ impl KalenderSeite {
                 let stand = div().flex_none().text_color(farbe).child(text.clone());
                 // Mit Haken stehen seine Termine im Kalender. In der Demo stehen gebuchte Räume ohnehin im eigenen.
                 if self.buch.vom_server {
-                    return self
+                    let haken = self
                         .haken(("raumkalender", i), &r.name, r.an, s.absender(&r.name), s)
                         .accessibility_label(format!("{}, {text}", r.name))
                         .child(div().flex_1())
@@ -879,7 +1022,21 @@ impl KalenderSeite {
                             this.buch.raeume[i].an ^= true;
                             raeume_merken(&this.buch.raeume);
                             cx.notify();
-                        }))
+                        }));
+                    let name = tf!("{} entfernen", r.name);
+                    return div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .child(haken.flex_1().min_w_0())
+                        .when(!self.alle_raeume.is_empty(), |d| {
+                            d.child(self.weg_knopf(("raum-weg", i), name, cx).on_click(cx.listener(move |this, _, _, cx| {
+                                this.buch.raum_weg(i);
+                                this.offen = None;
+                                this.wahl_merken();
+                                cx.notify();
+                            })))
+                        })
                         .into_any_element();
                 }
                 div()
@@ -896,6 +1053,16 @@ impl KalenderSeite {
                     .child(stand)
                     .into_any_element()
             }))
+    }
+
+    fn weg_knopf(&self, id: (&'static str, usize), name: String, cx: &mut Context<Self>) -> Button {
+        knopf(id, "", Art::Ruhig, cx)
+            .tasten_bleiben()
+            .accessibility_label(name)
+            .size(px(28.))
+            .px(px(0.))
+            .child(kleinzeichen(zeichen::WEG, 10.))
+            .tooltip(kurzhilfe(t!("Entfernen")))
     }
 
     /// Ein Kalender zum Ein- und Ausschalten, in seiner Farbe.
@@ -1264,6 +1431,10 @@ impl KalenderSeite {
         let eng = breit < 560.;
         let name = if eng { 104. } else { 170. };
         let breit = breit - name;
+        let hilfe = match self.buch.raeume.is_empty() && !self.alle_raeume.is_empty() {
+            true => t!("Such unter „Räume gerade“ die Räume, die du brauchst. Dann stehen sie hier."),
+            false => t!("Klick in eine Lücke, um den Raum zu buchen."),
+        };
         let kopf = div().flex().flex_none().pl(px(name)).pb(px(4.)).children((0..stunden).map(|h| {
             // Zwei Ziffern brauchen Luft, sonst steht nur jede zweite Stunde da.
             let zeigen = breit / stunden as f32 >= 22. || h % 2 == 0;
@@ -1371,9 +1542,7 @@ impl KalenderSeite {
                             }),
                     )
             }))
-            .child(
-                satz("raumhilfe", t!("Klick in eine Lücke, um den Raum zu buchen."), SCHRIFT_SECONDARY, s.soft).mt(px(ABSTAND_S)),
-            )
+            .child(satz("raumhilfe", hilfe, SCHRIFT_SECONDARY, s.soft).mt(px(ABSTAND_S)))
             .into_any_element()
     }
 }
@@ -1542,5 +1711,35 @@ mod tests {
         assert_eq!(titelzeilen("Eins zwei drei vier", 30., 2), ["Eins", "zwei drei vier"]);
         assert_eq!(titelzeilen("Bewerbungsgespräch", -9., 0), ["Bewerbungsgespräch"]);
         assert!(titelzeilen("  ", 50., 2).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod raumwahl {
+    use super::*;
+
+    fn raum(i: usize) -> Raum {
+        let info = if i % 2 == 0 { "8 Plätze, Hamburg" } else { "4 Plätze, München" };
+        Raum { name: format!("Raum {i}"), info: info.into(), adresse: format!("raum{i}@firma.example"), an: true }
+    }
+
+    #[test]
+    fn viele_raeume_zur_auswahl() {
+        let wenige: Vec<_> = (0..RAEUME).map(raum).collect();
+        let (da, alle) = raeume_waehlen(wenige);
+        assert_eq!((da.len(), alle.len()), (RAEUME, 0));
+        let alle: Vec<_> = (0..3000).map(raum).collect();
+        let namen = |r: &[Raum]| r.iter().map(|r| r.name.clone()).collect::<Vec<_>>();
+        // Was es nicht mehr gibt, fällt weg.
+        assert_eq!(
+            namen(&gewaehlt(&alle, "Raum7@firma.example\nweg@firma.example\nraum2@firma.example\n")),
+            ["Raum 7", "Raum 2"]
+        );
+        let viele: String = alle.iter().map(|r| r.adresse.clone() + "\n").collect();
+        assert_eq!(gewaehlt(&alle, &viele).len(), RAEUME);
+        assert!(raumsuche(&alle, "  ").is_empty());
+        assert_eq!(raumsuche(&alle, "2998 hamb")[0].name, "Raum 2998");
+        assert!(raumsuche(&alle, "2998 münchen").is_empty());
+        assert_eq!(raumsuche(&alle, "raum").len(), RAUMTREFFER + 1);
     }
 }

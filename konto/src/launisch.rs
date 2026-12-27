@@ -145,6 +145,9 @@ impl<S: Server> Server for Launisch<S> {
         self.laune()?;
         self.innen.belegt(raum, von, bis)
     }
+    fn raeume_je_frage(&self) -> usize {
+        self.innen.raeume_je_frage()
+    }
     fn zeiten(&mut self, adresse: &str, von: Datum, bis: Datum) -> Erg<Vec<Zeitraum>> {
         self.laune()?;
         self.innen.zeiten(adresse, von, bis)

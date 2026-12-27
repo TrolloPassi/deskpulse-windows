@@ -185,6 +185,10 @@ impl Formular {
         e.read(cx).value().trim().to_string()
     }
 
+    pub(super) fn raumadressen(&self) -> Vec<String> {
+        self.raeume.iter().map(|w| w.adresse.clone()).collect()
+    }
+
     /// Alles, was jemand eintragen kann, zum Vergleichen.
     fn inhalt(&self, cx: &App) -> String {
         let felder =
@@ -482,6 +486,7 @@ impl KalenderSeite {
         let mut f = f;
         f.zeiten.retain(|_, z| z.2.is_some());
         self.formular = Some(f);
+        self.raeume_vom_formular();
         self.nach_zeiten_sehen(cx);
         cx.notify();
     }
@@ -861,6 +866,7 @@ impl KalenderSeite {
         if let Some(f) = &mut self.formular {
             f.anfang = f.inhalt(cx);
         }
+        self.raeume_vom_formular();
         self.nach_zeiten_sehen(cx);
         cx.notify();
     }
@@ -1008,7 +1014,7 @@ impl KalenderSeite {
     }
 
     /// Der Raum kommt dazu oder fällt weg, auch im Ort.
-    fn raum_umschalten(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn raum_umschalten(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(f), Some(r)) = (&mut self.formular, self.buch.raeume.get(i)) else { return };
         let ort = Formular::wert(&f.ort, cx);
         let mut teile: Vec<&str> = ort.split(';').map(str::trim).filter(|t| !t.is_empty() && *t != r.name).collect();
@@ -1737,7 +1743,7 @@ impl KalenderSeite {
         }
         let d = self.leute_zeigen(d, f, zeit, s, window, cx).children(self.freie_zeiten_zeigen(f, zeit, s, cx));
         let d = d.child(feld(t!("Ort"), &f.ort, window, cx).flex_none());
-        let d = self.raeume_zeigen(d, f, zeit, s, cx);
+        let d = self.raeume_zeigen(d.children(self.raumsuche_zeigen(1, s, window, cx)), f, zeit, s, cx);
         let text_an = f.text.focus_handle(cx).is_focused(window);
         let (erinnerungen, lagen) = wahlen();
         let d = d

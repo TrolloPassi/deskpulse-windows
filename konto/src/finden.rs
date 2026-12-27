@@ -76,6 +76,10 @@ fn fragen(l: &mut dyn Leitung, pfad: &str, adresse: &str) -> Erg<(String, Vec<Ge
         return Err(Fehler::Antwort(format!("Autodiscover, Status {}", a.status)));
     }
     let k = Knoten::lesen(&a.text)?;
+    // Schon umgezogen: Der eigene Server verweist auf die Adresse in der Cloud.
+    if k.alle("RedirectAddr").iter().any(|r| r.text.trim().to_ascii_lowercase().ends_with(".onmicrosoft.com")) {
+        return Err(Fehler::Fehlt(t!("Dein Postfach liegt bei Microsoft 365. Das kann DeskPulse noch nicht.").into()));
+    }
     let protokolle = k.alle("Protocol");
     // EXCH ist die Adresse im Haus, EXPR die von außen.
     ["EXCH", "EXPR"]
@@ -118,7 +122,9 @@ mod tests {
         let (aussen, innen) =
             (p("EXPR", "https://aussen.example/EWS/Exchange.asmx"), p("EXCH", "https://innen.example/EWS/Exchange.asmx"));
         let andere = "<AlternativeMailbox><Type>Delegate</Type><DisplayName>Support</DisplayName><SmtpAddress>support@firma.example</SmtpAddress></AlternativeMailbox><AlternativeMailbox><Type>Archive</Type><SmtpAddress>a@firma.example</SmtpAddress></AlternativeMailbox><AlternativeMailbox><Type>Delegate</Type><Server>x</Server></AlternativeMailbox>";
-        let texte = [h(format!("{aussen}{innen}{andere}")), h(aussen.clone()), h(p("EXCH", "")), "<html>".into()];
+        let umzug = "<Action>redirectAddr</Action><RedirectAddr>a@firma.mail.onmicrosoft.com</RedirectAddr>";
+        let texte =
+            [h(format!("{aussen}{innen}{andere}")), h(aussen.clone()), h(p("EXCH", "")), h(umzug.into()), "<html>".into()];
         let mut antworten: Vec<_> = texte.iter().map(|t| (200, t.as_str())).collect();
         antworten.push((302, ""));
         let (mut b, g) = Band::neu(&antworten);
@@ -128,6 +134,7 @@ mod tests {
         assert_eq!(geteilt, [Geteilt { name: "Support".into(), adresse: "support@firma.example".into() }]);
         assert_eq!(f().unwrap().0, "https://aussen.example/EWS/Exchange.asmx");
         assert!(matches!(f(), Err(Fehler::Fehlt(_))));
+        assert!(matches!(f(), Err(Fehler::Fehlt(t)) if t.contains("Microsoft 365")));
         assert!(f().is_err() && f().is_err());
         assert!(g.borrow()[0].contains("a&amp;b@firma.example"));
     }

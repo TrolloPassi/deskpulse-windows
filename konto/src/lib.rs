@@ -217,7 +217,7 @@ pub struct Eintrag {
     pub erinnerung: Option<u32>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Raum {
     pub id: String,
     pub name: String,
@@ -401,6 +401,14 @@ pub trait Server {
     fn personen(&mut self, text: &str) -> Erg<Vec<Person>>;
     /// Wann ein Raum belegt ist und wofür. Der Text ist leer, wenn der Server ihn nicht nennt oder der Termin privat ist.
     fn belegt(&mut self, raum: &Raum, von: Datum, bis: Datum) -> Erg<Vec<(Spanne, String)>>;
+    /// So viele Räume beantwortet der Server mit einer einzigen Frage.
+    fn raeume_je_frage(&self) -> usize {
+        1
+    }
+    /// Wie `belegt`, für mehrere Räume in ihrer Reihenfolge.
+    fn belegt_viele(&mut self, raeume: &[Raum], von: Datum, bis: Datum) -> Vec<Erg<Vec<(Spanne, String)>>> {
+        raeume.iter().map(|r| self.belegt(r, von, bis)).collect()
+    }
     /// Wann jemand aus der Firma beschäftigt ist. Nur die Zeiten, `bis` gehört nicht mehr dazu.
     fn zeiten(&mut self, _adresse: &str, _von: Datum, _bis: Datum) -> Erg<Vec<Zeitraum>> {
         Err(Fehler::Fehlt(t!("Dieser Server zeigt nicht, wer frei ist.").into()))

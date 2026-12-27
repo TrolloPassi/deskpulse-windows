@@ -185,6 +185,24 @@ impl Buch {
         }
     }
 
+    /// Wer schon da ist, kommt nicht noch einmal.
+    pub fn raum_dazu(&mut self, r: Raum) {
+        if !self.raeume.iter().any(|x| x.name == r.name) {
+            self.raeume.push(r);
+        }
+    }
+
+    pub fn raum_weg(&mut self, i: usize) {
+        if i >= self.raeume.len() {
+            return;
+        }
+        let r = self.raeume.remove(i);
+        self.termine.retain(|t| t.kalender != BELEGUNG || t.ort != r.name);
+        // Die dahinter rücken auf.
+        let neu = |n: usize| if n > i { n - 1 } else { n };
+        self.gefragt = self.gefragt.drain().filter(|((n, _), _)| *n != i).map(|((n, m), g)| ((neu(n), m), g)).collect();
+    }
+
     /// Mit einem Server nur, was im eigenen Kalender steht, auch wenn er ausgeschaltet ist.
     pub fn meine(&self, tag: Datum) -> Vec<&Termin> {
         if !self.vom_server {
@@ -463,6 +481,15 @@ mod tests {
         b.monat_setzen(monat, vec![]);
         assert!(b.am(demo::HEUTE).is_empty());
         assert_eq!(b.im_raum(&raum("Elbe groß"), demo::HEUTE).len(), 2);
+        // Geht einer weg, bleibt vom nächsten alles bekannt.
+        b.raum_weg(0);
+        assert_eq!((b.raeume.len(), b.stand(0, demo::HEUTE)), (1, Stand::Bekannt));
+        assert_eq!(b.im_raum(&raum("Elbe groß"), demo::HEUTE).len(), 2);
+        b.raum_dazu(raum("Elbe groß"));
+        b.raum_dazu(raum("Alster"));
+        assert_eq!((b.raeume.len(), b.stand(1, demo::HEUTE)), (2, Stand::Laedt));
+        b.raum_weg(0);
+        assert!(b.im_raum(&raum("Elbe groß"), demo::HEUTE).is_empty());
     }
 
     #[test]

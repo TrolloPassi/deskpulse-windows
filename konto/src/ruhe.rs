@@ -3,7 +3,10 @@
 
 use std::{
     hash::{BuildHasher, RandomState},
-    sync::{Mutex, PoisonError},
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
     time::{Duration, Instant},
 };
 
@@ -42,6 +45,17 @@ pub fn irgendwann(bis: Duration) -> Duration {
 /// Mindestens `d`, höchstens doppelt so lang.
 pub fn gestreut(d: Duration) -> Duration {
     d + irgendwann(d)
+}
+
+static MELDET: AtomicBool = AtomicBool::new(false);
+
+/// Der Server sagt gerade von selbst, wenn sich im Postfach etwas tut. Dann muss niemand ständig nachfragen.
+pub fn meldet() -> bool {
+    MELDET.load(Relaxed)
+}
+
+pub(crate) fn meldet_jetzt(an: bool) {
+    MELDET.store(an, Relaxed);
 }
 
 /// Die Pause vor einem neuen Versuch, um den niemand gebeten hat.

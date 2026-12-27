@@ -23,6 +23,8 @@ def einer(exe, nr, schritte, grenze, ordner):
     wahl += ["--bereich", str(2 + nr // 6 % 5)] + (["--mail", str(nr % 4 + 1)] if nr % 2 else [])
     # Jeder Dritte hat einen Server ohne Launen, damit auch der gute Weg oft genug drankommt.
     launen = [] if nr % 3 == 0 else ["--launen", str(nr)]
+    # Und manche arbeiten in einer sehr großen Firma.
+    launen += ["--raeume", "3000"] if nr % 4 == 2 else []
     p = subprocess.Popen([exe, "--nutzer", str(nr), "--schritte", str(schritte), "--ausgabe", aus, *wahl, *launen],
                          stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
     try:

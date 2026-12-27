@@ -199,6 +199,9 @@ impl Schalter {
                 "--faellt" => s.faellt = Some(wert().into()),
                 "--ohne-netz" => (s.echt, s.erfunden, s.weg) = (true, true, true),
                 "--lager" => s.lager = Some(PathBuf::from(wert())),
+                "--raeume" => {
+                    deskpulse_konto::probe::RAEUME.store(wert().parse().unwrap_or(0), std::sync::atomic::Ordering::Relaxed)
+                }
                 "--launen" => s.launen = wert().parse().ok(),
                 "--zoom" => s.zoom = wert().parse().ok(),
                 "--groesse" => s.groesse = wert().split_once('x').and_then(|(b, h)| Some((b.parse().ok()?, h.parse().ok()?))),
@@ -299,6 +302,7 @@ impl Fenster {
             // Neues meldet der Server selbst. Trotzdem alle zwei Minuten nachsehen: Buchungen von
             // anderen in den Räumen meldet er nicht, und nicht jeder Server meldet überhaupt etwas.
             let takt = cx.spawn(async move |this, cx| {
+                let mut runde = 0u32;
                 loop {
                     let warten = deskpulse_konto::ruhe::gestreut(Duration::from_secs(90));
                     cx.background_executor().timer(warten).await;
@@ -306,11 +310,19 @@ impl Fenster {
                     if !deskpulse_konto::ruhe::rest().is_zero() {
                         continue;
                     }
+                    runde += 1;
+                    // Meldet der Server Neues von selbst, reicht das Ganze jedes vierte Mal, und Räume nur,
+                    // solange jemand hinsieht. In einer großen Firma fragen sonst zehntausende PCs ins Leere.
+                    let ganz = !deskpulse_konto::ruhe::meldet() || runde % 4 == 0;
                     let da = this.update(cx, |this, cx| {
-                        this.mail.update(cx, |m, cx| {
-                            m.nachsehen(cx);
-                            m.verbinden_leise();
-                        });
+                        this.mail.update(cx, |m, _| m.verbinden_leise());
+                        if !ganz {
+                            if cx.active_window().is_some() {
+                                this.kalender.update(cx, |k, _| k.nachsehen());
+                            }
+                            return;
+                        }
+                        this.mail.update(cx, |m, cx| m.nachsehen(cx));
                         this.posteingang_nachsehen(cx);
                         this.kalender.update(cx, |k, _| k.nachsehen());
                         // Die automatische Antwort stellt jemand vielleicht in Outlook um.
@@ -674,17 +686,19 @@ impl Fenster {
                 let p = Postfach::vom_server(konten, ordner, zahlen, zeit::heute(zeit::windows_zone));
                 let aus = kalender::raeume_aus();
                 // Die Belegung hängt am Namen, darum darf es jeden nur einmal geben.
-                let namen: Vec<String> = raeume.iter().map(|r| r.name.clone()).collect();
+                let mut namen: std::collections::HashMap<String, usize> = Default::default();
+                raeume.iter().for_each(|r| *namen.entry(r.name.clone()).or_default() += 1);
                 let raeume = raeume
                     .into_iter()
                     .map(|mut r| {
-                        if namen.iter().filter(|n| **n == r.name).count() > 1 {
+                        if namen.get(&r.name).is_some_and(|n| *n > 1) {
                             r.name = format!("{} ({})", r.name, r.adresse);
                         }
                         r
                     })
                     .map(|r| Raum { an: !aus.contains(&r.name), name: r.name, info: r.info, adresse: r.adresse })
                     .collect();
+                let (raeume, alle_raeume) = kalender::raeume_waehlen(raeume);
                 let mut buch = Buch::vom_server(kalender, raeume);
                 // Wer schon als geteiltes Postfach dasteht, kommt nicht noch einmal.
                 dazu.into_iter().for_each(|a| buch.kalender_dazu(Kalender::fremd(a.clone(), a, true)));
@@ -695,7 +709,7 @@ impl Fenster {
                 });
                 self.kalender.update(cx, |k, cx| {
                     k.eigene = eigene;
-                    k.verbunden(buch, cx);
+                    k.verbunden(buch, alle_raeume, cx);
                 });
             }
             Nachricht::Getrennt(f) => {
@@ -776,7 +790,7 @@ impl Fenster {
                 }
                 e => self.kalender.update(cx, |k, cx| k.ergebnis(e, cx)),
             },
-            Nachricht::Belegt(raum, monat, z, netz) => self.kalender.update(cx, |k, cx| k.belegung_da(raum, monat, z, netz, cx)),
+            Nachricht::Belegt(raum, monat, z, netz) => self.kalender.update(cx, |k, cx| k.belegung_da(&raum, monat, z, netz, cx)),
         }
         // Wartete das Schließen nur noch darauf, geht die App jetzt zu.
         if let Some(gut) = geaendert

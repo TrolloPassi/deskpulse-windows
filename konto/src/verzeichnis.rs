@@ -6,7 +6,8 @@ use deskpulse_kern::{t, tf};
 use std::ptr::{null, null_mut};
 use windows::{
     Win32::{
-        Networking::Ldap::*,
+        NetworkManagement::NetManagement::NetApiBufferFree,
+        Networking::{ActiveDirectory::DsGetSiteNameW, Ldap::*},
         Security::Authentication::Identity::{GetUserNameExW, NameFullyQualifiedDN},
     },
     core::{HSTRING, PCWSTR, PWSTR},
@@ -70,6 +71,45 @@ fn personenfilter(text: &str) -> String {
     format!("(&(objectCategory=person){SICHTBAR}(!{RAUM}){worte})")
 }
 
+/// Wie der Standort dieses PCs in der Domäne heißt. Leer, wenn er keinen hat.
+fn standort() -> String {
+    let mut name = PWSTR::null();
+    // SAFETY: Windows legt den Text an. Er endet mit 0, wird kopiert und danach genau einmal freigegeben.
+    unsafe {
+        if DsGetSiteNameW(PCWSTR::null(), &mut name) != 0 || name.is_null() {
+            return String::new();
+        }
+        let s = name.to_string().unwrap_or_default();
+        NetApiBufferFree(Some(name.0.cast_const().cast()));
+        s
+    }
+}
+
+/// Je Eintrag Adressen und Stichwörter. Zuerst die Server vom eigenen Standort, dann die ohne, dann die von anderswo.
+/// Sonst fragte ein PC in München womöglich einen Server in Übersee.
+fn nach_standort(mut da: Vec<Vec<Vec<String>>>, hier: &str) -> Vec<String> {
+    da.sort_by_cached_key(|e| {
+        let orte: Vec<&str> = e
+            .get(1)
+            .into_iter()
+            .flatten()
+            .filter_map(|w| w.split_once('=').filter(|(k, _)| k.eq_ignore_ascii_case("Site")).map(|(_, o)| o))
+            .collect();
+        match orte.iter().any(|o| !hier.is_empty() && o.eq_ignore_ascii_case(hier)) {
+            true => 0,
+            false if orte.is_empty() => 1,
+            false => 2,
+        }
+    });
+    let mut aus: Vec<String> = Vec::new();
+    for url in da.into_iter().filter_map(|e| e.into_iter().next()).flatten() {
+        if !aus.contains(&url) {
+            aus.push(url);
+        }
+    }
+    aus
+}
+
 impl Verzeichnis {
     pub fn oeffnen() -> Erg<Self> {
         let keins = || Fehler::Fehlt(t!("Dieser PC erreicht keine Firmen-Domäne.").into());
@@ -102,6 +142,11 @@ impl Verzeichnis {
         let mut w = w.into_iter().next().ok_or_else(keins)?.into_iter().map(|w| w.into_iter().next().unwrap_or_default());
         (v.wurzel, v.einstellungen) = (w.next().unwrap_or_default(), w.next().unwrap_or_default());
         Ok(v)
+    }
+
+    /// Wie die Domäne heißt.
+    pub(crate) fn firma(&self) -> &str {
+        &self.wurzel
     }
 
     /// Je Treffer die Werte aller gefragten Felder.
@@ -185,21 +230,67 @@ impl Verzeichnis {
     /// Wo Exchange seine Auskunft gibt. Outlook sucht im Firmennetz genauso.
     pub fn auskunft(&self) -> Erg<Vec<String>> {
         let filter = "(&(objectClass=serviceConnectionPoint)(keywords=77378F46-2C66-4aa9-A6A6-3E7A48B19596))";
-        let mut aus: Vec<String> = Vec::new();
-        for url in
-            self.suchen(&self.einstellungen, true, filter, &["serviceBindingInformation"], 50)?.into_iter().flatten().flatten()
-        {
-            if !aus.contains(&url) {
-                aus.push(url);
+        let da = self.suchen(&self.einstellungen, true, filter, &["serviceBindingInformation", "keywords"], 500)?;
+        Ok(nach_standort(da, &standort()))
+    }
+
+    /// Je Seite holt es so viele, mehr gibt eine Domäne von sich aus nicht auf einmal her.
+    fn seiten(&self, filter: &str, felder: &[&str], hoechstens: usize) -> Erg<Vec<Vec<Vec<String>>>> {
+        const SEITE: u32 = 500;
+        let (basis, filter) = (HSTRING::from(&self.wurzel), HSTRING::from(filter));
+        let felder: Vec<HSTRING> = felder.iter().map(|f| HSTRING::from(*f)).collect();
+        let zeiger: Vec<*const u16> = felder.iter().map(|f| f.as_ptr()).chain([null()]).collect();
+        let mut frist = LDAP_TIMEVAL { tv_sec: 15, tv_usec: 0 };
+        let mut aus = Vec::new();
+        // SAFETY: Texte und Liste enden mit 0 und leben bis zum Ende. Jede Antwort und die Suche selbst
+        // werden genau einmal freigegeben, auch bei einem Fehler.
+        unsafe {
+            let suche = ldap_search_init_pageW(
+                self.ld,
+                &basis,
+                LDAP_SCOPE_SUBTREE,
+                &filter,
+                zeiger.as_ptr(),
+                0,
+                null_mut(),
+                null_mut(),
+                15,
+                0,
+                null_mut(),
+            );
+            if suche.0 == 0 {
+                return Err(Fehler::Netz(t!("Das Adressbuch antwortet nicht.").into()));
             }
+            let fertig = loop {
+                let (mut zahl, mut antwort) = (0, null_mut());
+                let r = ldap_get_next_page_s(self.ld, suche, &mut frist, SEITE, &mut zahl, &mut antwort);
+                if r == LDAP_SUCCESS.0 as u32 && !antwort.is_null() {
+                    let mut e = ldap_first_entry(self.ld, antwort);
+                    while !e.is_null() {
+                        aus.push(felder.iter().map(|f| self.werte(e, f)).collect());
+                        e = ldap_next_entry(self.ld, e);
+                    }
+                }
+                if !antwort.is_null() {
+                    ldap_msgfree(antwort);
+                }
+                match r {
+                    r if r == LDAP_SUCCESS.0 as u32 && aus.len() < hoechstens => {}
+                    r if r == LDAP_SUCCESS.0 as u32 || r == LDAP_NO_RESULTS_RETURNED.0 as u32 => break Ok(()),
+                    r => break Err(Fehler::Netz(tf!("Das Adressbuch meldet Fehler {r}."; r))),
+                }
+            };
+            ldap_search_abandon_page(self.ld, suche);
+            fertig.map(|()| aus)
         }
-        Ok(aus)
     }
 
     pub fn raeume(&self) -> Erg<Vec<Raum>> {
+        let filter = format!("(&{SICHTBAR}{RAUM})");
         let felder = ["mail", "displayName", "msExchResourceCapacity", "physicalDeliveryOfficeName"];
-        let mut aus: Vec<Raum> = self
-            .suchen(&self.wurzel, true, &format!("(&{SICHTBAR}{RAUM})"), &felder, 900)?
+        // Kennt der Server keine Seiten, sind die ersten neunhundert besser als nichts.
+        let da = self.seiten(&filter, &felder, 20_000).or_else(|_| self.suchen(&self.wurzel, true, &filter, &felder, 900))?;
+        let mut aus: Vec<Raum> = da
             .into_iter()
             .map(|w| {
                 let mut w = w.into_iter().map(|w| w.into_iter().next().unwrap_or_default());
@@ -249,6 +340,24 @@ impl Drop for Verzeichnis {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn eigener_standort_zuerst() {
+        let e = |url: &str, w: &[&str]| vec![vec![url.to_string()], w.iter().map(|w| w.to_string()).collect::<Vec<_>>()];
+        let da = || {
+            vec![
+                e("https://fern.example/a", &["77378F46", "Site=Uebersee"]),
+                e("https://ohne.example/a", &["77378F46"]),
+                e("https://hier.example/a", &["site=muenchen", "77378F46"]),
+                e("https://hier.example/a", &["Site=Uebersee", "Site=Muenchen"]),
+            ]
+        };
+        let (fern, ohne, hier) = ("https://fern.example/a", "https://ohne.example/a", "https://hier.example/a");
+        assert_eq!(nach_standort(da(), "Muenchen"), [hier, ohne, fern]);
+        assert_eq!(nach_standort(da(), ""), [ohne, fern, hier]);
+        // Auf einem PC ohne Domäne stürzt nichts ab.
+        standort();
+    }
 
     #[test]
     fn eingaben_bleiben_text() {

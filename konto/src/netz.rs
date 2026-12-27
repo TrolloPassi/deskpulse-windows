@@ -226,7 +226,7 @@ pub(crate) fn fehler(e: Error) -> Fehler {
         ERROR_WINHTTP_NAME_NOT_RESOLVED => Fehler::Netz(t!("Diesen Server gibt es nicht.").into()),
         ERROR_WINHTTP_CANNOT_CONNECT => Fehler::Netz(t!("Der Server nimmt keine Verbindung an.").into()),
         ERROR_WINHTTP_TIMEOUT => Fehler::Netz(t!("Der Server antwortet nicht.").into()),
-        ERROR_WINHTTP_CONNECTION_ERROR => Fehler::Netz("Die Verbindung brach ab.".into()),
+        ERROR_WINHTTP_CONNECTION_ERROR => Fehler::Netz(t!("Die Verbindung brach ab.").into()),
         ERROR_WINHTTP_SECURE_FAILURE => Fehler::Unsicher(t!("Windows vertraut dem Zertifikat des Servers nicht.").into()),
         ERROR_WINHTTP_LOGIN_FAILURE => Fehler::Anmeldung,
         n => Fehler::Netz(tf!("Windows meldet Fehler {n}."; n)),
@@ -409,6 +409,9 @@ impl WinHttp {
             if status != 401 {
                 self.verfahren = Some(v);
             }
+        }
+        if status == 407 {
+            return Err(Fehler::Netz(t!("Der Proxy der Firma verlangt eine Anmeldung.").into()));
         }
         // Kein zweiter Versuch mit demselben Passwort, der könnte nur das Konto sperren.
         if status == 401 {
