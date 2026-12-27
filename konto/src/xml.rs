@@ -26,12 +26,12 @@ impl Knoten {
         let mut r = Reader::from_str(text);
         let mut stapel = vec![Self::default()];
         let neu = |e: &quick_xml::events::BytesStart| -> Erg<Self> {
-            let mut k = Self { name: String::from_utf8_lossy(e.local_name().as_ref()).into_owned(), ..Self::default() };
+            let mut k = Self { name: e.local_name().as_ref().to_owned(), ..Self::default() };
             for a in e.attributes() {
                 let a = a.map_err(kaputt)?;
-                let wert = String::from_utf8_lossy(&a.value).into_owned();
+                let wert = a.value.into_owned();
                 let wert = quick_xml::escape::unescape(&wert).map(|w| w.into_owned()).unwrap_or(wert);
-                k.attribute.push((String::from_utf8_lossy(a.key.local_name().as_ref()).into_owned(), wert));
+                k.attribute.push((a.key.local_name().as_ref().to_owned(), wert));
             }
             Ok(k)
         };
@@ -57,13 +57,13 @@ impl Knoten {
                     let k = stapel.pop().ok_or_else(|| kaputt(()))?;
                     stapel.last_mut().ok_or_else(|| kaputt(()))?.kinder.push(k);
                 }
-                Event::Text(t) => oben.text.push_str(&t.decode().map_err(kaputt)?),
-                Event::CData(t) => oben.text.push_str(&t.decode().map_err(kaputt)?),
+                Event::Text(t) => oben.text.push_str(&t),
+                Event::CData(t) => oben.text.push_str(&t),
                 Event::GeneralRef(g) => match g.resolve_char_ref() {
                     Ok(Some(c)) if !c.is_control() || matches!(c, '\t' | '\n' | '\r') => oben.text.push(c),
                     // Zeichen, die es in XML nicht geben darf, schickt Exchange trotzdem. Sie fallen weg.
                     Ok(Some(_)) | Err(_) => {}
-                    Ok(None) => oben.text.push_str(match &*g.decode().map_err(kaputt)? {
+                    Ok(None) => oben.text.push_str(match &*g {
                         "amp" => "&",
                         "lt" => "<",
                         "gt" => ">",
