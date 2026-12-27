@@ -3,6 +3,7 @@
 //! Mit `--echt` ist es das eigene Postfach auf Exchange.
 
 mod abwesend;
+mod angefangen;
 mod aufgaben;
 mod datei;
 mod draussen;
@@ -231,6 +232,9 @@ impl Schalter {
     }
 }
 
+/// Vergeht zwischen zwei Blicken auf die Uhr so viel Zeit, war der PC zugeklappt.
+const SCHLAF: Duration = Duration::from_secs(90);
+
 struct Fenster {
     bereich: usize,
     start: Entity<Start>,
@@ -322,13 +326,7 @@ impl Fenster {
                             }
                             return;
                         }
-                        this.mail.update(cx, |m, cx| m.nachsehen(cx));
-                        this.posteingang_nachsehen(cx);
-                        this.kalender.update(cx, |k, _| k.nachsehen());
-                        // Die automatische Antwort stellt jemand vielleicht in Outlook um.
-                        if let Some(d) = &this.draht {
-                            d.holen(Auftrag::Abwesend(None));
-                        }
+                        this.alles_nachsehen(cx);
                         protokoll::aufraeumen();
                     });
                     if da.is_err() {
@@ -339,8 +337,19 @@ impl Fenster {
             // Die Startseite zählt Minuten, und vor Terminen kommt ein Hinweis.
             let uhr = cx.spawn(async move |this, cx| {
                 loop {
+                    let vorher = std::time::SystemTime::now();
                     cx.background_executor().timer(Duration::from_secs(20)).await;
-                    if this.update(cx, |this, cx| this.start_auffrischen(cx)).is_err() {
+                    // Der PC hat geschlafen. Die offene Leitung zum Server ist tot, das merkt sie erst nach Minuten.
+                    let geschlafen = vorher.elapsed().is_ok_and(|d| d > SCHLAF);
+                    let da = this.update(cx, |this, cx| {
+                        this.start_auffrischen(cx);
+                        this.mail.update(cx, |m, cx| m.angefangenes_sichern(cx));
+                        if geschlafen {
+                            this.mail.update(cx, |m, _| m.verbinden_leise());
+                            this.alles_nachsehen(cx);
+                        }
+                    });
+                    if da.is_err() {
                         break;
                     }
                 }
@@ -373,6 +382,15 @@ impl Fenster {
         let datei = schalter.einstellungsdatei();
         if let Some(d) = datei.as_ref().filter(|_| netz) {
             start.update(cx, |s, _| s.spaeter_in(d.with_file_name("spaeter.json")));
+        }
+        // Mit erfundenem Server nur neben dessen Mails, nie bei den echten.
+        let angefangen = match &schalter.lager {
+            Some(ort) if schalter.erfunden => Some(ort.with_extension("angefangen")),
+            _ if schalter.nutzer.is_some() => system::ordner().map(|o| o.join("angefangen")),
+            _ => datei.as_ref().filter(|_| netz).map(|d| d.with_file_name("angefangen")),
+        };
+        if let Some(d) = angefangen {
+            mail.update(cx, |m, _| m.sichern_in(d));
         }
         let gemeldet = datei.as_ref().filter(|_| netz).map(|d| d.with_file_name("gemeldet.json"));
         let mut melder = Melder::default();
@@ -573,7 +591,11 @@ impl Fenster {
     }
 
     fn mail_darf_zu(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let gut = self.mail.update(cx, |m, cx| m.darf_zu(window, cx));
+        let gut = self.mail.update(cx, |m, cx| {
+            let gut = m.darf_zu(window, cx);
+            m.angefangenes_sichern(cx);
+            gut
+        });
         if !gut {
             // Warum das Fenster noch da ist, steht bei den Mails.
             if self.bereich != 1 {
@@ -768,7 +790,10 @@ impl Fenster {
             Nachricht::Anhang(h, erg) => self.mail.update(cx, |m, cx| m.anhang_da(h, erg, cx)),
             Nachricht::Hinaus(nummer, senden, erg) => {
                 let schief = senden && erg.is_err();
-                self.mail.update(cx, |m, cx| m.hinaus_da(nummer, senden, erg, cx));
+                self.mail.update(cx, |m, cx| {
+                    m.hinaus_da(nummer, senden, erg, cx);
+                    m.angefangenes_sichern(cx);
+                });
                 // Wer woanders arbeitet, hält sie sonst für verschickt.
                 if schief && (self.bereich != 1 || cx.active_window().is_none()) {
                     if let Some(h) = &self.hinweise {
@@ -800,6 +825,16 @@ impl Fenster {
             cx.quit();
         }
         self.start_auffrischen(cx);
+    }
+
+    fn alles_nachsehen(&mut self, cx: &mut Context<Self>) {
+        self.mail.update(cx, |m, cx| m.nachsehen(cx));
+        self.posteingang_nachsehen(cx);
+        self.kalender.update(cx, |k, _| k.nachsehen());
+        // Die automatische Antwort stellt jemand vielleicht in Outlook um.
+        if let Some(d) = &self.draht {
+            d.holen(Auftrag::Abwesend(None));
+        }
     }
 
     /// Steht ein anderer Ordner offen, erführe die App von neuen Mails sonst nur die Zahl.

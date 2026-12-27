@@ -97,6 +97,8 @@ pub struct Lager {
     stand: Stand,
     /// Wann die Liste eines Ordners zuletzt ganz gelesen war.
     gelesen: HashMap<String, Instant>,
+    /// Immer `PLATZ`, nur die Tests haben weniger.
+    platz: u64,
 }
 
 /// Ein Vergleich mit dem Server, Stück für Stück. Dazwischen kommt dran, worauf jemand wartet.
@@ -169,6 +171,23 @@ fn lesen<T: DeserializeOwned>(datei: &Path) -> io::Result<T> {
     Ok(serde_json::from_slice(&dpapi(&ablage::lesen(datei)?, false)?)?)
 }
 
+/// Eine einzelne Datei, die nur dieses Windows-Konto lesen kann. Sie übersteht auch einen Stromausfall.
+pub fn geheim_sichern<T: Serialize>(datei: &Path, wert: &T) -> io::Result<()> {
+    if let Some(ordner) = datei.parent() {
+        fs::create_dir_all(ordner)?;
+    }
+    let daneben = datei.with_extension("neu");
+    let mut f = fs::File::create(&daneben)?;
+    io::Write::write_all(&mut f, &dpapi(&serde_json::to_vec(wert)?, true)?)?;
+    f.sync_all()?;
+    drop(f);
+    ablage::umbenennen(&daneben, datei)
+}
+
+pub fn geheim_lesen<T: DeserializeOwned>(datei: &Path) -> io::Result<T> {
+    lesen(datei)
+}
+
 /// Alle Räume der Firma. Sie ändern sich selten, und jede Frage danach kostet die Domäne viel.
 #[derive(Serialize, Deserialize)]
 struct Raumliste {
@@ -220,11 +239,11 @@ impl Lager {
             Err(e) => return Err(platte(&e)),
         };
         let leer = stand.is_none();
-        let mut l = Self { ort: ort.into(), stand: stand.unwrap_or_default(), gelesen: HashMap::new() };
+        let mut l = Self { ort: ort.into(), stand: stand.unwrap_or_default(), gelesen: HashMap::new(), platz: PLATZ };
         if leer {
             l.leeren()?;
         } else {
-            l.aufraeumen();
+            l.aufraeumen()?;
         }
         Ok(l)
     }
@@ -237,15 +256,55 @@ impl Lager {
         }
     }
 
-    /// Ging die App mittendrin zu, liegen Dateien da, die im Verzeichnis fehlen.
-    fn aufraeumen(&self) {
-        let da: HashSet<String> = self.stand.mails.values().filter_map(|p| p.datei).map(|(n, _)| n.to_string()).collect();
-        for d in fs::read_dir(&self.ort).into_iter().flatten().flatten() {
-            let name = d.file_name().to_string_lossy().into_owned();
-            if name != VERZEICHNIS && !da.contains(&name) {
-                let _ = fs::remove_file(d.path());
-            }
+    /// Ging die App mittendrin zu, liegen Dateien da, die im Verzeichnis fehlen. Oder andersherum, dann holt sie die wieder.
+    fn aufraeumen(&mut self) -> Erg<()> {
+        let mut da: HashMap<String, PathBuf> = HashMap::new();
+        for d in fs::read_dir(&self.ort).map_err(|e| platte(&e))? {
+            let d = d.map_err(|e| platte(&e))?;
+            da.insert(d.file_name().to_string_lossy().into_owned(), d.path());
         }
+        da.remove(VERZEICHNIS);
+        for p in self.stand.mails.values_mut() {
+            p.datei = p.datei.filter(|(n, _)| da.remove(&n.to_string()).is_some());
+        }
+        for d in da.values() {
+            let _ = fs::remove_file(d);
+        }
+        Ok(())
+    }
+
+    /// Ist es voll, gehen alte Mails für neuere. Nichts geht, wenn hier schon alles neuer ist als diese.
+    fn platz_machen(&mut self, fuer: Zeit, byte: u64) -> bool {
+        if byte == 0 {
+            return true;
+        }
+        let mut alte: Vec<_> = self
+            .stand
+            .mails
+            .values()
+            .filter(|p| p.kopf.eingang < fuer)
+            .filter_map(|p| Some((p.kopf.eingang, p.datei?)))
+            .collect();
+        alte.sort_unstable();
+        let (mut weg, mut summe) = (HashSet::new(), 0);
+        for (_, (n, b)) in alte {
+            if summe >= byte {
+                break;
+            }
+            summe += b;
+            weg.insert(n);
+        }
+        if summe < byte {
+            return false;
+        }
+        for p in self.stand.mails.values_mut() {
+            p.datei = p.datei.filter(|(n, _)| !weg.contains(n));
+        }
+        // Geht die App jetzt zu, fehlt die Datei nur. Das bringt der nächste Start in Ordnung.
+        for n in weg {
+            let _ = fs::remove_file(self.brief(n));
+        }
+        true
     }
 
     fn leeren(&mut self) -> Erg<()> {
@@ -340,8 +399,15 @@ impl Lager {
             }
             return Ok(false);
         };
-        let voll = self.zustand().byte >= PLATZ || frei(&self.ort) < FREI;
-        let Some(id) = fehlen.pop().filter(|_| !voll) else {
+        let naechste = fehlen.pop();
+        let eingang = naechste.as_ref().and_then(|id| self.stand.mails.get(id)).map(|p| p.kopf.eingang);
+        // Ein Stück mehr als nötig, sonst wäre es nach jeder Mail wieder voll.
+        let zu_viel = match self.zustand().byte {
+            b if b >= self.platz => b - self.platz + self.platz / 100 + 1,
+            _ if frei(&self.ort) < FREI => 1,
+            _ => 0,
+        };
+        let Some(id) = naechste.filter(|_| eingang.is_none_or(|z| self.platz_machen(z, zu_viel))) else {
             self.sichern()?;
             return Ok(true);
         };
@@ -632,6 +698,46 @@ mod tests {
         }
         let hier: Vec<_> = l.mails(&id, 0, 5).unwrap().mails.into_iter().map(|k| k.id).collect();
         assert_eq!(hier, dort);
+        Lager::loeschen(&ort).unwrap();
+    }
+
+    #[test]
+    fn neue_mails_haben_vorrang() {
+        let ort = std::env::temp_dir().join(format!("deskpulse-lager-voll-{}", std::process::id()));
+        Lager::loeschen(&ort).unwrap();
+        let heute = Datum::neu(2026, 12, 24).unwrap();
+        let mut server = Probe::neu(heute);
+        let mut l = Lager::oeffnen(&ort).unwrap();
+        ganz(&mut l, &mut server, heute);
+        let alle = l.zustand();
+        // Etwas zu wenig Platz, und die neueste fehlt: Sie muss trotzdem herein, die alten gehen.
+        l.platz = alle.byte / 10 * 9;
+        let da = |l: &Lager| {
+            let mut m: Vec<_> = l.stand.mails.values().filter(|p| !p.unlesbar).map(|p| (p.kopf.eingang, p.datei)).collect();
+            m.sort_unstable();
+            m
+        };
+        let neueste = da(&l).last().unwrap().0;
+        for p in l.stand.mails.values_mut().filter(|p| p.kopf.eingang == neueste) {
+            p.datei = None;
+        }
+        ganz(&mut l, &mut server, heute);
+        let m = da(&l);
+        assert!(m.last().unwrap().1.is_some() && m[0].1.is_none(), "{:?}", l.zustand());
+        let z = l.zustand();
+        assert!(z.byte <= l.platz + l.platz / 10 && z.byte > l.platz / 2 && z.mails == alle.mails, "{z:?}");
+        // Danach ist Ruhe: Es holt keine alten, nur um sie gleich wieder wegzuwerfen.
+        ganz(&mut l, &mut server, heute);
+        assert_eq!(da(&l), m);
+        // Eine verlorene Datei kommt nach dem nächsten Start wieder.
+        let mut l = Lager::oeffnen(&ort).unwrap();
+        assert_eq!(l.zustand().da, z.da);
+        let (nummer, _) = da(&l).last().unwrap().1.unwrap();
+        fs::remove_file(ort.join(nummer.to_string())).unwrap();
+        l = Lager::oeffnen(&ort).unwrap();
+        assert_eq!(l.zustand().da, z.da - 1);
+        ganz(&mut l, &mut server, heute);
+        assert!(l.zustand().da > z.da && da(&l).last().unwrap().1.is_some());
         Lager::loeschen(&ort).unwrap();
     }
 

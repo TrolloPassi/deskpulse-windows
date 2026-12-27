@@ -59,7 +59,7 @@ pub fn fuellen(m: &mut Mail, b: Brief) {
     m.gefaelscht = b.gefaelscht;
     (m.quittung, m.spaeter) = (b.quittung, b.spaeter.map(|z| (z.tag, z.minute)));
     m.antwort_an = b.antwort_an.into_iter().map(|w| Wer { name: zeigbar(&w.name), ..w }).collect();
-    m.anhaenge = b.anhaenge.into_iter().map(|a| Anhang { name: oder(&a.name, "Anhang"), ..a }).collect();
+    m.anhaenge = b.anhaenge.into_iter().map(|a| Anhang { name: oder(&a.name, t!("Anhang")), ..a }).collect();
     m.anhang = !m.anhaenge.is_empty();
 }
 

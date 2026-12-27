@@ -299,14 +299,15 @@ pub enum Ast {
     Ordner(usize),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Antwort {
     Absender,
     Alle,
     Weiter,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Entwurf {
     pub konto: usize,
     /// Die Mail, auf die geantwortet wird.
@@ -602,8 +603,14 @@ impl Postfach {
                     alt.beantwortet = m.beantwortet;
                     alt.unterhaltung.clone_from(&m.unterhaltung);
                     // Ein Entwurf kann inzwischen in Outlook anders heißen.
-                    if alt.betreff != m.betreff {
+                    if alt.betreff != m.betreff || alt.vorschau != m.vorschau {
+                        // Oder anders weitergehen. Den Text holt das nächste Öffnen neu, unter den Augen ändert er sich nicht.
+                        if alt.vorschau != m.vorschau && self.gewaehlt != Some(i) {
+                            alt.inhalt = Inhalt::Fehlt;
+                        }
+                        (alt.tag, alt.uhr) = (m.tag, m.uhr);
                         alt.betreff.clone_from(&m.betreff);
+                        alt.vorschau.clone_from(&m.vorschau);
                         self.suchtext[i] = suchtext(alt);
                     }
                     (alt.gelesen, alt.fahne, alt.kategorien, alt.ordner) = match self.unterwegs.get_mut(&i) {
@@ -2404,6 +2411,9 @@ mod tests {
         p.einordnen(1, vec![m("a", 2, "10:00")], true, true);
         assert_eq!(da(&p), ["a"]);
         assert_eq!(p.mails[2].inhalt, Inhalt::Text("da".into()), "der Text bleibt");
+        // Am Handy weitergeschrieben: Der alte Text darf nicht stehen bleiben.
+        p.einordnen(1, vec![Mail { vorschau: "neu".into(), ..m("a", 1, "11:00") }], true, true);
+        assert_eq!((&p.mails[2].inhalt, p.mails[2].uhr.as_str()), (&Inhalt::Fehlt, "11:00"));
         p.einordnen(1, vec![], true, true);
         assert!(da(&p).is_empty());
     }

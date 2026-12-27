@@ -378,7 +378,7 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
         });
         // Stolpert die App über etwas in einem Ticket, soll sie danach weiterlaufen.
         let da = std::panic::catch_unwind(tun_es).unwrap_or_else(|_| {
-            let grund = "Dabei ging in DeskPulse etwas schief. Sieh nach, ob es trotzdem angekommen ist.";
+            let grund = t!("Dabei ging in DeskPulse etwas schief. Sieh nach, ob es trotzdem angekommen ist.");
             let n = match fuer {
                 Auftrag::Ticket(id) => Some(Nachricht::Ticket(id, Err(grund.into()))),
                 Auftrag::Liste { sicht, folge, ab, bis } => {

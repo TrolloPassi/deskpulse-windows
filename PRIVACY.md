@@ -15,6 +15,7 @@ DeskPulse is a hobby project. There is no DeskPulse server and no DeskPulse acco
 - **Settings** in your Windows user folder.
 - **Passwords and tokens** in Windows Credential Manager.
 - **Mail of the last 6 months,** so you can read it offline. Windows encrypts the files for your account. Turning this off in the settings deletes them.
+- **A mail you are still writing,** so it is not lost if the PC crashes. Encrypted the same way, and deleted once the mail is sent or saved.
 - **A technical log** with function names, times, counts and error types. It contains no names, subjects or search words, is deleted after seven days and can be turned off.
 
 Spell checking happens on your PC.
@@ -33,4 +34,4 @@ Open an [issue](https://github.com/TrolloPassi/deskpulse-windows/issues). For an
 
 ---
 
-**Kurz auf Deutsch:** DeskPulse hat keinen eigenen Server und sammelt nichts. Die App spricht nur mit den Servern und Webseiten, die du einträgst, und fragt einmal am Tag bei GitHub nach einer neuen Fassung. Das lässt sich abschalten. Passwörter liegen in der Anmeldeinformationsverwaltung von Windows, Mails zum Lesen ohne Verbindung verschlüsselt auf deinem PC.
+**Kurz auf Deutsch:** DeskPulse hat keinen eigenen Server und sammelt nichts. Die App spricht nur mit den Servern und Webseiten, die du einträgst, und fragt einmal am Tag bei GitHub nach einer neuen Fassung. Das lässt sich abschalten. Passwörter liegen in der Anmeldeinformationsverwaltung von Windows, Mails zum Lesen ohne Verbindung und angefangene Mails verschlüsselt auf deinem PC.

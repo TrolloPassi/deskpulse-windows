@@ -644,7 +644,7 @@ fn offen_frage(status: &[Wahl]) -> String {
 
 fn datei(v: &Value) -> Datei {
     let name = zeigbar(text(v, "filename"));
-    Datei { id: zahl(v, "id"), name: if name.is_empty() { "Anhang".into() } else { name }, groesse: zahl_da(v, "size") }
+    Datei { id: zahl(v, "id"), name: if name.is_empty() { t!("Anhang").into() } else { name }, groesse: zahl_da(v, "size") }
 }
 
 /// Der Name aus `Jana Weber <jana@firma.example>`.

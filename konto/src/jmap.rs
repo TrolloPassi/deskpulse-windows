@@ -762,7 +762,7 @@ impl Server for Jmap {
                 let name = match text(t, "name") {
                     "" if t["type"] == "message/rfc822" => innen.get(text(t, "blobId")).map_or("Mail.eml", String::as_str),
                     "" if t["type"] == "text/calendar" => "Termin.ics",
-                    "" => "Anhang",
+                    "" => t!("Anhang"),
                     n => n,
                 };
                 let blob = text(t, "blobId");

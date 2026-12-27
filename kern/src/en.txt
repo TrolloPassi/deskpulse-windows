@@ -1620,7 +1620,7 @@ In „{}“	In “{}”
 In eigenem Fenster	In its own window
 Als Anhang weiterleiten	Forward as attachment
 DeskPulse: Fehler	DeskPulse: problem
- Schließt du DeskPulse trotzdem, ist er weg.	 If you close DeskPulse anyway, it's lost.
+ Schließt du DeskPulse trotzdem, geht er beim nächsten Start wieder auf.	 If you close DeskPulse anyway, it opens again next time.
 Wird noch gesichert. Danach schließt DeskPulse von selbst.	Still saving. DeskPulse then closes on its own.
 WebView2 antwortet nicht.	WebView2 isn't responding.
 {} Mails	{} messages
@@ -1931,3 +1931,5 @@ Dein Postfach liegt bei Microsoft 365. Das kann DeskPulse noch nicht.	Your mailb
 Der Proxy der Firma verlangt eine Anmeldung.	Your company's proxy asks for a sign-in.
 Die Verbindung brach ab.	The connection was lost.
 Such unter „Räume gerade“ die Räume, die du brauchst. Dann stehen sie hier.	Find the rooms you need under “Rooms right now”. They will show up here.
+DeskPulse ging zu, bevor diese Mail fertig war. Hattest du sie schon abgeschickt, sieh erst unter „Gesendete Elemente“ nach.	DeskPulse closed before this mail was finished. If you had already sent it, check “Sent Items” first.
+Anhang	Attachment

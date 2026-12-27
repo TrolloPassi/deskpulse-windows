@@ -663,6 +663,9 @@ pub(crate) trait Horcht {
     fn horchen(&mut self, melden: &mut dyn FnMut(Meldung) -> bool) -> Erg<()>;
 }
 
+/// Stand eine Leitung so lange, war mit ihr alles in Ordnung.
+const LANG: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// Hört zu und fängt nach jeder Unterbrechung von vorn an, mit immer längeren Pausen. Nach einem Nein hört sie auf:
 /// Wann es weitergeht, entscheidet, wer auch ein neues Passwort kennt.
 pub(crate) fn wachen<S: Horcht>(
@@ -672,6 +675,7 @@ pub(crate) fn wachen<S: Horcht>(
 ) -> Ende {
     let (mut pause, mut lief) = (5, false);
     loop {
+        let beginn = std::time::Instant::now();
         let (mut stand, mut weiter) = (false, true);
         let r = verbinden().and_then(|mut e| {
             e.horchen(&mut |m| {
@@ -687,6 +691,11 @@ pub(crate) fn wachen<S: Horcht>(
             _ if !weiter => return Ende::Zu,
             Err(Fehler::Anmeldung) => return Ende::Anmeldung { lief },
             Err(Fehler::Fehlt(_) | Fehler::Unsicher(_)) => return Ende::Nein,
+            // Der Server macht regelmäßig Schluss, das ist kein Fehler. Gleich weiter, sonst käme eine Mail in der Pause später.
+            Ok(()) if stand && beginn.elapsed() >= LANG => {
+                pause = 5;
+                warten(0);
+            }
             _ => {
                 pause = if stand { 5 } else { (pause * 2).min(300) };
                 warten(pause);

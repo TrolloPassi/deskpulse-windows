@@ -549,6 +549,8 @@ impl Verbindung {
         for ((s, id), erg) in alle.into_iter().zip(ids).zip(erg) {
             let erg = erg.map(|neu| neu.filter(|n| *n != id && *n != s.id));
             if let Ok(Some(neu)) = &erg {
+                // Der neue gilt ab jetzt. Zeigte er noch von früher woandershin, liefe die Kette im Kreis.
+                self.neue_namen.remove(neu);
                 self.neue_namen.insert(id, neu.clone());
             }
             aus.push((s, erg));

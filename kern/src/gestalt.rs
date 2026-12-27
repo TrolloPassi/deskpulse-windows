@@ -4,7 +4,7 @@
 
 use std::ops::Range;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum Stil {
     Fett,
     Kursiv,
@@ -78,7 +78,7 @@ fn aus_angabe(was: &str, wert: &str) -> Option<Stil> {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Marke {
     pub ort: Range<usize>,
     pub stil: Stil,

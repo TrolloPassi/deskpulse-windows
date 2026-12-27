@@ -4,6 +4,7 @@ use crate::stil::px;
 use crate::{
     Bereich, Zurueck,
     abwesend::AntwortSetzen,
+    angefangen::{Angefangen, Sicherung},
     datei, draussen,
     druck::Heft,
     echt::{Auftrag, Auskunft, Draht, Holen, MAIL_GROESSE, OrdnerTat, Post, RegelTat},
@@ -601,6 +602,9 @@ pub struct MailSeite {
     fokus_zurueck: bool,
     /// Aus Outlook, mit der Nummer ihrer Farbe.
     pub kategorien: Vec<(String, i32)>,
+    /// Was beim letzten Mal nicht mehr zum Server kam. Geht auf, sobald das Postfach da ist.
+    wiedergefunden: Vec<Angefangen>,
+    sicherung: Option<Sicherung>,
     /// Mails als Dateien. Das Formular dafür braucht ein Fenster, das gibt es erst beim Zeichnen.
     anzuhaengen: Vec<PathBuf>,
     entwurf_holt: Option<EntwurfHolt>,
@@ -791,6 +795,8 @@ impl MailSeite {
             neuer_ordner: None,
             fokus_zurueck: false,
             kategorien: vec![],
+            wiedergefunden: vec![],
+            sicherung: None,
             anzuhaengen: vec![],
             entwurf_holt: None,
             antwort_wartet: None,
@@ -2904,6 +2910,56 @@ impl MailSeite {
         cx.notify();
     }
 
+    /// Von jetzt an liegt Angefangenes auch in dieser Datei.
+    pub fn sichern_in(&mut self, datei: PathBuf) {
+        let (s, da) = Sicherung::oeffnen(datei);
+        (self.sicherung, self.wiedergefunden) = (Some(s), da);
+    }
+
+    /// Hält fest, woran gerade jemand schreibt. Ist nichts mehr offen, verschwindet die Datei.
+    pub fn angefangenes_sichern(&mut self, cx: &mut Context<Self>) {
+        if self.sicherung.is_none() {
+            return;
+        }
+        let offen = self.schreiben.iter().filter(|s| Self::entwurf(s, cx) != s.anfang || s.fehler.is_some());
+        let offen = offen.chain(&self.zurueck).chain(self.bedenkzeit.iter().map(|(_, s, _)| s));
+        let offen = offen.chain(self.unterwegs.iter().map(|(_, s)| s)).map(|s| {
+            let e = Self::entwurf(s, cx);
+            let konto = self.postfach.konten.get(s.konto).map(|k| k.adresse.clone());
+            let auf = s.auf.and_then(|i| self.postfach.mail(i)).map(|m| m.id.clone());
+            Angefangen {
+                von: s.von_weg.clone().or(konto),
+                auf: auf.or_else(|| s.auf_id.clone()),
+                entwurf: Entwurf { konto: 0, auf: None, ..e },
+            }
+        });
+        let alle: Vec<_> = self.wiedergefunden.iter().cloned().chain(offen).collect();
+        if let Some(tun) = self.sicherung.as_mut().and_then(|s| s.merken(alle)) {
+            cx.background_spawn(async move { tun() }).detach();
+        }
+    }
+
+    /// Öffnet, was beim letzten Mal liegen blieb, eine nach der anderen.
+    fn wieder_oeffnen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for a in std::mem::take(&mut self.wiedergefunden).into_iter().rev() {
+            // Was offen ist, kommt danach dran. Sonst ginge es gleich als Entwurf zum Server.
+            self.zurueck.extend(self.schreiben.take());
+            let da = self.postfach.konten.iter().position(|k| Some(&k.adresse) == a.von.as_ref());
+            let e = Entwurf { konto: da.unwrap_or(0), ..a.entwurf };
+            self.schreiben_beginnen(t!("Entwurf"), e, window, cx);
+            if let Some(s) = &mut self.schreiben {
+                s.von_weg = a.von.filter(|_| da.is_none());
+                s.auf_id = a.auf;
+                let text = t!(
+                    "DeskPulse ging zu, bevor diese Mail fertig war. Hattest du sie schon abgeschickt, sieh erst unter „Gesendete Elemente“ nach."
+                );
+                s.fehler = Some(text.into());
+            }
+            self.alte_holen();
+            self.herzeigen = true;
+        }
+    }
+
     /// Sucht im Adressbuch nach dem, was gerade im Feld getippt wird.
     fn vorschlagen(&mut self, feld: usize, text: String, window: &mut Window, cx: &mut Context<Self>) {
         let echt = self.draht.is_some();
@@ -3183,7 +3239,8 @@ impl MailSeite {
                 self.zu_trotzdem = schloss.then(Instant::now).or(self.zu_trotzdem);
                 s.gescheitert |= senden;
                 let was = if senden { t!("Nicht gesendet.") } else { t!("Der Entwurf ließ sich nicht sichern.") };
-                let dann = if schloss { t!(" Schließt du DeskPulse trotzdem, ist er weg.") } else { "" };
+                let dann =
+                    if schloss { t!(" Schließt du DeskPulse trotzdem, geht er beim nächsten Start wieder auf.") } else { "" };
                 s.fehler = Some(format!("{was} {f}{dann}"));
                 self.melden(was, false, cx);
                 if self.schreiben.is_none() {
@@ -6506,6 +6563,9 @@ impl Render for MailSeite {
         }
         self.umfeld_nachziehen(cx);
         self.nachfrage_pruefen(cx);
+        if !self.wiedergefunden.is_empty() && self.stand == Stand::Da {
+            cx.defer_in(window, |this, window, cx| this.wieder_oeffnen(window, cx));
+        }
         if !self.anzuhaengen.is_empty() {
             cx.defer_in(window, |this, window, cx| this.anhaengen(window, cx));
         }

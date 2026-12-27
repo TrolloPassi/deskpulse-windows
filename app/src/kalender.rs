@@ -1716,7 +1716,8 @@ mod tests {
 
 #[cfg(test)]
 mod raumwahl {
-    use super::*;
+    // Nicht alles: GPUI hat ein eigenes `test`, das ruft sich hier endlos selbst auf.
+    use super::{RAEUME, RAUMTREFFER, Raum, gewaehlt, raeume_waehlen, raumsuche};
 
     fn raum(i: usize) -> Raum {
         let info = if i % 2 == 0 { "8 Plätze, Hamburg" } else { "4 Plätze, München" };
