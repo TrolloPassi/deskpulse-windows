@@ -26,40 +26,50 @@
   <a href="README.md">English</a>
 </p>
 
-<img src="docs/bilder/mail.png" alt="Posteingang mit einer geöffneten Mail">
+<img src="docs/bilder/mail-de.png" alt="Posteingang mit einer geöffneten Mail">
 
 ## Funktionen
 
 | | |
 | --- | --- |
-| **Mails** | Ordner, Suche, Regeln, Kategorien, Fahnen, geteilte Postfächer, später senden, Senden zurückholen |
+| **Mails** | Ordner, Unterhaltungen, Suche, Regeln, Kategorien, Fahnen, geteilte Postfächer, Abwesenheit |
+| **Schreiben** | Später senden, Senden zurückholen, Textbausteine, Signaturen, Rechtschreibung auf dem PC, Hinweis bei fehlendem Anhang |
 | **Kalender** | Serien, Einladungen, Kalender von Kollegen, „Da können alle“ |
 | **Räume** | Freie Räume sehen und mit einem Klick in die Lücke buchen |
-| **Tickets** | Zammad: lesen, antworten, zuweisen, interne Notizen |
-| **Systeme** | Proxmox: Auslastung, Speicher und Backups im Blick |
+| **Aufgaben und Kontakte** | Aufgaben mit Termin, Adressbuch samt Verzeichnis der Firma |
+| **Tickets** | Zammad: lesen, antworten, zuweisen, interne Notizen, Checklisten, Makros, Zeiterfassung |
+| **Server** | Proxmox: Auslastung, Speicher und Backups im Blick, VMs starten und stoppen, Snapshots |
+| **Fernzugriff** | Alle PCs und Server in einer Liste. Ein Klick öffnet Remotedesktop (RDP) oder SSH |
+| **Webseiten** | Prüft jede Minute, ob deine Seiten antworten, und warnt, bevor ein Zertifikat abläuft |
 | **Schnell** | Kein Browser als Unterbau. Auf einem aktuellen PC war das Fenster beim Messen in 0,14 Sekunden da |
 | **Privat** | Keine Werbung, keine Statistik. Bilder aus dem Netz sind aus, bis du sie lädst. Einmal am Tag fragt DeskPulse bei GitHub nach einer neuen Fassung, das lässt sich abschalten |
 
-Hell, dunkel und hoher Kontrast. Alles geht mit der Tastatur.
+Deutsch und Englisch. Hell, dunkel und hoher Kontrast. Alles geht mit der Tastatur.
 
 ## Bilder
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/bilder/kalender.png" alt="Kalender, Arbeitswoche"></td>
-    <td width="50%"><img src="docs/bilder/raeume.png" alt="Räume und ihre freien Zeiten"></td>
+    <td width="50%"><img src="docs/bilder/kalender-de.png" alt="Kalender, Arbeitswoche"></td>
+    <td width="50%"><img src="docs/bilder/raeume-de.png" alt="Räume und ihre freien Zeiten"></td>
   </tr>
   <tr>
     <td align="center">Kalender</td>
     <td align="center">Räume</td>
   </tr>
   <tr>
-    <td><img src="docs/bilder/tickets.png" alt="Ein geöffnetes Ticket"></td>
-    <td><img src="docs/bilder/systeme.png" alt="Server und Speicher"></td>
+    <td><img src="docs/bilder/tickets-de.png" alt="Ein geöffnetes Ticket"></td>
+    <td><img src="docs/bilder/systeme-de.png" alt="Server und Speicher"></td>
   </tr>
   <tr>
     <td align="center">Tickets</td>
-    <td align="center">Systeme</td>
+    <td align="center">Server</td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/bilder/fernzugriff-de.png" width="50%" alt="Liste der Rechner für Remotedesktop und SSH"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">Fernzugriff</td>
   </tr>
 </table>
 
@@ -93,7 +103,8 @@ Erst nur ansehen? Mit `.\DeskPulse.exe --demo` ist alles erfunden und nichts geh
 | Exchange im eigenen Haus | EWS, Anmeldung über Windows | Exchange 2019 |
 | Ohne Exchange | JMAP, Aufgaben über CalDAV | Stalwart 1.3.2 |
 | Tickets | Zammad | erfundener Server |
-| Systeme | Proxmox VE | erfundener Server |
+| Server | Proxmox VE | erfundener Server |
+| Fernzugriff | RDP und SSH mit den Programmen von Windows | |
 
 Microsoft 365, Gmail und reines IMAP gehen nicht.
 

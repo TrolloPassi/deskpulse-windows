@@ -1597,7 +1597,9 @@ fn main() {
             let fenster = cx.new(|cx| Fenster::neu(&schalter, wahl, bereich, window, cx));
             let (start, mail) = (fenster.read(cx).start.clone(), fenster.read(cx).mail.clone());
             let kalender = fenster.read(cx).kalender.clone();
-            if let Some(i) = schalter.ansicht {
+            if let Some(i) = schalter.ansicht.filter(|_| bereich == 4) {
+                fenster.read(cx).systeme.clone().update(cx, |s, cx| s.reiter_waehlen(i, cx));
+            } else if let Some(i) = schalter.ansicht {
                 kalender.update(cx, |k, cx| k.ansicht_waehlen(i, cx));
             }
             if let Some(i) = schalter.mail.filter(|_| bereich == 3) {

@@ -38,7 +38,7 @@ Notes for agents are in [AGENTS.md](AGENTS.md).
 | `werkzeug/` | Tools for testing, measuring and building |
 
 - Names and comments in the code are German. New code should match its surroundings, but English comments are fine.
-- Texts in the app are German for now, short and friendly.
+- Texts in the app are short and friendly, in German and English. Write the German text in the code as `t!("Text")` or `tf!("{} von {}", a, b)` and add a line with its translation to `kern/src/en.txt`. A test fails if one is missing. If your German is shaky, say so in the pull request and we fix it.
 - Everything that leaves the app goes through `app/src/draussen.rs`.
 - The app must never look as if something worked before the server has confirmed it.
 

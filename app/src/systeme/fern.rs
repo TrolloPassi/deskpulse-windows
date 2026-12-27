@@ -41,8 +41,8 @@ fn erfunden() -> Vec<Rechner> {
         (t!("Empfang"), "empfang.nordwind.example", "NORDWIND\\jana", Weg::Rdp, t!("Büro")),
         (t!("Buchhaltung"), "buch-01.nordwind.example", "NORDWIND\\jana", Weg::Rdp, t!("Büro")),
         (t!("Lagerplatz 2"), "lager-02.nordwind.example:3390", "lager", Weg::Rdp, t!("Lager")),
-        (t!("Wiki"), "wiki.nordwind.example", "admin", Weg::Ssh, "Server"),
-        (t!("Backup"), "backup.nordwind.example:2222", "admin", Weg::Ssh, "Server"),
+        (t!("Wiki"), "wiki.nordwind.example", "admin", Weg::Ssh, t!("Server#mehrere")),
+        (t!("Backup"), "backup.nordwind.example:2222", "admin", Weg::Ssh, t!("Server#mehrere")),
     ]
     .into_iter()
     .zip(1..)

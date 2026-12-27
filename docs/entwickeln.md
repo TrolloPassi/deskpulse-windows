@@ -18,14 +18,15 @@ cargo run --release
 | Schalter | Wirkung |
 | --- | --- |
 | `--aussehen hell`, `dunkel`, `kontrast` | statt der Einstellung von Windows |
+| `--sprache en`, `de` | statt der Sprache von Windows |
 | `--echt` | eigenes Postfach, eigener Kalender und Räume. Mails und Termine lassen sich ändern und senden |
 | `--echt-probe` | dasselbe von einem erfundenen Server, zum Ansehen und Prüfen |
 | `--testserver` | der Testserver auf diesem PC, siehe „Testserver“ |
 | `--testserver-jmap` | derselbe ohne Exchange, also über JMAP |
-| `--neue-fassung 1.1.0` | zeigt oben den Hinweis auf eine neue Fassung, ohne jemanden zu fragen |
+| `--neue-fassung 9.9.9` | zeigt oben den Hinweis auf eine neue Fassung, ohne jemanden zu fragen |
 | `--ruhig` | keine Bewegung |
 | `--bereich 2` | Bereich 1 bis 6 öffnen |
-| `--ansicht 5` | Kalender: Tag, Arbeitswoche, Woche, Monat, Räume |
+| `--ansicht 5` | Kalender: Tag, Arbeitswoche, Woche, Monat, Räume. Systeme: Server, Fernzugriff, Webseiten |
 | `--neu`, `--antworten` | neuer Termin, Antwort auf die geöffnete Mail |
 | `--mails 10000`, `--mail 1` | Anzahl, geöffnete Mail (1 ist die HTML-Mail) |
 | `--einfach` | HTML-Mail nur als Text zeigen, ohne WebView2 |
@@ -87,6 +88,10 @@ Am 27.12.2026 lief der ganze Alltag an einem echten Exchange 2019 (15.2.1748) in
 - Alle lesen `zugang.json` wie beim Testserver und sprechen außer mit diesem PC nur mit `ex1.firma.test`.
 - Leute dort brauchen Adressen auf `.internal`, an `.test` stellt Exchange nichts zu.
 - Dabei gefunden und behoben: Die Suche mit `ab:` und `bis:` fand nie etwas, die erste Kategorie ging nur mit Outlook, und bei einem Exchange im Neustart (Status 503) kamen die Mails auf diesem PC nicht zum Zug. Geplante Mails lagen gleich unter „Gesendet“ und waren nicht aufzuhalten. Über der alten Mail stand die Uhrzeit in Weltzeit. Dateien ließen sich nicht auf den Text einer gestalteten Mail ziehen.
+
+## Zwei Sprachen
+
+Der deutsche Text steht im Code und ist zugleich der Schlüssel: `t!("Senden")`, mit Werten `tf!("{} von {alle}", da; alle)`. Die Übersetzung steht in `kern/src/en.txt`, je Zeile deutsch, Tabulator, englisch. Hat ein Wort im Englischen zwei Bedeutungen, bekommt der Schlüssel eine Marke, die niemand sieht: `t!("Alle#mails")`. `kern/tests/uebersetzung.rs` findet jeden Text ohne Zeile. Das Protokoll bleibt deutsch. Nach sichtbaren Änderungen macht `python werkzeug/readmebilder.py` die Bilder für beide READMEs neu.
 
 ## Mails und Kalender
 

@@ -145,6 +145,14 @@ fn zeitpunkt(sekunden: i64) -> String {
 }
 
 impl SystemSeite {
+    /// Für `--ansicht`: 0 Server, 1 Fernzugriff, 2 Webseiten.
+    pub fn reiter_waehlen(&mut self, i: usize, cx: &mut Context<Self>) {
+        if let Some(r) = REITER.get(i) {
+            self.reiter = r.0;
+            cx.notify();
+        }
+    }
+
     pub fn neu(echt: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let (melden, mut post) = mpsc::unbounded();
         let hoeren = cx.spawn(async move |this, cx| {

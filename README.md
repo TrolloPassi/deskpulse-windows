@@ -5,7 +5,7 @@
 <h1 align="center">DeskPulse for Windows</h1>
 
 <p align="center">
-  Mail, calendar, room booking, tickets and servers in one fast app.<br>
+  Mail, calendar, room booking, tickets, servers and remote access in one fast app.<br>
   With or without Exchange.
 </p>
 
@@ -32,18 +32,19 @@
 
 | | |
 | --- | --- |
-| **Mail** | Folders, search, rules, categories, flags, shared mailboxes, send later, undo send |
+| **Mail** | Folders, conversations, search, rules, categories, flags, shared mailboxes, out of office |
+| **Writing** | Send later, undo send, text snippets, signatures, spell check on your PC, a reminder when the attachment is missing |
 | **Calendar** | Recurring events, invitations, colleagues' calendars, find a time that suits everyone |
 | **Rooms** | See which rooms are free and book a gap with one click |
-| **Tickets** | Zammad: read, reply, assign, internal notes |
-| **Systems** | Proxmox: load, storage and backups at a glance |
+| **Tasks and contacts** | Tasks with due dates, an address book that includes your company's directory |
+| **Tickets** | Zammad: read, reply, assign, internal notes, checklists, macros, time tracking |
+| **Servers** | Proxmox: load, storage and backups at a glance, start and stop VMs, take snapshots |
+| **Remote access** | All your PCs and servers in one list. One click opens Remote Desktop (RDP) or SSH |
+| **Websites** | Checks every minute whether your sites respond and warns before a certificate expires |
 | **Fast** | No browser as its foundation. The window opened in 0.14 seconds when measured on a current PC |
 | **Private** | No ads, no analytics. Remote images stay off until you load them. Once a day DeskPulse asks GitHub for a new version, which you can turn off |
 
-Light, dark and high contrast. Everything works from the keyboard.
-
-> [!IMPORTANT]
-> The app itself is in German for now. English is planned for version 1.1.0.
+English and German. Light, dark and high contrast. Everything works from the keyboard.
 
 ## Screenshots
 
@@ -62,7 +63,13 @@ Light, dark and high contrast. Everything works from the keyboard.
   </tr>
   <tr>
     <td align="center">Tickets</td>
-    <td align="center">Systems</td>
+    <td align="center">Servers</td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/bilder/fernzugriff.png" width="50%" alt="List of computers for Remote Desktop and SSH"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">Remote access</td>
   </tr>
 </table>
 
@@ -96,7 +103,8 @@ Just want to look around? `.\DeskPulse.exe --demo` uses made-up data and never t
 | Exchange on-premises | EWS, Windows sign-in | Exchange 2019 |
 | Without Exchange | JMAP, tasks via CalDAV | Stalwart 1.3.2 |
 | Tickets | Zammad | mock server |
-| Systems | Proxmox VE | mock server |
+| Servers | Proxmox VE | mock server |
+| Remote access | RDP and SSH, using the programs built into Windows | |
 
 Microsoft 365, Gmail and plain IMAP are not supported.
 
