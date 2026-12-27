@@ -11,7 +11,7 @@ deskpulse-konto = { path = "../konto" }
 # GPUI ist vor Version 1 und ändert sich noch, darum genau diese Fassungen.
 gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre"] }
 webview2-com = "=0.39.1"
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "ApplicationModel",
     "Data_Pdf",
     "Storage_Streams",

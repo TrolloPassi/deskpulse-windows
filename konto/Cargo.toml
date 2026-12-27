@@ -8,10 +8,10 @@ license.workspace = true
 [dependencies]
 base64 = "0.23"
 deskpulse-kern = { path = "../kern" }
-quick-xml = "0.41"
+quick-xml = "0.43"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Globalization",
     "Win32_Foundation",
     "Win32_Networking_Ldap",
