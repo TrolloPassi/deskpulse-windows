@@ -591,7 +591,7 @@ impl Server for Jmap {
 
     fn wache(&self) -> Option<Wache> {
         let (ziel, mit, zone) = (self.ziel.clone(), self.lauschen.clone()?, self.zone);
-        let warten = |s| std::thread::sleep(std::time::Duration::from_secs(s));
+        let warten = |s| std::thread::sleep(crate::ruhe::vor_neuem_versuch(s));
         Some(Box::new(move |melden| wachen(|| Jmap::mit_anmeldung(&ziel, mit.clone(), zone), warten, melden)))
     }
 

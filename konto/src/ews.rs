@@ -165,7 +165,7 @@ fn koepfe(k: &Knoten, zone: Zone) -> Vec<Kopf> {
         .filter_map(|m| {
             Some(Kopf {
                 id: m.kind("ItemId")?.attribut("Id").into(),
-                von: m.wert(&["From", "Mailbox", t!("Name")]).into(),
+                von: m.wert(&["From", "Mailbox", "Name"]).into(),
                 betreff: m.wert(&["Subject"]).into(),
                 vorschau: m.wert(&["Preview"]).split_whitespace().collect::<Vec<_>>().join(" "),
                 // Outlook rundet auf die Minute, sonst stünde hier oft eine weniger.
@@ -244,7 +244,10 @@ fn pruefen(k: &Knoten) -> Erg<()> {
             Fehler::Fehlt(t!("Zu dieser Anmeldung gibt es kein Postfach.").into())
         }
         "ErrorSendAsDenied" => Fehler::Fehlt(t!("Du darfst nicht im Namen dieses Postfachs senden. Frag deine IT.").into()),
-        _ if gerade_nicht(code).is_some() => return gerade_nicht(code).map_or(Ok(()), Err),
+        _ if gerade_nicht(code).is_some() => {
+            ruhe_geben(code, k);
+            return gerade_nicht(code).map_or(Ok(()), Err);
+        }
         _ => Fehler::Abgelehnt(code.into(), k.wert(&["MessageText"]).into()),
     })
 }
@@ -252,13 +255,24 @@ fn pruefen(k: &Knoten) -> Erg<()> {
 /// Das liegt nicht an der Anfrage. Später geht dieselbe vielleicht, und eine Änderung kann trotzdem angekommen sein.
 fn gerade_nicht(code: &str) -> Option<Fehler> {
     let text = match code {
-        "ErrorServerBusy" => t!("Der Server ist gerade überlastet."),
+        "ErrorServerBusy" | "ErrorExceededConnectionCount" => t!("Der Server ist gerade überlastet."),
         "ErrorTimeoutExpired" | "ErrorInternalServerTransientError" | "ErrorMailboxStoreUnavailable" => {
             t!("Der Server antwortet gerade nicht.")
         }
         _ => return None,
     };
     Some(Fehler::Netz(text.into()))
+}
+
+/// Wie lange der Server Ruhe möchte, in Millisekunden. Steht bei einer Absage im Fehler oder in der Antwort.
+fn wunsch(k: &Knoten) -> Option<u64> {
+    k.alle("Value").into_iter().find(|v| v.attribut("Name") == "BackOffMilliseconds")?.wert(&[]).trim().parse().ok()
+}
+
+fn ruhe_geben(code: &str, k: &Knoten) {
+    if matches!(code, "ErrorServerBusy" | "ErrorExceededConnectionCount") {
+        crate::ruhe::verlangt(wunsch(k));
+    }
 }
 
 /// So fängt die Liste an, wenn Outlook sie anlegt.
@@ -665,6 +679,7 @@ fn auspacken(status: u32, text: &str) -> Erg<(Option<String>, Knoten)> {
     });
     if let Some(f) = k.weg(&["Envelope", "Body", "Fault"]) {
         let code = f.wert(&["detail", "ResponseCode"]);
+        ruhe_geben(code, f);
         return Err(gerade_nicht(code).unwrap_or_else(|| Fehler::Abgelehnt(code.into(), f.wert(&["faultstring"]).into())));
     }
     let umschlag = k.kinder.iter_mut().find(|k| k.name == "Envelope");
@@ -770,7 +785,7 @@ impl Server for Ews {
 
     fn wache(&self) -> Option<Wache> {
         let ((a, mit), wer, zone) = (self.lauschen.clone()?, self.postfach.clone()?, self.zone);
-        let warten = |s| std::thread::sleep(std::time::Duration::from_secs(s));
+        let warten = |s| std::thread::sleep(crate::ruhe::vor_neuem_versuch(s));
         Some(Box::new(move |melden| wachen(|| Ews::mit_anmeldung(&a, &wer, mit.clone(), zone), warten, melden)))
     }
 
@@ -869,7 +884,7 @@ impl Server for Ews {
         }
         let (vorn, hinten) =
             xml.rsplit_once("</categories>").ok_or_else(|| Fehler::Antwort(t!("Kategorien nicht lesbar").into()))?;
-        let nie: String = ["Notes", "Journal", "Contacts", "Tasks", "Calendar", t!("Mail"), ""]
+        let nie: String = ["Notes", "Journal", "Contacts", "Tasks", "Calendar", "Mail", ""]
             .iter()
             .map(|w| format!(r#" lastTimeUsed{w}="1601-01-01T00:00:00.000""#))
             .collect();
@@ -1001,9 +1016,7 @@ impl Server for Ews {
         let m = liste.first().and_then(|i| i.kinder.first()).ok_or_else(|| Fehler::Antwort(t!("keine Mail").into()))?;
         let leute = |feld: &str| -> Vec<Wer> {
             let alle = m.kind(feld).map_or(vec![], |r| r.alle("Mailbox"));
-            alle.into_iter()
-                .map(|b| Wer { name: b.wert(&[t!("Name")]).into(), adresse: b.wert(&["EmailAddress"]).into() })
-                .collect()
+            alle.into_iter().map(|b| Wer { name: b.wert(&["Name"]).into(), adresse: b.wert(&["EmailAddress"]).into() }).collect()
         };
         let (an, cc, bcc) = (leute("ToRecipients"), leute("CcRecipients"), leute("BccRecipients"));
         let einladung = matches!(m.name.as_str(), "MeetingRequest" | "MeetingCancellation").then(|| self.einladung(id)).flatten();
@@ -1059,7 +1072,7 @@ impl Server for Ews {
             .map(|(a, _)| Anhang {
                 id: a.kind("AttachmentId").map_or("", |i| i.attribut("Id")).into(),
                 // Eine angehängte Mail hat nur ihren Betreff als Namen.
-                name: format!("{}{}", a.wert(&[t!("Name")]), if a.name == "ItemAttachment" { ".eml" } else { "" }),
+                name: format!("{}{}", a.wert(&["Name"]), if a.name == "ItemAttachment" { ".eml" } else { "" }),
                 byte: a.wert(&["Size"]).trim().parse().unwrap_or(0),
             })
             .collect();
@@ -1177,7 +1190,7 @@ impl Server for Ews {
             pruefen(a)?;
         }
         let person = |r: &Knoten| Person {
-            name: r.wert(&["Mailbox", t!("Name")]).into(),
+            name: r.wert(&["Mailbox", "Name"]).into(),
             adresse: r.wert(&["Mailbox", "EmailAddress"]).into(),
             abteilung: r.wert(&["Contact", "Department"]).into(),
             telefon: String::new(),
@@ -1207,7 +1220,7 @@ impl Server for Ews {
                 let adresse = r.wert(&["EmailAddress"]).to_string();
                 // Ein Raum darf in mehreren Listen stehen.
                 if !adresse.is_empty() && !aus.iter().any(|x| x.adresse == adresse) {
-                    aus.push(Raum { id: adresse.clone(), name: r.wert(&[t!("Name")]).into(), adresse, info: String::new() });
+                    aus.push(Raum { id: adresse.clone(), name: r.wert(&["Name"]).into(), adresse, info: String::new() });
                 }
             }
         }
@@ -1857,5 +1870,21 @@ mod tests {
         assert!(matches!(f(), Fehler::Antwort(_)));
         assert_eq!(f(), Fehler::Antwort("Status 500".into()));
         assert_eq!(f(), Fehler::Netz("Exchange ist gerade nicht erreichbar (503).".into()));
+    }
+
+    /// Exchange sagt es als Fehler oder in der Antwort. Beides muss die App lesen, sonst klopft sie zu früh.
+    #[test]
+    fn wartezeit_vom_server() {
+        let xml = |innen: &str| Knoten::lesen(innen).unwrap();
+        let zeit = r#"<t:MessageXml xmlns:t="t"><t:Value Name="BackOffMilliseconds">297749</t:Value></t:MessageXml>"#;
+        assert_eq!(wunsch(&xml(&format!("<detail>{zeit}</detail>"))), Some(297_749));
+        assert_eq!(wunsch(&xml(r#"<detail><Value Name="Anderes">5</Value></detail>"#)), None);
+        assert_eq!(wunsch(&xml(r#"<detail><Value Name="BackOffMilliseconds">viel</Value></detail>"#)), None);
+
+        let fehler = format!(
+            r#"<s:Envelope xmlns:s="s"><s:Body><s:Fault><faultstring>x</faultstring><detail><e:ResponseCode xmlns:e="e">ErrorServerBusy</e:ResponseCode>{zeit}</detail></s:Fault></s:Body></s:Envelope>"#
+        );
+        assert!(matches!(auspacken(500, &fehler), Err(Fehler::Netz(_))));
+        assert!(crate::ruhe::rest() > std::time::Duration::from_secs(280));
     }
 }

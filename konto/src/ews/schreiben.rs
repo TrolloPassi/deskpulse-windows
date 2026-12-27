@@ -336,10 +336,11 @@ impl Ews {
             stamm_in(wer.as_deref(), wohin),
             nachricht(a, auf.as_ref(), !in_schritten, self.zone)
         );
-        // Über die alte Mail schreibt Exchange, von wem und wann sie war. Ohne das täte es das auf Englisch und in Weltzeit.
+        // Über die alte Mail schreibt Exchange, von wem und wann sie war. Ohne das täte es das immer auf Englisch und in Weltzeit.
         let kopf = auf.as_ref().map_or(String::new(), |_| {
             format!(
-                r#"<t:MailboxCulture>de-DE</t:MailboxCulture><t:TimeZoneContext><t:TimeZoneDefinition Id="{}"/></t:TimeZoneContext>"#,
+                r#"<t:MailboxCulture>{}</t:MailboxCulture><t:TimeZoneContext><t:TimeZoneDefinition Id="{}"/></t:TimeZoneContext>"#,
+                if deskpulse_kern::sprache::englisch() { "en-US" } else { "de-DE" },
                 sicher(&crate::zeit::zonenname())
             )
         });

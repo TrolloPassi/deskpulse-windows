@@ -51,6 +51,13 @@ fn filtertext(s: &str) -> String {
 const SICHTBAR: &str = "(mail=*)(showInAddressBook=*)(!(msExchHideFromAddressLists=TRUE))";
 const RAUM: &str = "(msExchResourceMetaData=ResourceType:Room)";
 
+/// Wie Outlook: Namen, Adresse und Büro, jeweils der Anfang. Dafür hat die Domäne ein Register. Die andere Suche liest
+/// jeden Eintrag, das merkt sie bei vielen Tausend Leuten.
+fn schneller_filter(text: &str) -> String {
+    let worte: String = text.split_whitespace().map(|w| format!("(anr={})", filtertext(w))).collect();
+    format!("(&(objectCategory=person){SICHTBAR}(!{RAUM}){worte})")
+}
+
 /// Alle Wörter müssen vorkommen, in Name, Adresse, Abteilung oder Büro.
 fn personenfilter(text: &str) -> String {
     let worte: String = text
@@ -214,8 +221,12 @@ impl Verzeichnis {
     /// Höchstens fünfzig, wer mehr sucht, tippt einen Buchstaben mehr.
     pub fn personen(&self, text: &str) -> Erg<Vec<Person>> {
         let felder = ["displayName", "mail", "department", "telephoneNumber"];
-        let mut aus: Vec<Person> = self
-            .suchen(&self.wurzel, true, &personenfilter(text), &felder, 50)?
+        let mut da = self.suchen(&self.wurzel, true, &schneller_filter(text), &felder, 50).unwrap_or_default();
+        if da.is_empty() {
+            // Vielleicht steht das Wort mitten im Namen, oder es ist eine Abteilung.
+            da = self.suchen(&self.wurzel, true, &personenfilter(text), &felder, 50)?;
+        }
+        let mut aus: Vec<Person> = da
             .into_iter()
             .map(|w| {
                 let mut w = w.into_iter().map(|w| w.into_iter().next().unwrap_or_default());
@@ -245,6 +256,10 @@ mod tests {
         let f = personenfilter("Jana  )(x=*");
         assert_eq!(f.matches("(|").count(), 2);
         assert!(f.contains("(sn=Jana*)") && f.contains("\\29\\28x=\\2a"));
-        assert_eq!(f.matches('(').count(), f.matches(')').count());
+        let g = schneller_filter("Jana  )(x=*");
+        assert!(g.contains("(anr=Jana)(anr=\\29\\28x=\\2a)"), "{g}");
+        for f in [f, g] {
+            assert_eq!(f.matches('(').count(), f.matches(')').count());
+        }
     }
 }

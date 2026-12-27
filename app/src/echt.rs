@@ -16,7 +16,7 @@ use deskpulse_konto::{
     lager::{Abgleich, Lager, Zustand},
     launisch::Launisch,
     probe::Probe,
-    termin, testserver,
+    ruhe, termin, testserver,
     tresor::{self, Dienst},
     verzeichnis::Ich,
     zeit,
@@ -869,14 +869,16 @@ impl Wieder {
             Ende::Anmeldung { lief } => lief || !self.abgelehnt,
         };
         self.abgelehnt = matches!(warum, Ende::Anmeldung { .. });
-        self.ab = nochmal.then(|| jetzt + NACH_NEIN);
+        self.ab = nochmal.then(|| jetzt + ruhe::gestreut(NACH_NEIN));
     }
 }
 
 /// Nach einem Abgleich ist so lange Ruhe, nach einem Fehler kürzer.
 const ABGLEICH_ALLE: Duration = Duration::from_secs(900);
 const ABGLEICH_NOCHMAL: Duration = Duration::from_secs(300);
-/// Zwischen zwei Anfragen des Abgleichs. So bleibt der Server für alle anderen frei.
+/// Über diese Zeit verteilt sich der erste Abgleich nach dem Verbinden.
+const ABGLEICH_VERTEILT: Duration = Duration::from_secs(120);
+/// Mindestens zwischen zwei Anfragen des Abgleichs. So bleibt der Server für alle anderen frei.
 const ABGLEICH_PAUSE: Duration = Duration::from_millis(40);
 
 /// Das Lager auf diesem PC und was damit gerade passiert.
@@ -921,7 +923,10 @@ impl Hier {
         if self.lager.is_none() {
             self.lager = Lager::oeffnen(ort).ok();
         }
-        (self.lauf, self.ab) = (None, Instant::now());
+        // Liegt schon etwas hier, eilt es nicht. Sonst fragen nach einem Neustart des Servers alle zugleich.
+        let gefuellt = self.lager.as_ref().is_some_and(|l| l.ich().is_some());
+        let erst = if gefuellt { ruhe::irgendwann(ABGLEICH_VERTEILT) } else { Duration::ZERO };
+        (self.lauf, self.ab) = (None, Instant::now() + erst);
         let f = self.lager.as_mut()?.fuer(ich).err().map(|f| f.text());
         Some(self.stand(f))
     }
@@ -939,13 +944,14 @@ impl Hier {
     /// Wie lange bis zum nächsten Stück.
     fn wartet(&self) -> Option<Duration> {
         self.lager.as_ref()?;
-        Some(if self.lauf.is_some() { ABGLEICH_PAUSE } else { self.ab.saturating_duration_since(Instant::now()) })
+        Some(self.ab.saturating_duration_since(Instant::now()).max(ruhe::rest()))
     }
 
     /// Ein Stück weiter, höchstens eine Anfrage. Ab und zu mit dem neuen Stand.
     fn weiter(&mut self, server: &mut dyn Server) -> (Option<Nachricht>, Option<Fehler>) {
         let Some(lager) = &mut self.lager else { return (None, None) };
         let jetzt = zeit::jetzt(zeit::windows_zone);
+        let los = Instant::now();
         let lauf = &mut self.lauf;
         let tun = std::panic::AssertUnwindSafe(|| match lauf {
             Some(a) => lager.schritt(a, server, jetzt),
@@ -957,14 +963,15 @@ impl Hier {
         let erg = std::panic::catch_unwind(tun).unwrap_or_else(|_| Err(Fehler::Antwort(t!(GESTOLPERT).into())));
         let pause = match &erg {
             Ok(false) => {
+                self.ab = Instant::now() + ruhe::nach_antwort(los.elapsed(), ABGLEICH_PAUSE);
                 if self.gemeldet.is_some_and(|g| g.elapsed() < Duration::from_secs(2)) {
                     return (None, None);
                 }
                 self.gemeldet = Some(Instant::now());
                 return (Some(self.stand(None)), None);
             }
-            Ok(true) => ABGLEICH_ALLE,
-            Err(_) => ABGLEICH_NOCHMAL,
+            Ok(true) => ruhe::gestreut(ABGLEICH_ALLE),
+            Err(_) => ruhe::gestreut(ABGLEICH_NOCHMAL),
         };
         (self.lauf, self.ab) = (None, Instant::now() + pause);
         match erg {
@@ -1368,7 +1375,9 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
             return;
         }
         // Vielleicht hakt es nur kurz. Erst wenn auch ein neuer Versuch scheitert, kommt alles von hier.
-        if netz_weg.get() && klopft.is_none() && hier.lager.as_ref().is_some_and(|l| l.ich().is_some()) {
+        // Bittet der Server um Ruhe, wäre das nur noch mehr Arbeit für ihn.
+        if netz_weg.get() && klopft.is_none() && ruhe::rest().is_zero() && hier.lager.as_ref().is_some_and(|l| l.ich().is_some())
+        {
             klopft = Some(klopfen(quelle, von_hand_zuletzt.clone()));
         }
     }
@@ -1480,7 +1489,7 @@ mod tests {
         let (jetzt, mut w) = (Instant::now(), Wieder::default());
         let mut darf = |warum| {
             w.geendet(warum, jetzt);
-            w.ab == Some(jetzt + NACH_NEIN)
+            w.ab.is_some_and(|ab| (jetzt + NACH_NEIN..=jetzt + NACH_NEIN * 2).contains(&ab))
         };
         // Dasselbe Passwort geht am Stück nur zweimal hinaus. Lief es dazwischen, zählt es neu.
         assert!(darf(Ende::Anmeldung { lief: false }) && !darf(Ende::Anmeldung { lief: false }));

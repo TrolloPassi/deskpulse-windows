@@ -9,6 +9,7 @@ use crate::{
     anzeige, verzeichnis::Ich, zeit::Zeit,
 };
 use deskpulse_kern::{
+    ablage,
     datum::Datum,
     frei::Zeitraum,
     html,
@@ -23,15 +24,24 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
-use windows::Win32::{
-    Foundation::{HLOCAL, LocalFree},
-    Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData},
+use windows::{
+    Win32::{
+        Foundation::{HLOCAL, LocalFree},
+        Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData},
+        Storage::FileSystem::GetDiskFreeSpaceExW,
+    },
+    core::PCWSTR,
 };
 
 /// So weit reicht es zurück.
 pub const MONATE: i32 = 6;
 /// Mehr nimmt es sich auf der Platte nicht. Die neuesten kommen zuerst.
 const PLATZ: u64 = 3 << 30;
+/// So viel muss auf der Platte frei bleiben, sonst legt es nichts mehr dazu.
+const FREI: u64 = 5 << 30;
+/// Zeigt ein Ordner dieselben Zahlen wie zuletzt, liest die App seine Liste erst nach dieser Zeit wieder.
+/// Neue Fahnen und Kategorien von anderswo stehen ohne Verbindung also so viel später da.
+const GLEICH_BIS: Duration = Duration::from_secs(4 * 3600);
 /// Köpfe je Anfrage.
 const SEITE: usize = 200;
 /// Nach so vielen Mails steht auch das Verzeichnis wieder auf der Platte.
@@ -85,6 +95,8 @@ pub struct Zustand {
 pub struct Lager {
     ort: PathBuf,
     stand: Stand,
+    /// Wann die Liste eines Ordners zuletzt ganz gelesen war.
+    gelesen: HashMap<String, Instant>,
 }
 
 /// Ein Vergleich mit dem Server, Stück für Stück. Dazwischen kommt dran, worauf jemand wartet.
@@ -96,12 +108,23 @@ pub struct Abgleich {
     neu: HashMap<String, (String, Kopf, usize)>,
     /// Ordner, die der Server gerade nicht zeigt. Was von ihnen da ist, bleibt.
     stumm: HashSet<String>,
+    /// Ordner, in denen sich nichts getan hat. Auch von ihnen bleibt alles, ohne zu fragen.
+    gleich: HashSet<String>,
     /// Was noch fehlt, die neueste hinten. Nichts, solange die Köpfe laufen.
     fehlen: Option<Vec<String>>,
     seit: usize,
     gesichert: Instant,
     /// So oft kam zuletzt hintereinander keine Antwort.
     pannen: usize,
+}
+
+/// Freier Platz dort, wo der Ordner liegt. Sagt Windows nichts, gilt es als genug.
+fn frei(ort: &Path) -> u64 {
+    let ort = crate::netz::breit(&ort.to_string_lossy());
+    let mut frei = u64::MAX;
+    // SAFETY: Der Pfad endet mit 0 und lebt länger als der Aufruf, `frei` ist ein gültiger, eigener Wert.
+    let da = unsafe { GetDiskFreeSpaceExW(PCWSTR(ort.as_ptr()), Some(&mut frei), None, None) };
+    if da.is_ok() { frei } else { u64::MAX }
 }
 
 fn platte(e: &io::Error) -> Fehler {
@@ -138,21 +161,28 @@ fn schreiben<T: Serialize>(datei: &Path, wert: &T) -> io::Result<u64> {
     let daten = dpapi(&serde_json::to_vec(wert)?, true)?;
     let daneben = datei.with_extension("neu");
     fs::write(&daneben, &daten)?;
-    fs::rename(&daneben, datei)?;
+    ablage::umbenennen(&daneben, datei)?;
     Ok(daten.len() as u64)
 }
 
 fn lesen<T: DeserializeOwned>(datei: &Path) -> io::Result<T> {
-    Ok(serde_json::from_slice(&dpapi(&fs::read(datei)?, false)?)?)
+    Ok(serde_json::from_slice(&dpapi(&ablage::lesen(datei)?, false)?)?)
 }
 
 impl Lager {
     /// Was schon da ist. Lässt es sich nicht lesen, fängt es leer an.
     pub fn oeffnen(ort: &Path) -> Erg<Self> {
         fs::create_dir_all(ort).map_err(|e| platte(&e))?;
-        let stand = lesen(&ort.join(VERZEICHNIS)).ok();
+        let stand = match lesen(&ort.join(VERZEICHNIS)) {
+            Ok(s) => Some(s),
+            Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof) => {
+                None
+            }
+            // Ein anderes Programm hält sie fest. Deshalb gleich alles neu zu laden, wäre falsch.
+            Err(e) => return Err(platte(&e)),
+        };
         let leer = stand.is_none();
-        let mut l = Self { ort: ort.into(), stand: stand.unwrap_or_default() };
+        let mut l = Self { ort: ort.into(), stand: stand.unwrap_or_default(), gelesen: HashMap::new() };
         if leer {
             l.leeren()?;
         } else {
@@ -182,6 +212,7 @@ impl Lager {
 
     fn leeren(&mut self) -> Erg<()> {
         self.stand = Stand::default();
+        self.gelesen.clear();
         Self::loeschen(&self.ort)?;
         fs::create_dir_all(&self.ort).map_err(|e| platte(&e))
     }
@@ -221,7 +252,13 @@ impl Lager {
 
     /// `ordner`: die aus dem eigenen Postfach. Gelöschtes und Junk bleiben draußen.
     pub fn abgleich(&self, heute: Datum, ordner: Vec<Ordner>) -> Abgleich {
+        let gleich = ordner.iter().filter(|o| {
+            let alt = self.stand.ordner.iter().find(|a| a.id == o.id);
+            self.gelesen.get(&o.id).is_some_and(|g| g.elapsed() < GLEICH_BIS)
+                && alt.is_some_and(|a| (a.gesamt, a.ungelesen) == (o.gesamt, o.ungelesen))
+        });
         Abgleich {
+            gleich: gleich.map(|o| o.id.clone()).collect(),
             ab: heute.plus_monate(-MONATE),
             ordner: ordner.into_iter().filter(|o| !matches!(o.art, Art::Geloescht | Art::Junk)).collect(),
             wo: (0, 0),
@@ -237,6 +274,9 @@ impl Lager {
     /// Eine Anfrage an den Server. Sagt, ob danach alles da ist.
     pub fn schritt(&mut self, a: &mut Abgleich, server: &mut dyn Server, jetzt: Zeit) -> Erg<bool> {
         let Some(fehlen) = &mut a.fehlen else {
+            while a.ordner.get(a.wo.0).is_some_and(|o| a.gleich.contains(&o.id)) {
+                a.wo = (a.wo.0 + 1, 0);
+            }
             let Some(o) = a.ordner.get(a.wo.0) else {
                 self.stand.zeit = Some(jetzt);
                 if let Ok(k) = server.kategorien() {
@@ -262,7 +302,7 @@ impl Lager {
             }
             return Ok(false);
         };
-        let voll = self.zustand().byte >= PLATZ;
+        let voll = self.zustand().byte >= PLATZ || frei(&self.ort) < FREI;
         let Some(id) = fehlen.pop().filter(|_| !voll) else {
             self.sichern()?;
             return Ok(true);
@@ -305,7 +345,8 @@ impl Lager {
     fn uebernehmen(&mut self, a: &mut Abgleich) -> Erg<()> {
         let mut weg = vec![];
         self.stand.mails.retain(|id, p| {
-            let bleibt = a.neu.contains_key(id) || (a.stumm.contains(&p.ordner) && p.kopf.eingang.tag >= a.ab);
+            let bleibt = a.neu.contains_key(id)
+                || ((a.stumm.contains(&p.ordner) || a.gleich.contains(&p.ordner)) && p.kopf.eingang.tag >= a.ab);
             if !bleibt {
                 weg.extend(p.datei.map(|(n, _)| n));
             }
@@ -324,6 +365,9 @@ impl Lager {
             }
         }
         self.stand.ordner.clone_from(&a.ordner);
+        for o in a.ordner.iter().filter(|o| !a.stumm.contains(&o.id) && !a.gleich.contains(&o.id)) {
+            self.gelesen.insert(o.id.clone(), Instant::now());
+        }
         self.sichern()?;
         // Erst danach, sonst zeigte das alte Verzeichnis nach einem Absturz auf Dateien, die fehlen.
         for n in weg {
@@ -550,6 +594,71 @@ mod tests {
         }
         let hier: Vec<_> = l.mails(&id, 0, 5).unwrap().mails.into_iter().map(|k| k.id).collect();
         assert_eq!(hier, dort);
+        Lager::loeschen(&ort).unwrap();
+    }
+
+    /// Zählt, welche Listen die App wirklich liest.
+    fn gelesene(l: &mut Lager, server: &mut dyn Server, heute: Datum) -> usize {
+        let mut a = l.abgleich(heute, server.ordner().unwrap());
+        let mut n = 0;
+        while a.fehlen.is_none() {
+            let vorher = a.wo;
+            l.schritt(&mut a, server, Zeit::neu(heute, 60)).unwrap();
+            n += usize::from(a.fehlen.is_none() && a.wo != vorher);
+        }
+        n
+    }
+
+    #[test]
+    fn unveraenderte_ordner_fragt_niemand() {
+        let ort = std::env::temp_dir().join(format!("deskpulse-lager-gleich-{}", std::process::id()));
+        Lager::loeschen(&ort).unwrap();
+        let heute = Datum::neu(2026, 12, 24).unwrap();
+        let mut server = Probe::neu(heute);
+        let mut l = Lager::oeffnen(&ort).unwrap();
+        assert!(gelesene(&mut l, &mut server, heute) > 3);
+        let alle = l.stand.mails.len();
+        // Nichts getan: Nur der eine Ordner, den der Server nicht hergibt, ist wieder dran. Alles andere ist noch da.
+        assert_eq!(gelesene(&mut l, &mut server, heute), 1);
+        assert_eq!(l.stand.mails.len(), alle);
+        // Eine gelesene Mail ändert die Zahlen: Nur ihr Ordner ist wieder dran.
+        let eingang = server.ordner().unwrap().into_iter().find(|o| o.art == Art::Eingang).unwrap().id;
+        let neu = server.mails(&eingang, 0, 200).unwrap().mails.into_iter().find(|k| !k.gelesen).unwrap().id;
+        server.aendern(&neu, deskpulse_kern::mail::Tat::Gelesen(true), "").unwrap();
+        // 230 Mails sind zwei Seiten.
+        assert_eq!(gelesene(&mut l, &mut server, heute), 3);
+        assert!(l.stand.mails[&neu].kopf.gelesen && l.stand.mails.len() == alle);
+        // Nach einem Neustart sieht sie einmal überall nach.
+        let mut l = Lager::oeffnen(&ort).unwrap();
+        assert!(gelesene(&mut l, &mut server, heute) > 3);
+        Lager::loeschen(&ort).unwrap();
+    }
+
+    #[test]
+    fn festgehalten_ist_nicht_kaputt() {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        let ort = std::env::temp_dir().join(format!("deskpulse-lager-fest-{}", std::process::id()));
+        Lager::loeschen(&ort).unwrap();
+        let heute = Datum::neu(2026, 12, 24).unwrap();
+        let mut l = Lager::oeffnen(&ort).unwrap();
+        ganz(&mut l, &mut Probe::neu(heute), heute);
+        let da = l.zustand().da;
+        let fest = |ms: u64| {
+            let f = fs::OpenOptions::new().read(true).share_mode(0).open(ort.join(VERZEICHNIS)).unwrap();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(ms));
+                drop(f);
+            })
+        };
+        // Zu lange: Es sagt Bescheid und wirft nichts weg.
+        let t = fest(1500);
+        assert!(Lager::oeffnen(&ort).is_err());
+        t.join().unwrap();
+        // Kurz: Es wartet einfach.
+        let t = fest(150);
+        assert_eq!(Lager::oeffnen(&ort).unwrap().zustand().da, da);
+        t.join().unwrap();
+        assert!(frei(&ort) < u64::MAX);
         Lager::loeschen(&ort).unwrap();
     }
 

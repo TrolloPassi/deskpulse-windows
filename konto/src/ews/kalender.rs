@@ -91,7 +91,7 @@ fn ungewiss(f: Fehler) -> Fehler {
 }
 
 fn wer(k: &Knoten) -> Wer {
-    Wer { name: k.wert(&["Mailbox", t!("Name")]).trim().into(), adresse: k.wert(&["Mailbox", "EmailAddress"]).trim().into() }
+    Wer { name: k.wert(&["Mailbox", "Name"]).trim().into(), adresse: k.wert(&["Mailbox", "EmailAddress"]).trim().into() }
 }
 
 fn zusage(text: &str) -> Zusage {
@@ -244,7 +244,7 @@ fn aenderungen(v: &Planung, n: &Planung, zone: Zone) -> Erg<String> {
         setzen("item:Subject", &format!("<t:Subject>{}</t:Subject>", sicher(n.titel.trim())));
     }
     if v.privat != n.privat {
-        let wie = if n.privat { "Private" } else { t!("Normal") };
+        let wie = if n.privat { "Private" } else { "Normal" };
         setzen("item:Sensitivity", &format!("<t:Sensitivity>{wie}</t:Sensitivity>"));
     }
     if v.text != n.text {

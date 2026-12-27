@@ -64,3 +64,23 @@ fn jeder_text_ist_uebersetzt() {
     fehlt.dedup();
     assert!(fehlt.is_empty(), "Ohne Zeile in kern/src/en.txt:\n{}", fehlt.join("\n"));
 }
+
+/// Was der Server liest oder schreibt, heißt in jeder Sprache gleich.
+#[test]
+fn feldnamen_bleiben_wie_sie_sind() {
+    let mut quellen = vec![];
+    dateien(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../konto/src"), &mut quellen);
+    let mut zahl = 0;
+    for q in &quellen {
+        for ruf in [".wert(&[", ".weg(&[", ".attribut(", ".kind("] {
+            for (i, _) in q.match_indices(ruf) {
+                let rest = &q[i + ruf.len()..];
+                let innen = &rest[..rest.find([']', '\n']).unwrap_or(rest.len())];
+                let innen = innen.split_once(ruf.ends_with('(').then_some(")").unwrap_or("]")).map_or(innen, |(a, _)| a);
+                zahl += 1;
+                assert!(!innen.contains("t!("), "Ein übersetztes Wort als Feldname: {ruf}{innen}");
+            }
+        }
+    }
+    assert!(zahl > 100, "Nur {zahl} Stellen gefunden, da stimmt die Suche nicht.");
+}

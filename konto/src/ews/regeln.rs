@@ -68,7 +68,7 @@ fn lesen(r: &Knoten) -> Regel {
 
 /// Bei Leuten aus dem Haus steht als Adresse manchmal nur ein langer interner Name.
 fn wer(a: &Knoten) -> String {
-    let (adresse, name) = (a.wert(&["EmailAddress"]), a.wert(&[t!("Name")]));
+    let (adresse, name) = (a.wert(&["EmailAddress"]), a.wert(&["Name"]));
     if adresse.contains('@') || name.is_empty() { adresse } else { name }.into()
 }
 

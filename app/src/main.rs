@@ -300,7 +300,12 @@ impl Fenster {
             // anderen in den Räumen meldet er nicht, und nicht jeder Server meldet überhaupt etwas.
             let takt = cx.spawn(async move |this, cx| {
                 loop {
-                    cx.background_executor().timer(Duration::from_secs(120)).await;
+                    let warten = deskpulse_konto::ruhe::gestreut(Duration::from_secs(90));
+                    cx.background_executor().timer(warten).await;
+                    // Der Server ist überlastet: Nachsehen kann warten, was jemand anklickt nicht.
+                    if !deskpulse_konto::ruhe::rest().is_zero() {
+                        continue;
+                    }
                     let da = this.update(cx, |this, cx| {
                         this.mail.update(cx, |m, cx| {
                             m.nachsehen(cx);

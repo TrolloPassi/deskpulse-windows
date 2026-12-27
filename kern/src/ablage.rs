@@ -25,7 +25,26 @@ pub(crate) fn tauschen(datei: &Path, inhalt: &[u8]) -> io::Result<()> {
     // Sonst steht nach einem Stromausfall der neue Name über einer leeren Datei.
     f.sync_all()?;
     drop(f);
-    fs::rename(neu, datei)
+    umbenennen(&neu, datei)
+}
+
+/// Der Virenschutz sieht sich neue Dateien an und hält sie dabei kurz fest. Dann hilft warten.
+fn geduldig<T>(tun: impl Fn() -> io::Result<T>) -> io::Result<T> {
+    for _ in 0..10 {
+        match tun() {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => std::thread::sleep(std::time::Duration::from_millis(50)),
+            r => return r,
+        }
+    }
+    tun()
+}
+
+pub fn umbenennen(von: &Path, nach: &Path) -> io::Result<()> {
+    geduldig(|| fs::rename(von, nach))
+}
+
+pub fn lesen(datei: &Path) -> io::Result<Vec<u8>> {
+    geduldig(|| fs::read(datei))
 }
 
 /// Eine Datei, die da ist, sich aber nicht lesen lässt. Beiseitegelegt überschreibt sie niemand.
@@ -35,12 +54,10 @@ pub(crate) fn beiseite(datei: &Path) {
 
 /// Hält sie gerade ein anderes Programm fest, etwa der Virenschutz, hilft kurz warten.
 pub(crate) fn holen(datei: &Path) -> Option<Vec<u8>> {
-    for _ in 0..10 {
-        match fs::read(datei) {
-            Ok(d) => return Some(d),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return None,
-            Err(_) => std::thread::sleep(std::time::Duration::from_millis(50)),
-        }
+    match lesen(datei) {
+        Ok(d) => return Some(d),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return None,
+        Err(_) => {}
     }
     if let Ok(mut v) = VERSCHLOSSEN.lock() {
         v.push(datei.into());
