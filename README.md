@@ -5,8 +5,8 @@
 <h1 align="center">DeskPulse for Windows</h1>
 
 <p align="center">
-  Mail, calendar, room booking, tickets, servers and remote access in one fast app.<br>
-  With or without Exchange.
+  <b>A fast, native Outlook alternative for people who also look after IT.</b><br>
+  Mail, calendar, rooms, tickets, servers and remote access in one window. With or without Exchange.
 </p>
 
 <p align="center">
@@ -26,7 +26,9 @@
   <a href="README.de.md">Deutsch</a>
 </p>
 
-<img src="docs/bilder/mail.png" alt="Inbox with an open message">
+<img src="docs/bilder/rundgang.gif" alt="A tour of the app: start page, mail, calendar, rooms, tickets and servers">
+
+Try it without an account: `DeskPulse.exe --demo` shows everything with made-up data.
 
 ## Features
 
@@ -115,7 +117,7 @@ Microsoft 365, Gmail and plain IMAP do not work yet, see [Coming soon](#coming-s
 - **Microsoft 365 and Outlook.com**
 - **Gmail and Google Calendar**
 
-No dates, this is a hobby project. Help is welcome.
+No dates, this is a hobby project. Want to help? Start with a [good first issue](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or [test something we cannot](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
 
 ## Build from source
 

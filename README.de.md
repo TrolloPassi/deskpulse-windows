@@ -5,8 +5,8 @@
 <h1 align="center">DeskPulse für Windows</h1>
 
 <p align="center">
-  Mails, Kalender, Räume, Tickets und Server in einem schnellen Programm.<br>
-  Mit Exchange und ohne.
+  <b>Eine schnelle Alternative zu Outlook für alle, die auch die IT betreuen.</b><br>
+  Mails, Kalender, Räume, Tickets, Server und Fernzugriff in einem Fenster. Mit Exchange und ohne.
 </p>
 
 <p align="center">
@@ -115,7 +115,7 @@ Microsoft 365, Gmail und reines IMAP gehen noch nicht, siehe [Kommt noch](#kommt
 - **Microsoft 365 und Outlook.com**
 - **Gmail und Google Kalender**
 
-Ohne Termin, das hier ist ein Hobby. Hilfe ist willkommen.
+Ohne Termin, das hier ist ein Hobby. Magst du helfen? Fang mit einer [leichten Aufgabe](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) an oder [teste etwas, das wir nicht können](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
 
 ## Selbst bauen
 
