@@ -106,7 +106,16 @@ Just want to look around? `.\DeskPulse.exe --demo` uses made-up data and never t
 | Servers | Proxmox VE | mock server |
 | Remote access | RDP and SSH, using the programs built into Windows | |
 
-Microsoft 365, Gmail and plain IMAP are not supported.
+Microsoft 365, Gmail and plain IMAP do not work yet, see [Coming soon](#coming-soon).
+
+## Coming soon
+
+- **Remote Desktop inside the app:** several PCs in tabs, import from Royal TS
+- **More mailboxes:** IMAP and SMTP, for example iCloud, GMX, WEB.DE or your own server
+- **Microsoft 365 and Outlook.com**
+- **Gmail and Google Calendar**
+
+No dates, this is a hobby project. Help is welcome.
 
 ## Build from source
 

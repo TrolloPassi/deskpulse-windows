@@ -106,7 +106,16 @@ Erst nur ansehen? Mit `.\DeskPulse.exe --demo` ist alles erfunden und nichts geh
 | Server | Proxmox VE | erfundener Server |
 | Fernzugriff | RDP und SSH mit den Programmen von Windows | |
 
-Microsoft 365, Gmail und reines IMAP gehen nicht.
+Microsoft 365, Gmail und reines IMAP gehen noch nicht, siehe [Kommt noch](#kommt-noch).
+
+## Kommt noch
+
+- **Remotedesktop direkt in der App:** mehrere PCs in Reitern, Import aus Royal TS
+- **Mehr Postfächer:** IMAP und SMTP, zum Beispiel iCloud, GMX, WEB.DE oder dein eigener Server
+- **Microsoft 365 und Outlook.com**
+- **Gmail und Google Kalender**
+
+Ohne Termin, das hier ist ein Hobby. Hilfe ist willkommen.
 
 ## Selbst bauen
 
