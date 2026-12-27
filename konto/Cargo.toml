@@ -1,0 +1,30 @@
+[package]
+name = "deskpulse-konto"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.23"
+deskpulse-kern = { path = "../kern" }
+quick-xml = "0.41"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+windows = { version = "0.62", features = [
+    "Globalization",
+    "Win32_Foundation",
+    "Win32_Networking_Ldap",
+    "Win32_Networking_WinHttp",
+    "Win32_Networking_WinInet",
+    "Win32_Security_Authentication_Identity",
+    "Win32_Security_Credentials",
+    "Win32_Security_Cryptography",
+    "Win32_System_Console",
+    "Win32_System_SystemInformation",
+    "Win32_System_Time",
+] }
+
+[[bin]]
+name = "kontopruefen"
+path = "src/bin/kontopruefen.rs"

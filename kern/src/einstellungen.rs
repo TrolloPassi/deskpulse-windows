@@ -1,0 +1,386 @@
+//! Was man in der App einstellt. Zugänge und Passwörter stehen hier nie, die liegen im Tresor von Windows.
+
+use crate::{
+    ablage,
+    mail::{Lesen, Sortierung},
+};
+use serde_json::{Value, json};
+#[cfg(test)]
+use std::fs;
+use std::{io, path::Path};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Aussehen {
+    #[default]
+    Windows,
+    Hell,
+    Dunkel,
+}
+
+impl Aussehen {
+    const NAMEN: [(Self, &str); 3] = [(Self::Windows, "windows"), (Self::Hell, "hell"), (Self::Dunkel, "dunkel")];
+
+    fn name(self) -> &'static str {
+        Self::NAMEN.iter().find(|(a, _)| *a == self).map_or("windows", |(_, n)| n)
+    }
+
+    fn lesen(name: &str) -> Option<Self> {
+        Self::NAMEN.iter().find(|(_, n)| *n == name).map(|(a, _)| *a)
+    }
+}
+
+/// Wie groß alles sein kann, in Prozent.
+pub const GROESSEN: [u32; 6] = [90, 100, 110, 125, 150, 175];
+
+/// Eine Stufe größer oder kleiner als jetzt, für Strg und Plus oder Minus.
+pub fn naechste_groesse(jetzt: u32, groesser: bool) -> u32 {
+    let mut l = GROESSEN.into_iter();
+    let ziel = if groesser { l.find(|g| *g > jetzt) } else { l.rfind(|g| *g < jetzt) };
+    ziel.unwrap_or(if groesser { GROESSEN[5] } else { GROESSEN[0] })
+}
+
+/// So klein darf das Fenster für die App höchstens wirken.
+const MINDESTENS: (f32, f32) = (480., 420.);
+
+/// Wie groß es in diesem Fenster wirklich wird. Ist es zu klein für die Wahl, passt sich die Schrift an,
+/// sonst wären Knöpfe abgeschnitten.
+pub fn passende_groesse(wunsch: u32, breite: f32, hoehe: f32) -> u32 {
+    let platz = (breite / MINDESTENS.0).min(hoehe / MINDESTENS.1) * 100.;
+    wunsch.min((platz as u32).max(100))
+}
+
+/// Die Bereiche, mit denen die App beginnen kann. Die Einstellungen gehören nicht dazu.
+pub const STARTBEREICHE: usize = 5;
+
+/// Mehr geteilte Postfächer öffnet die App nicht, sonst wartet man beim Verbinden zu lange.
+pub const POSTFAECHER: usize = 20;
+
+/// Eine eingetippte Mailadresse in Kleinbuchstaben. Nichts, wenn es keine sein kann.
+pub fn mailadresse(text: &str) -> Option<String> {
+    let t = text.trim().to_lowercase();
+    let (vorn, hinten) = t.split_once('@')?;
+    let gut = |s: &str| !s.is_empty() && !s.contains(|c: char| c.is_whitespace() || c.is_control() || "@<>,;\"".contains(c));
+    (gut(vorn) && gut(hinten)).then_some(t.clone())
+}
+
+/// So viele eigene Wörter merkt sich die App, und so lang darf eins sein.
+pub const WOERTER: usize = 2000;
+const WORT: usize = 80;
+
+/// So lange vorher kommt der Hinweis auf einen Termin, in Minuten.
+pub const VORLAUF: u16 = 15;
+
+/// Mehr passen in kein Menü.
+pub const BAUSTEINE: usize = 30;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Einstellungen {
+    pub aussehen: Aussehen,
+    /// Keine Bewegung, auch wenn Windows sie erlaubt.
+    pub ruhig: bool,
+    /// Ohne Angabe beginnt die App mit echtem Postfach bei den Mails, sonst auf der Startseite.
+    pub startbereich: Option<usize>,
+    /// Ohne Schalter das echte Postfach öffnen statt der Demo.
+    pub echt: bool,
+    pub signatur: String,
+    pub signatur_neu: bool,
+    pub signatur_antwort: bool,
+    /// Texte, die man in Mails immer wieder braucht: Name und Text.
+    pub bausteine: Vec<(String, String)>,
+    /// Ohne Angabe so groß wie die Textgröße in Windows.
+    pub groesse: Option<u32>,
+    /// Die Mailliste ohne Vorschau, dafür passen mehr hinein.
+    pub kompakt: bool,
+    /// Mails einer Unterhaltung stehen zusammen.
+    pub unterhaltungen: bool,
+    /// Mails der letzten Monate liegen verschlüsselt auf diesem PC.
+    pub lokal: bool,
+    pub sortierung: Sortierung,
+    pub lesen: Lesen,
+    /// Nach dem Löschen oder Verschieben die nächste Mail öffnen.
+    pub weiter: bool,
+    /// Vor dem Senden nachfragen, wenn von einem Anhang die Rede ist und keiner dranhängt.
+    pub anhang_pruefen: bool,
+    /// Falsche Wörter anstreichen, während man schreibt.
+    pub rechtschreibung: bool,
+    /// Wörter, die jemand der Prüfung beigebracht hat.
+    pub woerter: Vec<String>,
+    pub hinweis_mail: bool,
+    pub hinweis_termin: bool,
+    /// Betreff, Absender und Titel dürfen im Hinweis stehen.
+    pub hinweis_inhalt: bool,
+    /// Für Fehlermeldungen mitschreiben, was die App tut. Bleibt auf dem PC.
+    pub protokoll: bool,
+    /// Geteilte Postfächer, die jemand selbst eingetragen hat. Die von Exchange kommen von allein dazu.
+    pub postfaecher: Vec<String>,
+    /// Kalender von Kollegen, die jemand dazugeholt hat.
+    pub kalender: Vec<String>,
+    /// Breite von Ordnerbaum und Mailliste in Punkten, wenn jemand sie verschoben hat.
+    pub spalten: [Option<u32>; 2],
+}
+
+impl Default for Einstellungen {
+    fn default() -> Self {
+        Self {
+            aussehen: Aussehen::Windows,
+            ruhig: false,
+            startbereich: None,
+            echt: false,
+            signatur: String::new(),
+            signatur_neu: true,
+            signatur_antwort: true,
+            bausteine: vec![],
+            groesse: None,
+            kompakt: false,
+            unterhaltungen: false,
+            lokal: true,
+            sortierung: Sortierung::Neueste,
+            lesen: Lesen::Sofort,
+            weiter: true,
+            anhang_pruefen: true,
+            rechtschreibung: true,
+            woerter: vec![],
+            hinweis_mail: true,
+            hinweis_termin: true,
+            hinweis_inhalt: false,
+            protokoll: true,
+            postfaecher: vec![],
+            kalender: vec![],
+            spalten: [None; 2],
+        }
+    }
+}
+
+impl Einstellungen {
+    /// Jedes Feld für sich: Fehlt eins oder passt es nicht, gilt dafür der Standard, der Rest bleibt.
+    pub fn lesen(text: &[u8]) -> Self {
+        let v: Value = serde_json::from_slice(text).unwrap_or_default();
+        let s = Self::default();
+        let ja = |name: &str, sonst: bool| v[name].as_bool().unwrap_or(sonst);
+        let adressen = |name: &str| {
+            v[name]
+                .as_array()
+                .map_or(vec![], |l| l.iter().filter_map(|a| mailadresse(a.as_str()?)).take(POSTFAECHER).collect::<Vec<_>>())
+        };
+        Self {
+            aussehen: v["aussehen"].as_str().and_then(Aussehen::lesen).unwrap_or_default(),
+            ruhig: ja("ruhig", s.ruhig),
+            startbereich: v["startbereich"].as_u64().map(|n| n as usize).filter(|n| *n < STARTBEREICHE),
+            echt: ja("echt", s.echt),
+            signatur: v["signatur"].as_str().unwrap_or_default().into(),
+            signatur_neu: ja("signatur_neu", s.signatur_neu),
+            signatur_antwort: ja("signatur_antwort", s.signatur_antwort),
+            bausteine: v["bausteine"].as_array().map_or(vec![], |l| {
+                let je = |b: &Value| Some((b[0].as_str()?.to_string(), b[1].as_str()?.to_string()));
+                l.iter().filter_map(je).filter(|(n, t)| !n.is_empty() && !t.is_empty()).take(BAUSTEINE).collect()
+            }),
+            groesse: v["groesse"].as_u64().map(|n| n as u32).filter(|n| GROESSEN.contains(n)),
+            unterhaltungen: ja("unterhaltungen", s.unterhaltungen),
+            lokal: ja("lokal", s.lokal),
+            kompakt: ja("kompakt", s.kompakt),
+            sortierung: match v["sortierung"].as_str() {
+                Some("aelteste") => Sortierung::Aelteste,
+                Some("absender") => Sortierung::Absender,
+                Some("betreff") => Sortierung::Betreff,
+                _ => Sortierung::Neueste,
+            },
+            lesen: match v["lesen"].as_str() {
+                Some("weiter") => Lesen::Weiter,
+                Some("selbst") => Lesen::Selbst,
+                _ => Lesen::Sofort,
+            },
+            weiter: ja("weiter", s.weiter),
+            anhang_pruefen: ja("anhang_pruefen", s.anhang_pruefen),
+            rechtschreibung: ja("rechtschreibung", s.rechtschreibung),
+            woerter: v["woerter"].as_array().map_or(vec![], |l| {
+                let gut = |w: &&str| !w.is_empty() && w.chars().count() <= WORT;
+                l.iter().filter_map(|w| w.as_str().filter(gut)).map(String::from).take(WOERTER).collect()
+            }),
+            hinweis_mail: ja("hinweis_mail", s.hinweis_mail),
+            hinweis_termin: ja("hinweis_termin", s.hinweis_termin),
+            hinweis_inhalt: ja("hinweis_inhalt", s.hinweis_inhalt),
+            protokoll: ja("protokoll", s.protokoll),
+            postfaecher: adressen("postfaecher"),
+            kalender: adressen("kalender"),
+            spalten: [0, 1]
+                .map(|i| v["spalten"][i].as_u64().and_then(|b| u32::try_from(b).ok()).filter(|b| (100..=2000).contains(b))),
+        }
+    }
+
+    /// Womit die App beginnt: echtes Postfach oder Demo, und in welchem Bereich. Schalter gewinnen.
+    pub fn beginn(&self, echt: bool, demo: bool, bereich: Option<usize>) -> (bool, usize) {
+        let echt = !demo && (echt || self.echt);
+        (echt, bereich.or(self.startbereich).unwrap_or(usize::from(echt)))
+    }
+
+    /// Eine fehlende oder kaputte Datei ist kein Fehler, dann gilt der Standard.
+    pub fn laden(datei: &Path) -> Self {
+        let Some(text) = ablage::holen(datei) else { return Self::default() };
+        if serde_json::from_slice::<Value>(&text).is_err() {
+            ablage::beiseite(datei);
+        }
+        Self::lesen(&text)
+    }
+
+    pub fn sichern(&self, datei: &Path) -> io::Result<()> {
+        let v = json!({
+            "aussehen": self.aussehen.name(),
+            "ruhig": self.ruhig,
+            "startbereich": self.startbereich,
+            "echt": self.echt,
+            "signatur": self.signatur,
+            "signatur_neu": self.signatur_neu,
+            "signatur_antwort": self.signatur_antwort,
+            "bausteine": self.bausteine,
+            "groesse": self.groesse,
+            "kompakt": self.kompakt,
+            "unterhaltungen": self.unterhaltungen,
+            "lokal": self.lokal,
+            "sortierung": match self.sortierung {
+                Sortierung::Neueste => "neueste",
+                Sortierung::Aelteste => "aelteste",
+                Sortierung::Absender => "absender",
+                Sortierung::Betreff => "betreff",
+            },
+            "lesen": match self.lesen {
+                Lesen::Sofort => "sofort",
+                Lesen::Weiter => "weiter",
+                Lesen::Selbst => "selbst",
+            },
+            "weiter": self.weiter,
+            "anhang_pruefen": self.anhang_pruefen,
+            "rechtschreibung": self.rechtschreibung,
+            "woerter": self.woerter,
+            "hinweis_mail": self.hinweis_mail,
+            "hinweis_termin": self.hinweis_termin,
+            "hinweis_inhalt": self.hinweis_inhalt,
+            "protokoll": self.protokoll,
+            "postfaecher": self.postfaecher,
+            "kalender": self.kalender,
+            "spalten": self.spalten,
+        });
+        ablage::tauschen(datei, &serde_json::to_vec_pretty(&v)?)
+    }
+}
+
+/// Eine eingetippte Adresse, wie sie im Tresor steht: mit `https://`, ohne Schrägstrich am Ende.
+/// `port` kommt dazu, wenn keiner dasteht.
+pub fn adresse_ordnen(text: &str, port: Option<u16>) -> String {
+    let text = text.trim().trim_end_matches('/');
+    let (vorn, rest) = text.split_once("://").unwrap_or(("https", text));
+    let (host, pfad) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    let port = port.filter(|_| !host.is_empty() && !host.contains(':')).map_or(String::new(), |p| format!(":{p}"));
+    format!("{}://{}{port}{pfad}", vorn.to_lowercase(), host.to_lowercase())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn groesse_und_fenster() {
+        assert_eq!([naechste_groesse(100, true), naechste_groesse(100, false)], [110, 90]);
+        assert_eq!([naechste_groesse(175, true), naechste_groesse(90, false), naechste_groesse(130, true)], [175, 90, 150]);
+        assert_eq!(passende_groesse(150, 1366., 768.), 150);
+        // Im kleinsten Fenster bleibt es bei 100, und kleiner als gewünscht wird es nie größer.
+        assert_eq!([passende_groesse(150, 480., 420.), passende_groesse(90, 480., 420.)], [100, 90]);
+        assert_eq!(passende_groesse(175, 720., 900.), 150);
+        assert_eq!(Einstellungen::lesen(br#"{"groesse": 5000}"#).groesse, None);
+    }
+
+    fn andere() -> Einstellungen {
+        Einstellungen {
+            aussehen: Aussehen::Dunkel,
+            ruhig: true,
+            startbereich: Some(2),
+            echt: true,
+            signatur: "Viele Grüße\n„Pascal“ 🌿".into(),
+            signatur_neu: false,
+            signatur_antwort: false,
+            bausteine: vec![("Dank".into(), "Danke,\nPascal".into())],
+            groesse: Some(125),
+            kompakt: true,
+            unterhaltungen: true,
+            lokal: false,
+            sortierung: Sortierung::Absender,
+            lesen: Lesen::Weiter,
+            weiter: false,
+            anhang_pruefen: false,
+            rechtschreibung: false,
+            woerter: vec!["Kundenportalix".into()],
+            hinweis_mail: false,
+            hinweis_termin: false,
+            hinweis_inhalt: true,
+            protokoll: false,
+            postfaecher: vec!["support@firma.example".into()],
+            kalender: vec!["jana@firma.example".into()],
+            spalten: [Some(300), None],
+        }
+    }
+
+    #[test]
+    fn hin_und_zurueck() {
+        let ordner = std::env::temp_dir().join(format!("deskpulse-einstellungen-{}", std::process::id()));
+        let datei = ordner.join("einstellungen.json");
+        assert_eq!(Einstellungen::laden(&datei), Einstellungen::default());
+        andere().sichern(&datei).unwrap();
+        assert_eq!(Einstellungen::laden(&datei), andere());
+        Einstellungen::default().sichern(&datei).unwrap();
+        assert_eq!(Einstellungen::laden(&datei), Einstellungen::default());
+        fs::remove_dir_all(ordner).unwrap();
+    }
+
+    #[test]
+    fn kaputt_alt_und_neu() {
+        for kaputt in ["", "{", "[]", "null", "7", "\u{0}", r#"{"aussehen":7,"ruhig":"ja","startbereich":-1,"signatur":[]}"#] {
+            assert_eq!(Einstellungen::lesen(kaputt.as_bytes()), Einstellungen::default(), "{kaputt}");
+        }
+        assert_eq!(Einstellungen::lesen(&[0xFF, 0xFE]), Einstellungen::default());
+        // Wie bei Outlook: Wer nichts eingestellt hat, kann auch ohne Verbindung lesen.
+        assert!(Einstellungen::lesen(b"{}").lokal && !Einstellungen::lesen(br#"{"lokal":false}"#).lokal);
+        // Eine alte Datei kennt neue Felder nicht, eine neue hat welche, die es hier nicht gibt.
+        let e = Einstellungen::lesen(br#"{"aussehen":"dunkel","startbereich":9,"spaeter":{"a":1},"hinweis_mail":false}"#);
+        assert_eq!(e, Einstellungen { aussehen: Aussehen::Dunkel, hinweis_mail: false, ..Default::default() });
+        assert_eq!(
+            Einstellungen::lesen(br#"{"aussehen":"lila","ruhig":true}"#),
+            Einstellungen { ruhig: true, ..Default::default() }
+        );
+    }
+
+    #[test]
+    fn schalter_gewinnen() {
+        let e = Einstellungen { echt: true, startbereich: Some(2), ..Default::default() };
+        assert_eq!(e.beginn(false, false, None), (true, 2));
+        assert_eq!(e.beginn(false, true, None), (false, 2));
+        assert_eq!(e.beginn(false, true, Some(4)), (false, 4));
+        let e = Einstellungen::default();
+        assert_eq!(e.beginn(false, false, None), (false, 0), "ohne alles bleibt es die Demo");
+        assert_eq!(e.beginn(true, false, None), (true, 1));
+        assert_eq!(e.beginn(true, false, Some(0)), (true, 0));
+        assert_eq!(e.beginn(true, true, None), (false, 0));
+    }
+
+    #[test]
+    fn geteilte_postfaecher() {
+        assert_eq!(mailadresse(" Support@Firma.example ").as_deref(), Some("support@firma.example"));
+        for t in ["", "support", "@firma.example", "a@", "a b@c", "a@b;c@d", "<a@b>"] {
+            assert_eq!(mailadresse(t), None, "{t}");
+        }
+        assert_eq!(Einstellungen::lesen(br#"{"postfaecher":["a@b.example",7,"kaputt"]}"#).postfaecher, ["a@b.example"]);
+    }
+
+    #[test]
+    fn adressen() {
+        for (ein, port, aus) in [
+            (" tickets.firma.example/ ", None, "https://tickets.firma.example"),
+            ("HTTPS://Tickets.Firma.example/Zammad/", None, "https://tickets.firma.example/Zammad"),
+            ("proxmox.firma.example", Some(8006), "https://proxmox.firma.example:8006"),
+            ("https://proxmox.firma.example:443/", Some(8006), "https://proxmox.firma.example:443"),
+            ("proxmox.firma.example/pve", Some(8006), "https://proxmox.firma.example:8006/pve"),
+            ("http://127.0.0.1", Some(8006), "http://127.0.0.1:8006"),
+            ("", Some(8006), "https://"),
+        ] {
+            assert_eq!(adresse_ordnen(ein, port), aus, "{ein}");
+        }
+    }
+}

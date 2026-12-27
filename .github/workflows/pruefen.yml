@@ -1,0 +1,50 @@
+name: Prüfen
+
+# Nie `pull_request_target`: Damit liefe Code von Fremden mit den Rechten dieses Repos.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  schnell:
+    name: Format, Lizenzen, Geheimnisse
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: cargo fmt --check
+      - run: python werkzeug/lizenzen.py --pruefen
+      - name: Bausteine und Geheimnisse
+        shell: bash
+        run: |
+          deny=$(python -c "import sys; sys.path.insert(0, 'werkzeug'); import holen; print(holen.holen('cargo-deny').as_posix())" | tail -1)
+          leaks=$(python -c "import sys; sys.path.insert(0, 'werkzeug'); import holen; print(holen.holen('gitleaks').as_posix())" | tail -1)
+          "$deny" check
+          "$leaks" git --no-banner --redact .
+
+  tests:
+    name: Tests ${{ matrix.paket }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        paket: [deskpulse-kern, deskpulse-konto, deskpulse]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.paket }}
+          # Pull Requests lesen den Zwischenspeicher nur.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo test --release --locked -p ${{ matrix.paket }}

@@ -1,0 +1,34 @@
+name: Fehler / Bug
+description: Etwas geht nicht, wie es soll
+labels: [fehler]
+body:
+  - type: markdown
+    attributes:
+      value: "**Bitte keine echten Mails, Namen, Adressen oder Passwörter**, auch nicht auf Bildern. Sicherheitslücken bitte nicht hier, sondern vertraulich über „Security“."
+  - type: textarea
+    id: schritte
+    attributes: { label: "Was hast du getan? / Steps", placeholder: "1. Kalender öffnen\n2. …" }
+    validations: { required: true }
+  - type: textarea
+    id: passiert
+    attributes: { label: "Was ist passiert, und was hast du erwartet? / Actual and expected" }
+    validations: { required: true }
+  - type: dropdown
+    id: server
+    attributes:
+      label: Server
+      options: ["Exchange (EWS)", "JMAP (Stalwart)", "JMAP (anderer / other)", "Zammad", "Proxmox", "Demo (`--demo`)", "Weiß nicht / unknown"]
+    validations: { required: true }
+  - type: dropdown
+    id: demo
+    attributes:
+      label: "Passiert es auch mit `--demo`? / Also with `--demo`?"
+      options: ["Ja / yes", "Nein / no", "Nicht probiert / not tried"]
+    validations: { required: true }
+  - type: input
+    id: fassung
+    attributes: { label: "Fassung von DeskPulse und Windows / Versions", placeholder: "0.1.0, Windows 11 26100" }
+    validations: { required: true }
+  - type: textarea
+    id: protokoll
+    attributes: { label: "Protokoll / Log", description: "Aus „Fehler melden“ (F1). Lies es vorher durch.", render: text }

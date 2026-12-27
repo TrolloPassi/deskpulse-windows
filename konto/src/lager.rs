@@ -1,0 +1,565 @@
+//! Mails der letzten Monate auf diesem PC, zum Lesen ohne Verbindung.
+//!
+//! Jede Datei verschlüsselt Windows (DPAPI) für den, der angemeldet ist. Eine Kopie auf einem anderen PC
+//! oder unter einem anderen Konto lässt sich nicht öffnen. Im Dateinamen steht nur eine Nummer.
+//! Anhänge bleiben auf dem Server, geändert wird hier nichts.
+
+use crate::{
+    Abwesend, Aufgabe, Brief, Eintrag, Erg, Fehler, Kontakt, Kopf, Ordner, Person, Raum, Server, Spanne, Stueck, Treffer,
+    anzeige, verzeichnis::Ich, zeit::Zeit,
+};
+use deskpulse_kern::{
+    datum::Datum,
+    frei::Zeitraum,
+    html,
+    mail::{Art, Filter, Inhalt, Reihe, Sortierung},
+    suche::Frage,
+};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::{
+    collections::{HashMap, HashSet},
+    fs, io,
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+use windows::Win32::{
+    Foundation::{HLOCAL, LocalFree},
+    Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData},
+};
+
+/// So weit reicht es zurück.
+pub const MONATE: i32 = 6;
+/// Mehr nimmt es sich auf der Platte nicht. Die neuesten kommen zuerst.
+const PLATZ: u64 = 3 << 30;
+/// Köpfe je Anfrage.
+const SEITE: usize = 200;
+/// Nach so vielen Mails steht auch das Verzeichnis wieder auf der Platte.
+const SICHERN: usize = 250;
+/// Oder nach dieser Zeit. Geht die App zu, fehlt höchstens das, was danach kam.
+const SICHERN_NACH: Duration = Duration::from_secs(30);
+/// Nach so vielen Mails ohne Antwort liegt es am Server und nicht an der Mail.
+const PANNEN: usize = 3;
+/// Länger sucht niemand gern.
+const SUCHZEIT: Duration = Duration::from_secs(8);
+
+const VERZEICHNIS: &str = "verzeichnis";
+
+#[derive(Default, Serialize, Deserialize)]
+struct Stand {
+    name: String,
+    adresse: String,
+    ordner: Vec<Ordner>,
+    mails: HashMap<String, Post>,
+    naechste: u64,
+    /// Wann die Listen zuletzt so waren wie auf dem Server.
+    zeit: Option<Zeit>,
+    /// Mit ihren Farben, sonst sähen sie ohne Verbindung anders aus.
+    #[serde(default)]
+    kategorien: Vec<(String, i32)>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Post {
+    ordner: String,
+    kopf: Kopf,
+    /// Der Platz in der Liste vom Server, die neueste zuerst. Der Kopf kennt nur Minuten.
+    #[serde(default)]
+    rang: usize,
+    /// Die Nummer der Datei und wie groß sie ist.
+    datei: Option<(u64, u64)>,
+    /// Ließ sich nicht holen. Erst nach dem nächsten Start versucht die App es wieder.
+    #[serde(skip)]
+    unlesbar: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Zustand {
+    pub mails: usize,
+    /// So viele davon sind ganz da.
+    pub da: usize,
+    pub byte: u64,
+    pub zeit: Option<Zeit>,
+}
+
+pub struct Lager {
+    ort: PathBuf,
+    stand: Stand,
+}
+
+/// Ein Vergleich mit dem Server, Stück für Stück. Dazwischen kommt dran, worauf jemand wartet.
+pub struct Abgleich {
+    ab: Datum,
+    ordner: Vec<Ordner>,
+    /// Welcher Ordner gerade dran ist und ab welcher Mail.
+    wo: (usize, usize),
+    neu: HashMap<String, (String, Kopf, usize)>,
+    /// Ordner, die der Server gerade nicht zeigt. Was von ihnen da ist, bleibt.
+    stumm: HashSet<String>,
+    /// Was noch fehlt, die neueste hinten. Nichts, solange die Köpfe laufen.
+    fehlen: Option<Vec<String>>,
+    seit: usize,
+    gesichert: Instant,
+    /// So oft kam zuletzt hintereinander keine Antwort.
+    pannen: usize,
+}
+
+fn platte(e: &io::Error) -> Fehler {
+    Fehler::Fehlt(format!("Auf diesem PC ließ sich nichts speichern: {e}"))
+}
+
+fn kaputt() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, "Windows öffnet die Datei nicht")
+}
+
+/// `zu`: verschlüsseln, sonst öffnen.
+fn dpapi(daten: &[u8], zu: bool) -> io::Result<Vec<u8>> {
+    let ein = CRYPT_INTEGER_BLOB { cbData: u32::try_from(daten.len()).map_err(|_| kaputt())?, pbData: daten.as_ptr().cast_mut() };
+    let mut aus = CRYPT_INTEGER_BLOB::default();
+    // SAFETY: Windows liest nur aus `ein`. `aus` legt Windows an, es wird kopiert und danach freigegeben.
+    unsafe {
+        if zu {
+            CryptProtectData(&ein, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut aus)
+        } else {
+            CryptUnprotectData(&ein, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut aus)
+        }
+        .map_err(|_| kaputt())?;
+        if aus.pbData.is_null() {
+            return Ok(vec![]);
+        }
+        let kopie = std::slice::from_raw_parts(aus.pbData, aus.cbData as usize).to_vec();
+        LocalFree(Some(HLOCAL(aus.pbData.cast())));
+        Ok(kopie)
+    }
+}
+
+/// Erst daneben, dann tauschen: Ein Absturz hinterlässt keine halbe Datei. Zurück kommt die Größe.
+fn schreiben<T: Serialize>(datei: &Path, wert: &T) -> io::Result<u64> {
+    let daten = dpapi(&serde_json::to_vec(wert)?, true)?;
+    let daneben = datei.with_extension("neu");
+    fs::write(&daneben, &daten)?;
+    fs::rename(&daneben, datei)?;
+    Ok(daten.len() as u64)
+}
+
+fn lesen<T: DeserializeOwned>(datei: &Path) -> io::Result<T> {
+    Ok(serde_json::from_slice(&dpapi(&fs::read(datei)?, false)?)?)
+}
+
+impl Lager {
+    /// Was schon da ist. Lässt es sich nicht lesen, fängt es leer an.
+    pub fn oeffnen(ort: &Path) -> Erg<Self> {
+        fs::create_dir_all(ort).map_err(|e| platte(&e))?;
+        let stand = lesen(&ort.join(VERZEICHNIS)).ok();
+        let leer = stand.is_none();
+        let mut l = Self { ort: ort.into(), stand: stand.unwrap_or_default() };
+        if leer {
+            l.leeren()?;
+        } else {
+            l.aufraeumen();
+        }
+        Ok(l)
+    }
+
+    /// Alles weg. Es darf auch schon fehlen.
+    pub fn loeschen(ort: &Path) -> Erg<()> {
+        match fs::remove_dir_all(ort) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(platte(&e)),
+            _ => Ok(()),
+        }
+    }
+
+    /// Ging die App mittendrin zu, liegen Dateien da, die im Verzeichnis fehlen.
+    fn aufraeumen(&self) {
+        let da: HashSet<String> = self.stand.mails.values().filter_map(|p| p.datei).map(|(n, _)| n.to_string()).collect();
+        for d in fs::read_dir(&self.ort).into_iter().flatten().flatten() {
+            let name = d.file_name().to_string_lossy().into_owned();
+            if name != VERZEICHNIS && !da.contains(&name) {
+                let _ = fs::remove_file(d.path());
+            }
+        }
+    }
+
+    fn leeren(&mut self) -> Erg<()> {
+        self.stand = Stand::default();
+        Self::loeschen(&self.ort)?;
+        fs::create_dir_all(&self.ort).map_err(|e| platte(&e))
+    }
+
+    /// Gehört es jemand anderem, fängt es neu an.
+    pub fn fuer(&mut self, ich: &Ich) -> Erg<()> {
+        if !self.stand.adresse.is_empty() && !self.stand.adresse.eq_ignore_ascii_case(&ich.adresse) {
+            self.leeren()?;
+        }
+        (self.stand.name, self.stand.adresse) = (ich.name.clone(), ich.adresse.clone());
+        Ok(())
+    }
+
+    /// Wem es gehört. Nichts, solange noch keine Mail da ist.
+    pub fn ich(&self) -> Option<Ich> {
+        let s = &self.stand;
+        (!s.mails.is_empty()).then(|| Ich { name: s.name.clone(), adresse: s.adresse.clone() })
+    }
+
+    pub fn zustand(&self) -> Zustand {
+        let da = || self.stand.mails.values().filter_map(|p| p.datei);
+        Zustand {
+            mails: self.stand.mails.values().filter(|p| !p.unlesbar).count(),
+            da: da().count(),
+            byte: da().map(|(_, b)| b).sum(),
+            zeit: self.stand.zeit,
+        }
+    }
+
+    fn brief(&self, nummer: u64) -> PathBuf {
+        self.ort.join(nummer.to_string())
+    }
+
+    fn sichern(&self) -> Erg<()> {
+        schreiben(&self.ort.join(VERZEICHNIS), &self.stand).map(|_| ()).map_err(|e| platte(&e))
+    }
+
+    /// `ordner`: die aus dem eigenen Postfach. Gelöschtes und Junk bleiben draußen.
+    pub fn abgleich(&self, heute: Datum, ordner: Vec<Ordner>) -> Abgleich {
+        Abgleich {
+            ab: heute.plus_monate(-MONATE),
+            ordner: ordner.into_iter().filter(|o| !matches!(o.art, Art::Geloescht | Art::Junk)).collect(),
+            wo: (0, 0),
+            neu: HashMap::new(),
+            stumm: HashSet::new(),
+            fehlen: None,
+            seit: 0,
+            gesichert: Instant::now(),
+            pannen: 0,
+        }
+    }
+
+    /// Eine Anfrage an den Server. Sagt, ob danach alles da ist.
+    pub fn schritt(&mut self, a: &mut Abgleich, server: &mut dyn Server, jetzt: Zeit) -> Erg<bool> {
+        let Some(fehlen) = &mut a.fehlen else {
+            let Some(o) = a.ordner.get(a.wo.0) else {
+                self.stand.zeit = Some(jetzt);
+                if let Ok(k) = server.kategorien() {
+                    self.stand.kategorien = k;
+                }
+                self.uebernehmen(a)?;
+                return Ok(false);
+            };
+            let id = o.id.clone();
+            match server.mails(&id, a.wo.1, SEITE) {
+                Ok(s) => {
+                    let ende = s.ende || s.mails.is_empty() || s.mails.iter().any(|k| k.eingang.tag < a.ab);
+                    let ab = a.wo.1;
+                    a.wo = if ende { (a.wo.0 + 1, 0) } else { (a.wo.0, a.wo.1 + s.mails.len()) };
+                    let mit_rang = s.mails.into_iter().zip(ab..).filter(|(k, _)| k.eingang.tag >= a.ab);
+                    a.neu.extend(mit_rang.map(|(k, rang)| (k.id.clone(), (id.clone(), k, rang))));
+                }
+                Err(Fehler::Fehlt(_) | Fehler::Abgelehnt(..)) => {
+                    a.stumm.insert(id);
+                    a.wo = (a.wo.0 + 1, 0);
+                }
+                Err(f) => return Err(f),
+            }
+            return Ok(false);
+        };
+        let voll = self.zustand().byte >= PLATZ;
+        let Some(id) = fehlen.pop().filter(|_| !voll) else {
+            self.sichern()?;
+            return Ok(true);
+        };
+        // Stolpert die App über diese Mail, versucht sie es nicht bei jedem Mal wieder.
+        let Some(p) = self.stand.mails.get_mut(&id) else { return Ok(false) };
+        p.unlesbar = true;
+        match server.mail(&id) {
+            Ok(b) => {
+                a.pannen = 0;
+                let nummer = self.stand.naechste;
+                let byte = schreiben(&self.brief(nummer), &(&id, &b)).map_err(|e| platte(&e))?;
+                self.stand.naechste += 1;
+                if let Some(p) = self.stand.mails.get_mut(&id) {
+                    (p.datei, p.unlesbar) = (Some((nummer, byte)), false);
+                }
+            }
+            Err(f @ (Fehler::Netz(_) | Fehler::Anmeldung | Fehler::Unsicher(_))) => {
+                if let Some(p) = self.stand.mails.get_mut(&id) {
+                    p.unlesbar = false;
+                }
+                // Scheitert nur diese eine, sollen die älteren nicht ewig auf sie warten.
+                a.pannen += 1;
+                if a.pannen >= PANNEN || !matches!(f, Fehler::Netz(_)) {
+                    self.sichern()?;
+                    return Err(f);
+                }
+            }
+            Err(_) => a.pannen = 0,
+        }
+        a.seit += 1;
+        if a.seit >= SICHERN || a.gesichert.elapsed() >= SICHERN_NACH {
+            (a.seit, a.gesichert) = (0, Instant::now());
+            self.sichern()?;
+        }
+        Ok(false)
+    }
+
+    /// Alle Köpfe sind da: Was auf dem Server fehlt oder zu alt ist, geht auch hier.
+    fn uebernehmen(&mut self, a: &mut Abgleich) -> Erg<()> {
+        let mut weg = vec![];
+        self.stand.mails.retain(|id, p| {
+            let bleibt = a.neu.contains_key(id) || (a.stumm.contains(&p.ordner) && p.kopf.eingang.tag >= a.ab);
+            if !bleibt {
+                weg.extend(p.datei.map(|(n, _)| n));
+            }
+            bleibt
+        });
+        for (id, (ordner, kopf, rang)) in std::mem::take(&mut a.neu) {
+            match self.stand.mails.get_mut(&id) {
+                Some(p) => {
+                    // An einem Entwurf schreibt jemand vielleicht weiter.
+                    if p.kopf.eingang != kopf.eingang || p.kopf.vorschau != kopf.vorschau || p.kopf.betreff != kopf.betreff {
+                        weg.extend(p.datei.take().map(|(n, _)| n));
+                    }
+                    (p.ordner, p.kopf, p.rang) = (ordner, kopf, rang);
+                }
+                None => drop(self.stand.mails.insert(id, Post { ordner, kopf, rang, datei: None, unlesbar: false })),
+            }
+        }
+        self.stand.ordner.clone_from(&a.ordner);
+        self.sichern()?;
+        // Erst danach, sonst zeigte das alte Verzeichnis nach einem Absturz auf Dateien, die fehlen.
+        for n in weg {
+            let _ = fs::remove_file(self.brief(n));
+        }
+        let mut fehlen: Vec<_> = self.stand.mails.iter().filter(|(_, p)| p.datei.is_none() && !p.unlesbar).collect();
+        fehlen.sort_by_key(|(_, p)| p.kopf.eingang);
+        a.fehlen = Some(fehlen.into_iter().map(|(id, _)| id.clone()).collect());
+        Ok(())
+    }
+
+    fn holen(&self, id: &str) -> Option<Brief> {
+        let (n, _) = self.stand.mails.get(id)?.datei?;
+        // Eine vertauschte Datei darf nie unter einer anderen Mail stehen.
+        lesen::<(String, Brief)>(&self.brief(n)).ok().filter(|(von, _)| von == id).map(|(_, b)| b)
+    }
+}
+
+fn ohne_netz<T>() -> Erg<T> {
+    Err(Fehler::Netz("Das steht nur auf dem Server.".into()))
+}
+
+/// Ohne Verbindung steht es für den Server da, aber nur zum Lesen.
+impl Server for Lager {
+    fn version(&self) -> String {
+        "Mails auf diesem PC".into()
+    }
+
+    fn ordner(&mut self) -> Erg<Vec<Ordner>> {
+        let mut zahlen: HashMap<&str, (usize, usize)> = HashMap::new();
+        for p in self.stand.mails.values() {
+            let z = zahlen.entry(&p.ordner).or_default();
+            *z = (z.0 + 1, z.1 + usize::from(!p.kopf.gelesen));
+        }
+        let mit = |o: &Ordner| {
+            let (gesamt, ungelesen) = zahlen.get(o.id.as_str()).copied().unwrap_or_default();
+            Ordner { gesamt, ungelesen, ..o.clone() }
+        };
+        Ok(self.stand.ordner.iter().map(mit).collect())
+    }
+
+    fn mails(&mut self, ordner: &str, ab: usize, anzahl: usize) -> Erg<Stueck> {
+        self.mails_sortiert(ordner, Reihe::default(), ab, anzahl)
+    }
+
+    fn mails_sortiert(&mut self, ordner: &str, (nach, filter): (Sortierung, Filter), ab: usize, anzahl: usize) -> Erg<Stueck> {
+        let hier = self.stand.mails.values().filter(|p| p.ordner == ordner);
+        let mut alle: Vec<_> = hier.map(|p| (anzeige::mail(p.kopf.clone(), 0), p)).filter(|(m, _)| filter.passt(m)).collect();
+        alle.sort_by(|(a, p), (b, q)| nach.vergleichen(a, b).then(p.rang.cmp(&q.rang)).then_with(|| a.id.cmp(&b.id)));
+        let ende = alle.len() <= ab + anzahl;
+        Ok(Stueck { mails: alle.into_iter().skip(ab).take(anzahl).map(|(_, p)| p.kopf.clone()).collect(), ende })
+    }
+
+    fn suchen(&mut self, text: &str, ordner: &[String], je: usize) -> Erg<Treffer> {
+        let (anfang, heute) = (Instant::now(), crate::zeit::heute(crate::zeit::windows_zone));
+        let frage = Frage { hier: false, ..Frage::lesen(text, heute) };
+        let mut alle: Vec<_> = self.stand.mails.iter().filter(|(_, p)| ordner.contains(&p.ordner)).collect();
+        alle.sort_by_key(|(_, p)| std::cmp::Reverse(p.kopf.eingang));
+        let mut aus = Treffer::default();
+        let mut schon: HashMap<&str, usize> = HashMap::new();
+        for (id, p) in alle {
+            if anfang.elapsed() > SUCHZEIT {
+                aus.mehr = true;
+                break;
+            }
+            let mut m = anzeige::mail(p.kopf.clone(), 0);
+            if !frage.rahmen(&m, 0) {
+                continue;
+            }
+            let mut worte = format!("{}\n{}\n{}", m.von, m.betreff, m.vorschau).to_lowercase();
+            if !frage.passt(&m, &worte) {
+                let Some(b) = self.holen(id) else { continue };
+                m.adresse.clone_from(&b.adresse);
+                let leute = b.an.iter().chain(&b.cc).map(|w| format!("{} {}\n", w.name, w.adresse)).collect::<String>();
+                let inhalt = match b.inhalt {
+                    Inhalt::Html(h) => html::als_text(&h),
+                    Inhalt::Text(t) => t,
+                    _ => String::new(),
+                };
+                worte.push_str(&format!("\n{leute}{inhalt}").to_lowercase());
+                if !frage.passt(&m, &worte) {
+                    continue;
+                }
+            }
+            let n = schon.entry(&p.ordner).or_default();
+            *n += 1;
+            if *n > je {
+                aus.mehr = true;
+            } else {
+                aus.mails.push((p.ordner.clone(), p.kopf.clone()));
+            }
+        }
+        Ok(aus)
+    }
+
+    fn mail(&mut self, id: &str) -> Erg<Brief> {
+        self.holen(id).ok_or_else(|| Fehler::Netz("Diese Mail liegt noch nicht auf diesem PC.".into()))
+    }
+
+    fn anhang(&mut self, _: &str) -> Erg<Vec<u8>> {
+        Err(Fehler::Netz("Anhänge bleiben auf dem Server.".into()))
+    }
+
+    fn termine(&mut self, _: Datum, _: Datum) -> Erg<Vec<Eintrag>> {
+        ohne_netz()
+    }
+
+    fn kategorien(&mut self) -> Erg<Vec<(String, i32)>> {
+        Ok(self.stand.kategorien.clone())
+    }
+
+    fn raeume(&mut self) -> Erg<Vec<Raum>> {
+        Ok(vec![])
+    }
+
+    fn personen(&mut self, _: &str) -> Erg<Vec<Person>> {
+        ohne_netz()
+    }
+
+    fn zeiten(&mut self, _: &str, _: Datum, _: Datum) -> Erg<Vec<Zeitraum>> {
+        ohne_netz()
+    }
+
+    fn aufgaben(&mut self) -> Erg<Vec<Aufgabe>> {
+        ohne_netz()
+    }
+
+    fn kontakte(&mut self) -> Erg<Vec<Kontakt>> {
+        ohne_netz()
+    }
+
+    fn abwesend(&mut self) -> Erg<Abwesend> {
+        ohne_netz()
+    }
+
+    fn belegt(&mut self, _: &Raum, _: Datum, _: Datum) -> Erg<Vec<(Spanne, String)>> {
+        ohne_netz()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::probe::Probe;
+
+    fn ganz(l: &mut Lager, server: &mut dyn Server, heute: Datum) {
+        let mut a = l.abgleich(heute, server.ordner().unwrap());
+        for _ in 0..5000 {
+            if l.schritt(&mut a, server, Zeit::neu(heute, 60)).unwrap() {
+                return;
+            }
+        }
+        panic!("wird nicht fertig");
+    }
+
+    #[test]
+    fn lesen_und_suchen_ohne_server() {
+        let ort = std::env::temp_dir().join(format!("deskpulse-lager-{}", std::process::id()));
+        Lager::loeschen(&ort).unwrap();
+        let heute = Datum::neu(2026, 12, 24).unwrap();
+        let mut server = Probe::neu(heute);
+        let mut l = Lager::oeffnen(&ort).unwrap();
+        l.fuer(&Probe::ich()).unwrap();
+        assert!(l.ich().is_none());
+        ganz(&mut l, &mut server, heute);
+
+        // Nach einem Neustart steht dasselbe da wie auf dem Server. Verwaistes geht dabei weg.
+        fs::write(ort.join("99999"), b"halb").unwrap();
+        let mut l = Lager::oeffnen(&ort).unwrap();
+        assert!(!ort.join("99999").exists());
+        assert_eq!(l.ich().unwrap().adresse, Probe::ich().adresse);
+        let eingang = server.ordner().unwrap().into_iter().find(|o| o.art == Art::Eingang).unwrap();
+        assert_eq!(l.ordner().unwrap().iter().find(|o| o.id == eingang.id).map(|o| o.ungelesen), Some(eingang.ungelesen));
+        assert!(l.ordner().unwrap().iter().all(|o| !matches!(o.art, Art::Junk | Art::Geloescht)));
+        let (hier, dort) = (l.mails(&eingang.id, 10, 5).unwrap(), server.mails(&eingang.id, 10, 5).unwrap());
+        assert_eq!((hier.mails.clone(), hier.ende), (dort.mails, false));
+        let id = &hier.mails[0].id;
+        assert_eq!(l.mail(id).unwrap(), server.mail(id).unwrap());
+        let z = l.zustand();
+        // Mail 4 gibt der erfundene Server nie her. Die anderen kommen trotzdem.
+        assert!(z.da + 1 == z.mails && z.da > 100 && z.byte > 0 && z.zeit.is_some(), "{z:?}");
+        let t = l.suchen("drucker", std::slice::from_ref(&eingang.id), 3).unwrap();
+        assert!(t.mails.len() == 3 && t.mehr, "{:?}", (t.mails.len(), t.mehr, l.zustand()));
+        // Das Wort darf auch nur im Text der Mail stehen.
+        for (_, k) in &t.mails {
+            let ganz = format!("{k:?} {:?}", l.mail(&k.id));
+            assert!(ganz.to_lowercase().contains("drucker"), "{ganz}");
+        }
+        assert!(l.suchen("gibtsnicht", std::slice::from_ref(&eingang.id), 3).unwrap().mails.is_empty());
+        assert!(l.anhang("x").is_err() && l.senden(&Default::default()).is_err());
+
+        // Auf der Platte steht nichts Lesbares.
+        for d in fs::read_dir(&ort).unwrap() {
+            let daten = fs::read(d.unwrap().path()).unwrap();
+            assert!(["Drucker", "firma", "Erfunden"].iter().all(|w| !daten.windows(w.len()).any(|f| f == w.as_bytes())));
+        }
+
+        // Ein halbes Jahr später ist alles zu alt, auch die Dateien gehen.
+        ganz(&mut l, &mut server, heute.plus_monate(MONATE + 6));
+        assert_eq!((l.zustand().mails, fs::read_dir(&ort).unwrap().count()), (0, 1));
+
+        // Ein anderes Konto sieht davon nichts.
+        ganz(&mut l, &mut server, heute);
+        l.fuer(&Ich { name: "Tom".into(), adresse: "tom@firma.example".into() }).unwrap();
+        assert!(l.ich().is_none() && fs::read_dir(&ort).unwrap().count() == 0);
+        Lager::loeschen(&ort).unwrap();
+        assert!(!ort.exists());
+    }
+
+    #[test]
+    fn dieselbe_minute_bleibt_in_der_folge_vom_server() {
+        let ort = std::env::temp_dir().join(format!("deskpulse-lager-folge-{}", std::process::id()));
+        Lager::loeschen(&ort).unwrap();
+        let heute = Datum::neu(2026, 12, 24).unwrap();
+        let mut server = Probe::neu(heute);
+        let id = server.ordner().unwrap().into_iter().find(|o| o.art == Art::Eingang).unwrap().id;
+        let mut l = Lager::oeffnen(&ort).unwrap();
+        let mut a = l.abgleich(heute, server.ordner().unwrap());
+        let dort: Vec<_> = server.mails(&id, 0, 5).unwrap().mails.into_iter().map(|k| k.id).collect();
+        while a.fehlen.is_none() {
+            l.schritt(&mut a, &mut server, Zeit::neu(heute, 60)).unwrap();
+            // Alle kamen in derselben Minute.
+            a.neu.values_mut().for_each(|(_, k, _)| k.eingang = Zeit::neu(heute, 5));
+        }
+        let hier: Vec<_> = l.mails(&id, 0, 5).unwrap().mails.into_iter().map(|k| k.id).collect();
+        assert_eq!(hier, dort);
+        Lager::loeschen(&ort).unwrap();
+    }
+
+    #[test]
+    fn kaputte_dateien_schaden_nicht() {
+        let ort = std::env::temp_dir().join(format!("deskpulse-lager-kaputt-{}", std::process::id()));
+        fs::create_dir_all(&ort).unwrap();
+        fs::write(ort.join(VERZEICHNIS), b"kein Verzeichnis").unwrap();
+        fs::write(ort.join("7"), b"alt").unwrap();
+        let l = Lager::oeffnen(&ort).unwrap();
+        assert!(l.ich().is_none() && !ort.join("7").exists());
+        Lager::loeschen(&ort).unwrap();
+    }
+}

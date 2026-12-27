@@ -1,0 +1,5 @@
+# Schutz von Windows gegen umgelenkte Sprünge. `werkzeug/pruefen.py` schaut nach, ob er in der exe steckt.
+[target.x86_64-pc-windows-msvc]
+# Die Laufzeit von Visual C++ steckt mit in der exe. Auf einem frischen Windows fehlt sie, dann startete die App nicht.
+# Den großen Rest (ucrt) bringt jedes Windows ab 10 mit und hält ihn selbst aktuell.
+rustflags = ["-C", "control-flow-guard", "-C", "target-feature=+crt-static", "-C", "link-args=/NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib"]

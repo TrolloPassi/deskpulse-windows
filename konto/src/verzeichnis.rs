@@ -1,0 +1,249 @@
+//! Das Adressbuch der Firma, direkt aus der Windows-Domäne. Dort stehen auch die Räume
+//! und welcher Server die Mails hat. Fragt mit der Windows-Anmeldung und liest nur.
+
+use crate::{Erg, Fehler, Person, Raum};
+use std::ptr::{null, null_mut};
+use windows::{
+    Win32::{
+        Networking::Ldap::*,
+        Security::Authentication::Identity::{GetUserNameExW, NameFullyQualifiedDN},
+    },
+    core::{HSTRING, PCWSTR, PWSTR},
+};
+
+/// Fehlt in den Windows-Bindungen: `LDAP_AUTH_OTHERKIND | 0x0400` aus winldap.h.
+const LDAP_AUTH_NEGOTIATE: u32 = 0x0486;
+
+pub struct Verzeichnis {
+    ld: *mut LDAP,
+    wurzel: String,
+    einstellungen: String,
+}
+
+// SAFETY: Die Verbindung gehört nur diesem Wert, benutzt wird sie immer nur von einem Thread.
+unsafe impl Send for Verzeichnis {}
+
+#[derive(Clone, Debug)]
+pub struct Ich {
+    pub name: String,
+    pub adresse: String,
+}
+
+fn wahl(ld: *mut LDAP, was: u32, wert: u32) -> bool {
+    // SAFETY: Alle hier benutzten Einstellungen lesen eine Zahl.
+    unsafe { ldap_set_optionW(ld, was as i32, (&raw const wert).cast()) == LDAP_SUCCESS.0 as u32 }
+}
+
+/// Text in einem Filter. Sonst könnte eine Eingabe den Filter umbauen.
+fn filtertext(s: &str) -> String {
+    s.chars().fold(String::new(), |mut o, c| {
+        if matches!(c, '*' | '(' | ')' | '\\' | '\0') {
+            o.push_str(&format!("\\{:02x}", c as u32))
+        } else {
+            o.push(c)
+        }
+        o
+    })
+}
+
+/// Was im Adressbuch von Outlook steht, also ohne ausgeblendete Konten.
+const SICHTBAR: &str = "(mail=*)(showInAddressBook=*)(!(msExchHideFromAddressLists=TRUE))";
+const RAUM: &str = "(msExchResourceMetaData=ResourceType:Room)";
+
+/// Alle Wörter müssen vorkommen, in Name, Adresse, Abteilung oder Büro.
+fn personenfilter(text: &str) -> String {
+    let worte: String = text
+        .split_whitespace()
+        .map(|w| {
+            let w = filtertext(w);
+            format!("(|(displayName=*{w}*)(mail={w}*)(sn={w}*)(department={w}*)(physicalDeliveryOfficeName={w}*))")
+        })
+        .collect();
+    format!("(&(objectCategory=person){SICHTBAR}(!{RAUM}){worte})")
+}
+
+impl Verzeichnis {
+    pub fn oeffnen() -> Erg<Self> {
+        let keins = || Fehler::Fehlt("Dieser PC erreicht keine Firmen-Domäne.".into());
+        // SAFETY: Ohne Namen sucht Windows selbst einen Server der Domäne.
+        let ld = unsafe { ldap_initW(PCWSTR::null(), 389) };
+        if ld.is_null() {
+            return Err(keins());
+        }
+        let mut v = Self { ld, wurzel: String::new(), einstellungen: String::new() };
+        // Unterschrieben und verschlüsselt, damit unterwegs niemand einen falschen Server unterschiebt.
+        if !(wahl(ld, LDAP_OPT_PROTOCOL_VERSION, 3)
+            && wahl(ld, LDAP_OPT_REFERRALS, 0)
+            && wahl(ld, LDAP_OPT_SIGN, 1)
+            && wahl(ld, LDAP_OPT_ENCRYPT, 1))
+        {
+            return Err(Fehler::Unsicher("Die Domäne lässt sich nicht verschlüsselt fragen.".into()));
+        }
+        let mut frist = LDAP_TIMEVAL { tv_sec: 5, tv_usec: 0 };
+        // SAFETY: `ld` ist gültig. Ohne Namen meldet sich der angemeldete Windows-Nutzer an.
+        let r = unsafe {
+            match ldap_connect(ld, &mut frist) {
+                0 => ldap_bind_sW(ld, PCWSTR::null(), PCWSTR::null(), LDAP_AUTH_NEGOTIATE),
+                r => r,
+            }
+        };
+        if r != 0 {
+            return Err(keins());
+        }
+        let w = v.suchen("", false, "(objectClass=*)", &["defaultNamingContext", "configurationNamingContext"], 1)?;
+        let mut w = w.into_iter().next().ok_or_else(keins)?.into_iter().map(|w| w.into_iter().next().unwrap_or_default());
+        (v.wurzel, v.einstellungen) = (w.next().unwrap_or_default(), w.next().unwrap_or_default());
+        Ok(v)
+    }
+
+    /// Je Treffer die Werte aller gefragten Felder.
+    fn suchen(&self, basis: &str, tief: bool, filter: &str, felder: &[&str], hoechstens: u32) -> Erg<Vec<Vec<Vec<String>>>> {
+        let (basis, filter) = (HSTRING::from(basis), HSTRING::from(filter));
+        let felder: Vec<HSTRING> = felder.iter().map(|f| HSTRING::from(*f)).collect();
+        let zeiger: Vec<*const u16> = felder.iter().map(|f| f.as_ptr()).chain([null()]).collect();
+        let mut frist = LDAP_TIMEVAL { tv_sec: 15, tv_usec: 0 };
+        let mut antwort = null_mut();
+        let mut aus = Vec::new();
+        // SAFETY: Texte und Liste enden mit 0 und leben bis zum Ende. Alles, was Windows
+        // zurückgibt, wird genau einmal freigegeben, auch die Antwort bei einem Fehler.
+        unsafe {
+            let r = ldap_search_ext_sW(
+                self.ld,
+                &basis,
+                if tief { LDAP_SCOPE_SUBTREE } else { LDAP_SCOPE_BASE },
+                &filter,
+                zeiger.as_ptr(),
+                0,
+                None,
+                None,
+                &mut frist,
+                hoechstens,
+                &mut antwort,
+            );
+            // Mehr Treffer als gewünscht sind kein Fehler, die ersten kommen trotzdem.
+            if r == LDAP_SUCCESS.0 as u32 || r == LDAP_SIZELIMIT_EXCEEDED.0 as u32 {
+                let mut e = ldap_first_entry(self.ld, antwort);
+                while !e.is_null() {
+                    aus.push(felder.iter().map(|f| self.werte(e, f)).collect());
+                    e = ldap_next_entry(self.ld, e);
+                }
+            }
+            if !antwort.is_null() {
+                ldap_msgfree(antwort);
+            }
+            if r != LDAP_SUCCESS.0 as u32 && r != LDAP_SIZELIMIT_EXCEEDED.0 as u32 {
+                return Err(Fehler::Netz(format!("Das Adressbuch meldet Fehler {r}.")));
+            }
+        }
+        Ok(aus)
+    }
+
+    /// SAFETY: `e` muss ein Eintrag aus einer noch nicht freigegebenen Antwort sein.
+    unsafe fn werte(&self, e: *mut LDAPMessage, feld: &HSTRING) -> Vec<String> {
+        let mut aus = Vec::new();
+        // SAFETY: Die Liste endet mit einem leeren Zeiger, die Texte mit 0.
+        unsafe {
+            let liste = ldap_get_valuesW(self.ld, e, feld);
+            let mut p = liste;
+            while !p.is_null() && !(*p).is_null() {
+                aus.push((*p).to_string().unwrap_or_default());
+                p = p.add(1);
+            }
+            if !liste.is_null() {
+                ldap_value_freeW(Some(liste.cast::<PCWSTR>().cast_const()));
+            }
+        }
+        aus
+    }
+
+    /// Wer gerade an Windows angemeldet ist.
+    pub fn ich(&self) -> Erg<Ich> {
+        let mut puffer = [0u16; 1024];
+        let mut n = puffer.len() as u32;
+        // SAFETY: Die Länge passt zum Puffer.
+        if !unsafe { GetUserNameExW(NameFullyQualifiedDN, Some(PWSTR(puffer.as_mut_ptr())), &mut n) } {
+            return Err(Fehler::Fehlt("Du bist nicht mit einem Firmenkonto an Windows angemeldet.".into()));
+        }
+        let dn = String::from_utf16_lossy(&puffer[..(n as usize).min(puffer.len())]);
+        let e = self.suchen(dn.trim_end_matches('\0'), false, "(objectClass=*)", &["displayName", "mail"], 1)?;
+        let mut e = e.into_iter().flatten().map(|w| w.into_iter().next().unwrap_or_default());
+        let (name, adresse) = (e.next().unwrap_or_default(), e.next().unwrap_or_default());
+        if adresse.is_empty() {
+            return Err(Fehler::Fehlt("Zu deinem Windows-Konto gibt es keine Mailadresse.".into()));
+        }
+        Ok(Ich { name: if name.is_empty() { adresse.clone() } else { name }, adresse })
+    }
+
+    /// Wo Exchange seine Auskunft gibt. Outlook sucht im Firmennetz genauso.
+    pub fn auskunft(&self) -> Erg<Vec<String>> {
+        let filter = "(&(objectClass=serviceConnectionPoint)(keywords=77378F46-2C66-4aa9-A6A6-3E7A48B19596))";
+        let mut aus: Vec<String> = Vec::new();
+        for url in
+            self.suchen(&self.einstellungen, true, filter, &["serviceBindingInformation"], 50)?.into_iter().flatten().flatten()
+        {
+            if !aus.contains(&url) {
+                aus.push(url);
+            }
+        }
+        Ok(aus)
+    }
+
+    pub fn raeume(&self) -> Erg<Vec<Raum>> {
+        let felder = ["mail", "displayName", "msExchResourceCapacity", "physicalDeliveryOfficeName"];
+        let mut aus: Vec<Raum> = self
+            .suchen(&self.wurzel, true, &format!("(&{SICHTBAR}{RAUM})"), &felder, 900)?
+            .into_iter()
+            .map(|w| {
+                let mut w = w.into_iter().map(|w| w.into_iter().next().unwrap_or_default());
+                let mut n = || w.next().unwrap_or_default();
+                let (adresse, name, plaetze, wo) = (n(), n(), n(), n());
+                let plaetze = match plaetze.as_str() {
+                    "" | "0" => String::new(),
+                    "1" => "1 Platz".into(),
+                    p => format!("{p} Plätze"),
+                };
+                let info = [plaetze, wo].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
+                Raum { id: adresse.clone(), name: if name.is_empty() { adresse.clone() } else { name }, adresse, info }
+            })
+            .collect();
+        aus.sort_by_cached_key(|r| r.name.to_lowercase());
+        Ok(aus)
+    }
+
+    /// Höchstens fünfzig, wer mehr sucht, tippt einen Buchstaben mehr.
+    pub fn personen(&self, text: &str) -> Erg<Vec<Person>> {
+        let felder = ["displayName", "mail", "department", "telephoneNumber"];
+        let mut aus: Vec<Person> = self
+            .suchen(&self.wurzel, true, &personenfilter(text), &felder, 50)?
+            .into_iter()
+            .map(|w| {
+                let mut w = w.into_iter().map(|w| w.into_iter().next().unwrap_or_default());
+                let mut n = || w.next().unwrap_or_default();
+                Person { name: n(), adresse: n(), abteilung: n(), telefon: n() }
+            })
+            .collect();
+        aus.sort_by_cached_key(|p| p.name.to_lowercase());
+        Ok(aus)
+    }
+}
+
+impl Drop for Verzeichnis {
+    fn drop(&mut self) {
+        // SAFETY: Die Verbindung wird nur hier geschlossen.
+        unsafe { ldap_unbind(self.ld) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn eingaben_bleiben_text() {
+        assert_eq!(filtertext("a*)(mail=\\"), "a\\2a\\29\\28mail=\\5c");
+        let f = personenfilter("Jana  )(x=*");
+        assert_eq!(f.matches("(|").count(), 2);
+        assert!(f.contains("(sn=Jana*)") && f.contains("\\29\\28x=\\2a"));
+        assert_eq!(f.matches('(').count(), f.matches(')').count());
+    }
+}
