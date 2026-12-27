@@ -15,6 +15,9 @@ EXE = HIER / "target/fassung/DeskPulse.exe"
 ZIEL = HIER / "target/store"
 KITS = pathlib.Path("C:/Program Files (x86)/Windows Kits/10/bin")
 
+# „DeskPulse“ allein ist im Store vergeben. Der Name im Paket muss der reservierte sein.
+TITEL = "DeskPulse Central"
+
 # `StartupTask` heißt hier genauso wie in app/src/system.rs. Der Store fragt, wozu `runFullTrust` nötig ist:
 # DeskPulse ist ein gewöhnliches Windows-Programm und braucht Anmeldung, Tresor und Dateien wie jedes andere.
 MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
@@ -25,7 +28,7 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
   IgnorableNamespaces="uap desktop rescap">
   <Identity Name={name} Publisher={herausgeber} Version="{version}" ProcessorArchitecture="x64"/>
   <Properties>
-    <DisplayName>DeskPulse</DisplayName>
+    <DisplayName>{titel}</DisplayName>
     <PublisherDisplayName>{anzeige}</PublisherDisplayName>
     <Logo>bilder\\Store.png</Logo>
   </Properties>
@@ -38,11 +41,11 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
   </Resources>
   <Applications>
     <Application Id="DeskPulse" Executable="DeskPulse.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="DeskPulse" Description="Mail, calendar, tickets, servers and remote access in one app"
+      <uap:VisualElements DisplayName="{titel}" Description="Mail, calendar, tickets, servers and remote access in one app"
         BackgroundColor="transparent" Square150x150Logo="bilder\\Kachel.png" Square44x44Logo="bilder\\Symbol.png"/>
       <Extensions>
         <desktop:Extension Category="windows.startupTask" Executable="DeskPulse.exe" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="DeskPulse" Enabled="false" DisplayName="DeskPulse"/>
+          <desktop:StartupTask TaskId="DeskPulse" Enabled="false" DisplayName="{titel}"/>
         </desktop:Extension>
       </Extensions>
     </Application>
@@ -103,7 +106,7 @@ def main():
     (inhalt / "bilder").mkdir(parents=True)
     shutil.copyfile(EXE, inhalt / "DeskPulse.exe")
     bilder(inhalt / "bilder")
-    text = MANIFEST.format(name=quoteattr(w.name), herausgeber=quoteattr(w.herausgeber), anzeige=escape(w.anzeige), version=f"{w.version}.0")
+    text = MANIFEST.format(titel=TITEL, name=quoteattr(w.name), herausgeber=quoteattr(w.herausgeber), anzeige=escape(w.anzeige), version=f"{w.version}.0")
     (inhalt / "AppxManifest.xml").write_text(text, encoding="utf-8")
     pri, conf = werkzeug("makepri"), ZIEL / "bilder.xml"
     lauf(pri, "createconfig", "/cf", conf, "/dq", "en-US", "/o")
