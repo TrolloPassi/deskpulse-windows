@@ -5,8 +5,8 @@
 <h1 align="center">DeskPulse für Windows</h1>
 
 <p align="center">
-  Mails, Kalender, Räume, Tickets und Server in einem schnellen Programm.<br>
-  Mit Exchange und ohne.
+  <b>Eine schnelle Alternative zu Outlook für alle, die auch die IT betreuen.</b><br>
+  Mails, Kalender, Räume, Tickets, Server und Fernzugriff in einem Fenster. Mit Exchange und ohne.
 </p>
 
 <p align="center">
@@ -88,7 +88,7 @@ Get-FileHash .\DeskPulse.exe
 
 Jede Fassung wird von selbst geprüft. Ein Klick auf die Kachel zeigt den ganzen Bericht:
 
-<a href="https://www.virustotal.com/gui/file/ab29fa26b48a5b8a532eb9df0489a81e65e5e3bf0089ac952875ecf14218b878"><img src="docs/bilder/virustotal.svg" width="360" alt="VirusTotal"></a>
+<a href="https://www.virustotal.com/gui/file/f63bb681da5b6b5818d979d8401275a84a0a172d4a7223a3b6efc9b762bd4f9f"><img src="docs/bilder/virustotal.svg" width="360" alt="VirusTotal"></a>
 
 
 Erst nur ansehen? Mit `.\DeskPulse.exe --demo` ist alles erfunden und nichts geht ins Netz.
@@ -114,7 +114,7 @@ Microsoft 365, Gmail und reines IMAP gehen noch nicht, siehe [Kommt noch](#kommt
 - **Microsoft 365 und Outlook.com**
 - **Gmail und Google Kalender**
 
-Ohne Termin, das hier ist ein Hobby. Hilfe ist willkommen.
+Ohne Termin, das hier ist ein Hobby. Magst du helfen? Fang mit einer [leichten Aufgabe](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) an oder [teste etwas, das wir nicht können](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
 
 ## Selbst bauen
 
