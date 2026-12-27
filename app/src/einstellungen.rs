@@ -4,7 +4,13 @@
 //! merkt sich nur Adresse und Name.
 
 use crate::stil::px;
-use crate::{abwesend::AbwesendKarte, draussen, feld, protokoll, stil::*, system, teile::*};
+use crate::{
+    abwesend::AbwesendKarte,
+    draussen, feld, protokoll,
+    stil::*,
+    system::{self, Vorgabe},
+    teile::*,
+};
 use deskpulse_kern::{
     einstellungen::{
         Aussehen as Farben, Einstellungen, POSTFAECHER, VORLAUF, WOERTER, adresse_ordnen, mailadresse, naechste_groesse,
@@ -33,6 +39,7 @@ use gpui_kit::{
 };
 use std::{path::PathBuf, time::Duration};
 
+const FIRMA: &str = "Das legt deine Firma fest.";
 /// Mehr gemerkte Wörter zeigt die Seite nicht auf einmal.
 const WOERTER_GEZEIGT: usize = 8;
 
@@ -704,8 +711,13 @@ impl EinstellungsSeite {
                         system::lokal(w),
                         s,
                     )
-                    .on_click(cx.listener(|this, _, _, cx| this.aendern(|w| w.lokal = Some(!system::lokal(w)), cx))),
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if system::vorgabe(Vorgabe::Lokal).is_none() {
+                            this.aendern(|w| w.lokal = Some(!system::lokal(w)), cx);
+                        }
+                    })),
                 )
+                .children(system::vorgabe(Vorgabe::Lokal).map(|_| satz("lokal-firma", t!(FIRMA), SCHRIFT_SECONDARY, s.soft)))
                 .children(system::lokal(w).then(|| {
                     let (z, fehler) = &self.lager;
                     let (text, farbe) = match fehler {
@@ -1474,11 +1486,19 @@ impl EinstellungsSeite {
                             "hinweis-fassung",
                             t!("Neue Fassung von DeskPulse"),
                             t!("Sieht einmal am Tag bei GitHub nach. Geladen wird nichts"),
-                            w.hinweis_fassung,
-                            |w| w.hinweis_fassung ^= true,
+                            system::vorgabe(Vorgabe::Fassung).unwrap_or(w.hinweis_fassung),
+                            |w| {
+                                if system::vorgabe(Vorgabe::Fassung).is_none() {
+                                    w.hinweis_fassung ^= true;
+                                }
+                            },
                             cx,
                         )
-                    })),
+                    }))
+                    .children(
+                        (system::vorgabe(Vorgabe::Fassung).filter(|_| !system::aus_store()))
+                            .map(|_| satz("fassung-firma", t!(FIRMA), SCHRIFT_SECONDARY, s.soft)),
+                    ),
             )
             .into_any_element()
     }

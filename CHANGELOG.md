@@ -12,6 +12,7 @@ Only fixes, most of them for large companies.
 - In companies with several domains, colleagues from the other ones are no longer treated as strangers, and the address book and room list include everyone
 - Opening a meeting with hundreds of guests no longer blocks everything else
 - Asks the server far less often while nobody is looking
+- Company IT can switch offline mail and the update check on or off for everyone, see the README
 - Goes easy on busy mail servers and waits when Exchange asks for it
 - Works in companies with thousands of rooms and very large address books
 - A draft you changed on another device no longer shows its old text

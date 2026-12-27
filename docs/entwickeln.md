@@ -325,6 +325,8 @@ Anlegen, Verschieben (auch mit der Maus), Ändern, Löschen, Einladen, Räume bu
 - „Was dich gerade braucht“ rechnet `kern/src/brauche.rs`. Tickets und Systeme kommen über `TicketSeite::offene` und `SystemSeite::probleme` dazu. Fahnen sieht die App nur bei geladenen Mails im Posteingang.
 - „Später“ steht mit `--echt` in `spaeter.json`, nur als Prüfzahl, ohne Namen und Betreff. Kommt etwas dazu, meldet sich die Sache trotzdem.
 - Hinweise von Windows laufen über `Shell_NotifyIcon` (`app/src/hinweis.rs`). Das Zeichen neben der Uhr ist nur da, solange ein Hinweis zu sehen ist. `--hinweise` zeigt sie auch mit `--echt-probe`, dort kommt nach 20 Sekunden eine neue Mail.
+Die Firma kann `OfflineMail` und `UpdateCheck` für alle festlegen, siehe README und `system::vorgabe`. Der Schalter zeigt dann, was gilt, und lässt sich nicht umlegen.
+
 ## Systeme
 
 Server, Fernzugriff und Webseiten. Logik in `kern/src/{systeme,fern}.rs`, Netz in `konto/src/{proxmox,siegel,seiten,fernstart}.rs`, Anzeige in `app/src/systeme.rs` und `app/src/systeme/`. Je Proxmox läuft ein Faden (`draht.rs`), je Aktion ein weiterer, der die Aufgabe bis zum Ende verfolgt. In der Demo antwortet `proxmox_probe.rs` anstelle des Servers, der Rest ist derselbe Weg.

@@ -1933,3 +1933,4 @@ Die Verbindung brach ab.	The connection was lost.
 Such unter „Räume gerade“ die Räume, die du brauchst. Dann stehen sie hier.	Find the rooms you need under “Rooms right now”. They will show up here.
 DeskPulse ging zu, bevor diese Mail fertig war. Hattest du sie schon abgeschickt, sieh erst unter „Gesendete Elemente“ nach.	DeskPulse closed before this mail was finished. If you had already sent it, check “Sent Items” first.
 Anhang	Attachment
+Das legt deine Firma fest.	Your company sets this.

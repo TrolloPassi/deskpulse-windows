@@ -338,6 +338,37 @@ pub fn windows_bau() -> String {
     if r.is_ok() { String::from_utf16_lossy(&text[..ende]) } else { "unbekannt".into() }
 }
 
+/// Was die Firma für alle festlegt. Diesen Teil der Registry ändert nur ein Admin, meist mit einer Gruppenrichtlinie.
+#[derive(Clone, Copy)]
+pub enum Vorgabe {
+    /// Mails zum Lesen ohne Verbindung.
+    Lokal,
+    /// Bei GitHub nach einer neuen Fassung sehen.
+    Fassung,
+}
+
+/// Nichts, wenn die Firma es jedem selbst überlässt. Gilt ab dem Start.
+pub fn vorgabe(v: Vorgabe) -> Option<bool> {
+    static ALLE: std::sync::LazyLock<[Option<bool>; 2]> = std::sync::LazyLock::new(|| {
+        // Tests und Proben sollen auf jedem PC gleich laufen.
+        if crate::draussen::gesperrt() || cfg!(test) {
+            return [None; 2];
+        }
+        [w!("OfflineMail"), w!("UpdateCheck")].map(|name| {
+            let mut zahl = 0u32;
+            let mut bytes = size_of::<u32>() as u32;
+            // SAFETY: Windows schreibt höchstens vier Byte in die Zahl.
+            let r = unsafe {
+                let ziel = Some((&raw mut zahl).cast());
+                let wo = w!("SOFTWARE\\Policies\\DeskPulse");
+                RegGetValueW(HKEY_LOCAL_MACHINE, wo, name, RRF_RT_REG_DWORD, None, ziel, Some(&mut bytes))
+            };
+            r.is_ok().then_some(zahl != 0)
+        })
+    });
+    ALLE[v as usize]
+}
+
 /// Ob Mails zum Lesen ohne Verbindung auf diesen PC sollen.
 pub fn lokal(w: &Einstellungen) -> bool {
     static SERVER: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
@@ -352,7 +383,7 @@ pub fn lokal(w: &Einstellungen) -> bool {
         // „WinNT“ heißt ein gewöhnlicher PC, alles andere ist ein Server.
         r.is_ok() && !text.starts_with(&"WinNT\0".encode_utf16().collect::<Vec<_>>())
     });
-    w.lokal.unwrap_or(!*SERVER)
+    vorgabe(Vorgabe::Lokal).or(w.lokal).unwrap_or(!*SERVER)
 }
 
 /// Ob Windows selbst auf Deutsch ist, egal aus welchem Land.

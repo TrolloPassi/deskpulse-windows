@@ -1149,7 +1149,7 @@ dependencies = [
 
 [[package]]
 name = "deskpulse"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "anyhow",
  "base64",
@@ -1168,14 +1168,14 @@ dependencies = [
 
 [[package]]
 name = "deskpulse-fern"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "deskpulse-kern"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1183,7 +1183,7 @@ dependencies = [
 
 [[package]]
 name = "deskpulse-konto"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "base64",
  "deskpulse-kern",

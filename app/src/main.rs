@@ -1226,7 +1226,8 @@ impl Fenster {
             loop {
                 cx.background_executor().timer(warten).await;
                 warten = Duration::from_secs(24 * 60 * 60);
-                match this.read_with(cx, |this, cx| this.einstellungen.read(cx).wahl.hinweis_fassung) {
+                let soll = system::vorgabe(system::Vorgabe::Fassung);
+                match this.read_with(cx, |this, cx| soll.unwrap_or(this.einstellungen.read(cx).wahl.hinweis_fassung)) {
                     Ok(true) => {}
                     Ok(false) => continue,
                     Err(_) => return,

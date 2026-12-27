@@ -96,6 +96,15 @@ Erst nur ansehen? Mit `.\DeskPulse.exe --demo` ist alles erfunden und nichts geh
 > [!NOTE]
 > DeskPulse ist neu und ein Hobbyprojekt. Lass dein bisheriges Mailprogramm am Anfang noch installiert. Entwickelt wird auf Windows 11, auf Windows 10 ist es noch nicht getestet.
 
+### Für die Firmen-IT
+
+Zwei Einstellungen lassen sich für alle festlegen, etwa mit einer Gruppenrichtlinie. Es sind `DWORD`-Werte unter `HKLM\SOFTWARE\Policies\DeskPulse`, sie gelten ab dem nächsten Start:
+
+| Wert | 0 | 1 |
+|---|---|---|
+| `OfflineMail` | Auf dem PC bleiben keine Mails, vorhandene werden gelöscht | Die letzten 6 Monate liegen verschlüsselt auf dem PC |
+| `UpdateCheck` | Fragt GitHub nie nach einer neuen Fassung | Fragt einmal am Tag |
+
 ## Welcher Server?
 
 | Server | Geht über | Geprüft mit |

@@ -98,6 +98,15 @@ Just want to look around? `.\DeskPulse.exe --demo` uses made-up data and never t
 > [!NOTE]
 > DeskPulse is new and a hobby project. Keep your current mail app installed at first. It is developed on Windows 11 and not yet tested on Windows 10.
 
+### For company IT
+
+Two settings can be fixed for everyone, for example with a group policy. They are `DWORD` values under `HKLM\SOFTWARE\Policies\DeskPulse` and apply at the next start:
+
+| Value | 0 | 1 |
+|---|---|---|
+| `OfflineMail` | No mail is kept on the PC, existing copies are deleted | The last 6 months stay encrypted on the PC |
+| `UpdateCheck` | Never asks GitHub for a new version | Asks once a day |
+
 ## Supported servers
 
 | Server | Protocol | Tested with |
