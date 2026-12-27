@@ -200,10 +200,12 @@ impl SystemSeite {
         // Mehrere mit Komma getrennt.
         for (i, adresse) in adresse.split(',').enumerate() {
             let nr = sitzung::PROBE + i as u64;
+            let ssh = adresse.strip_prefix("ssh:");
             let r = Rechner {
                 nr,
                 name: format!("Test {}", i + 1),
-                adresse: adresse.into(),
+                adresse: ssh.unwrap_or(adresse).into(),
+                art: if ssh.is_some() { Weg::Ssh } else { Weg::Rdp },
                 benutzer: "test".into(),
                 ..Default::default()
             };
@@ -257,8 +259,11 @@ impl SystemSeite {
     }
 
     pub(super) fn fern_oeffnen(&mut self, nr: u64, window: &mut Window, cx: &mut Context<Self>) {
-        let hier = |r: &&Rechner| r.nr == nr && r.art == Weg::Rdp && (self.fern.echt || nr >= sitzung::PROBE);
-        match self.fern.liste.iter().find(hier).filter(|_| deskpulse_fern::DA).cloned() {
+        let hier = |r: &&Rechner| {
+            let geht = if r.art == Weg::Rdp { deskpulse_fern::DA } else { crate::putty::programm().is_some() };
+            r.nr == nr && geht && (self.fern.echt || nr >= sitzung::PROBE)
+        };
+        match self.fern.liste.iter().find(hier).cloned() {
             Some(r) => self.sitzung_oeffnen(r, window, cx),
             None => self.fern_mit_windows(nr, cx),
         }

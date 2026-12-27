@@ -92,10 +92,10 @@ def main(worte):
     # Derselbe Schutz wie in der App.
     schutz = ["/guard:cf", "/guard:ehcont", "/Qspectre"]
     # Sonst steht in jeder Meldung der Pfad von diesem PC.
-    trimmen = f"/d1trimfile:{ordner}\\"
+    trimmen = f"/d1trimfile:{ordner}"
     if not (aus / "lib/libssl.lib").exists():
         such = lambda n: next((pathlib.Path(p) / n for p in um["PATH"].split(";") if (pathlib.Path(p) / n).exists()), n)
-        lauf("OpenSSL einrichten", [such("perl.exe"), "Configure", "VC-WIN64A", *SSL, f"--prefix={FEST}/OpenSSL", f"--openssldir={FEST}/OpenSSL/ssl", *schutz], ssl, um, ordner / "ssl-1.log")
+        lauf("OpenSSL einrichten", [such("perl.exe"), "Configure", "VC-WIN64A", *SSL, f"--prefix={FEST}/OpenSSL", f"--openssldir={FEST}/OpenSSL/ssl", *schutz, trimmen], ssl, um, ordner / "ssl-1.log")
         lauf("OpenSSL bauen", [such("nmake.exe"), "/nologo", "build_libs"], ssl, um | {"CL": "/MP4"}, ordner / "ssl-2.log")
         print("OpenSSL ablegen", flush=True)
         shutil.copytree(ssl / "include/openssl", aus / "include/openssl", dirs_exist_ok=True)

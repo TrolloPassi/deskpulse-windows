@@ -19,6 +19,7 @@ mod mailfenster;
 mod mess;
 mod nutzer;
 mod protokoll;
+mod putty;
 mod regeln;
 mod start;
 mod stil;

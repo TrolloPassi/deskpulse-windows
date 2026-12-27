@@ -1,9 +1,12 @@
 //! Andere PCs direkt in der App: Passwort, Rückfrage zum Zertifikat, Reiter und das Bild.
 
 use super::{fern::Fern, *};
-use crate::fernbild::{self, Fernbild, Post as Bildpost};
+use crate::{
+    fernbild::{self, Fernbild, Post as Bildpost},
+    putty::{self, Terminal},
+};
 use deskpulse_fern::{Grund, Meldung, Ton, Ziel, benutzer_teilen};
-use deskpulse_kern::fern::Rechner;
+use deskpulse_kern::fern::{Art as Weg, Rechner};
 use deskpulse_konto::{netz::Geheim, tresor::Zugang};
 use gpui_kit::base::input::InputAccessibility;
 use windows::Win32::Foundation::RECT;
@@ -31,6 +34,53 @@ enum Stand {
     Zu(String),
 }
 
+/// Was im Reiter liegt: das Bild eines PCs oder ein Terminal.
+#[derive(Clone)]
+enum Flaeche {
+    Bild(Fernbild),
+    Terminal(Terminal),
+}
+
+impl Flaeche {
+    fn bild(&self) -> Option<Fernbild> {
+        if let Self::Bild(b) = self { Some(b.clone()) } else { None }
+    }
+
+    fn platzieren(&self, platz: RECT) {
+        match self {
+            Self::Bild(b) => b.platzieren(platz),
+            Self::Terminal(t) => t.platzieren(platz),
+        }
+    }
+
+    fn zeigen(&self, an: bool) {
+        match self {
+            Self::Bild(b) => b.zeigen(an),
+            Self::Terminal(t) => t.zeigen(an),
+        }
+    }
+
+    fn fokus(&self) {
+        match self {
+            Self::Bild(b) => b.fokus(),
+            Self::Terminal(t) => t.fokus(),
+        }
+    }
+
+    fn wieder_fokus(&self) {
+        match self {
+            Self::Bild(b) => b.wieder_fokus(),
+            Self::Terminal(t) => t.wieder_fokus(),
+        }
+    }
+
+    fn grund(&self, farbe: u32) {
+        if let Self::Bild(b) = self {
+            b.grund(farbe);
+        }
+    }
+}
+
 impl Stand {
     fn zeigt(&self, s: Stil) -> (Hsla, &'static str) {
         match self {
@@ -44,7 +94,7 @@ impl Stand {
 pub(super) struct Offen {
     nr: u64,
     titel: String,
-    bild: Option<Fernbild>,
+    bild: Option<Flaeche>,
     stand: Stand,
     _hoeren: Task<()>,
 }
@@ -108,6 +158,9 @@ impl SystemSeite {
             return cx.notify();
         }
         self.fern.sitzungen.retain(|o| o.nr != r.nr);
+        if r.art == Weg::Ssh {
+            return self.terminal_beginnen(&r, window, cx);
+        }
         if let Some(wort) = self.fern.probewort.clone().filter(|_| r.nr >= PROBE) {
             return self.sitzung_beginnen(&r, r.benutzer.clone(), wort, window, cx);
         }
@@ -213,7 +266,9 @@ impl SystemSeite {
             tastatur: fernbild::belegung(),
         };
         let (melden, mut post) = mpsc::unbounded();
-        let bild = system::fenster(window).and_then(|h| Fernbild::neu(h, ziel, grundfarbe(Stil::von(cx).ground), melden));
+        let bild = system::fenster(window)
+            .and_then(|h| Fernbild::neu(h, ziel, grundfarbe(Stil::von(cx).ground), melden))
+            .map(Flaeche::Bild);
         let stand = if bild.is_some() { Stand::Verbindet } else { Stand::Zu(t!("Die Fernsteuerung startet nicht.").into()) };
         let hoeren = cx.spawn_in(window, async move |this, cx| {
             while let Some(p) = post.next().await {
@@ -228,12 +283,56 @@ impl SystemSeite {
         cx.notify();
     }
 
+    fn terminal_beginnen(&mut self, r: &Rechner, window: &mut Window, cx: &mut Context<Self>) {
+        let nr = r.nr;
+        let (melden, mut post) = mpsc::unbounded();
+        let bild = system::fenster(window).and_then(|h| Terminal::neu(h, r, melden)).map(Flaeche::Terminal);
+        let stand = if bild.is_some() { Stand::Verbindet } else { Stand::Zu(t!("PuTTY startet nicht.").into()) };
+        let hoeren = cx.spawn_in(window, async move |this, cx| {
+            while let Some(p) = post.next().await {
+                let _ = this.update_in(cx, |this, window, cx| this.terminal_post(nr, p, window, cx));
+            }
+        });
+        self.fern.sitzungen.push(Offen { nr, titel: r.titel().into(), bild, stand, _hoeren: hoeren });
+        self.fern.vorn = Some(nr);
+        self.fokus.focus(window, cx);
+        cx.notify();
+    }
+
+    fn terminal_post(&mut self, nr: u64, p: putty::Post, window: &mut Window, cx: &mut Context<Self>) {
+        let vorn = self.fern.vorn == Some(nr) && self.reiter == Reiter::Fern;
+        match p {
+            putty::Post::Da => {
+                let Some(o) = self.fern.offen(nr) else { return };
+                o.stand = Stand::Da;
+                if let Some(b) = o.bild.clone().filter(|_| vorn) {
+                    window.on_next_frame(move |window, _| window.on_next_frame(move |_, _| b.fokus()));
+                }
+                cx.notify();
+            }
+            // PuTTY hat schon gesagt, warum. Der Reiter geht mit.
+            putty::Post::Zu => self.reiter_zu(nr, window, cx),
+        }
+    }
+
+    /// Ein Klick neben das Bild holt die Tastatur zurück, sonst tippte man weiter beim anderen PC.
+    fn tastatur_her(&self, window: &Window) {
+        for o in &self.fern.sitzungen {
+            if let Some(Flaeche::Terminal(t)) = &o.bild {
+                t.loslassen();
+            }
+        }
+        if let Some(h) = system::fenster(window) {
+            system::tastatur_zurueck(h);
+        }
+    }
+
     fn sitzung_post(&mut self, nr: u64, p: Bildpost, window: &mut Window, cx: &mut Context<Self>) {
         let vorn = self.fern.vorn == Some(nr) && self.reiter == Reiter::Fern;
         let bekannt = self.fern.liste.iter().find(|r| r.nr == nr).and_then(|r| r.abdruck.clone());
         let rechner = self.fern.liste.iter().find(|r| r.nr == nr).cloned();
         let Some(o) = self.fern.offen(nr) else { return };
-        let Some(bild) = o.bild.clone() else { return };
+        let Some(bild) = o.bild.as_ref().and_then(Flaeche::bild) else { return };
         match p {
             Bildpost::Sitzung(m) => match m {
                 Meldung::Groesse(b, h) => {
@@ -460,8 +559,12 @@ impl SystemSeite {
                         .on_click(cx.listener(move |this, _, window, cx| this.reiter_zu(nr, window, cx))),
                 )
         });
-        let da =
-            self.fern.sitzungen.iter().find(|o| Some(o.nr) == vorn && matches!(o.stand, Stand::Da)).and_then(|o| o.bild.clone());
+        let da = self
+            .fern
+            .sitzungen
+            .iter()
+            .find(|o| Some(o.nr) == vorn && matches!(o.stand, Stand::Da))
+            .and_then(|o| o.bild.as_ref()?.bild());
         Some(
             div()
                 .flex()
@@ -694,6 +797,7 @@ impl SystemSeite {
         };
         Some(
             div()
+                .on_any_mouse_down(cx.listener(|this, _, window, _| this.tastatur_her(window)))
                 .size_full()
                 .flex()
                 .flex_col()

@@ -3,6 +3,7 @@
 ## 1.2.0
 
 - **Remote Desktop inside the app:** Windows PCs open right in DeskPulse, several at once in tabs, each with an x to close it. All your computers stay on the left
+- **SSH in the same tabs**, with your installed PuTTY. Without PuTTY, SSH opens in the terminal as before
 - Full screen, sound, text clipboard in both directions, and the picture follows the size of the window
 - Passwords are only asked for when you connect. If you like, Windows remembers them encrypted
 - A PC with an unknown or changed certificate is only opened after you say yes

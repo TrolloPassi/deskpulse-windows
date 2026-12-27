@@ -39,7 +39,7 @@
 | **Tasks and contacts** | Tasks with due dates, an address book that includes your company's directory |
 | **Tickets** | Zammad: read, reply, assign, internal notes, checklists, macros, time tracking |
 | **Servers** | Proxmox: load, storage and backups at a glance, start and stop VMs, take snapshots |
-| **Remote access** | Windows PCs open right in the app with Remote Desktop (RDP), several in tabs, with full screen and sound. SSH opens in a terminal. Import your list from Royal TS |
+| **Remote access** | Windows PCs open right in the app with Remote Desktop (RDP), several in tabs, with full screen and sound. SSH servers open in the same tabs if PuTTY is installed, otherwise in a terminal. Import your list from Royal TS |
 | **Websites** | Checks every minute whether your sites respond and warns before a certificate expires |
 | **Fast** | No browser as its foundation. The window opened in 0.14 seconds when measured on a current PC |
 | **Private** | No ads, no analytics. Remote images stay off until you load them. Once a day DeskPulse asks GitHub for a new version, which you can turn off |
@@ -104,13 +104,12 @@ Just want to look around? `.\DeskPulse.exe --demo` uses made-up data and never t
 | Without Exchange | JMAP, tasks via CalDAV | Stalwart 1.3.2 |
 | Tickets | Zammad | mock server |
 | Servers | Proxmox VE | mock server |
-| Remote access | RDP inside the app, SSH with the program built into Windows | |
+| Remote access | RDP inside the app, SSH with PuTTY or the program built into Windows | |
 
 Microsoft 365, Gmail and plain IMAP do not work yet, see [Coming soon](#coming-soon).
 
 ## Coming soon
 
-- **SSH inside the app**, in the same tabs as Remote Desktop
 - **More mailboxes:** IMAP and SMTP, for example iCloud, GMX, WEB.DE or your own server
 - **Microsoft 365 and Outlook.com**
 - **Gmail and Google Calendar**

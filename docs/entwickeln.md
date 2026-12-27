@@ -25,7 +25,7 @@ cargo run --release
 | `--testserver` | der Testserver auf diesem PC, siehe „Testserver“ |
 | `--testserver-jmap` | derselbe ohne Exchange, also über JMAP |
 | `--neue-fassung 9.9.9` | zeigt oben den Hinweis auf eine neue Fassung, ohne jemanden zu fragen |
-| `--fern 127.0.0.1:3390` | öffnet einen RDP-Testserver mit dem Benutzer „test“, mehrere mit Komma. Das Passwort steht in der Umgebung unter `FERN_WORT` |
+| `--fern 127.0.0.1:3390` | öffnet einen RDP-Testserver mit dem Benutzer „test“, mehrere mit Komma, `ssh:127.0.0.1:2222` für SSH mit PuTTY. Das Passwort steht in der Umgebung unter `FERN_WORT` |
 | `--royal DATEI` | liest eine Datei aus Royal TS ein |
 | `--ruhig` | keine Bewegung |
 | `--bereich 2` | Bereich 1 bis 6 öffnen |

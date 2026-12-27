@@ -1919,3 +1919,4 @@ Nichts Neues in der Datei.	Nothing new in the file.
 Schon da: {da}.	Already there: {da}.
 Nicht möglich, zum Beispiel VNC oder Webseiten: {weg}.	Not possible, such as VNC or websites: {weg}.
 Passwörter kommen nicht mit.	Passwords are not included.
+PuTTY startet nicht.	PuTTY did not start.
