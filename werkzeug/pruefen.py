@@ -78,7 +78,7 @@ def main():
                 *(alle.submit(lauf, f"Geheimnisse in {d}", leaks, "dir", "--no-banner", "--redact", d)
                   for d in ("app", "kern", "konto", "werkzeug")),
                 alle.submit(schutz),
-                *(alle.submit(tests, p) for p in ("deskpulse-kern", "deskpulse-konto", "deskpulse")),
+                *(alle.submit(tests, p) for p in ("deskpulse-kern", "deskpulse-konto", "deskpulse-fern", "deskpulse")),
                 alle.submit(lauf, "Virtuelle Nutzer", sys.executable, "werkzeug/nutzer.py", "--start", str(int(time.time()) % 100000), *nutzer),
             ]
             ergebnis += [o.result() for o in offen]

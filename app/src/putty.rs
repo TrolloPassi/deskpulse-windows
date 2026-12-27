@@ -14,8 +14,8 @@ use std::{
 };
 use windows::{
     Win32::{
-        Foundation::{COLORREF, HANDLE, HWND, LPARAM, LRESULT, RECT, WPARAM},
-        Graphics::Gdi::{BLACK_BRUSH, GetStockObject, HBRUSH},
+        Foundation::{COLORREF, HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
+        Graphics::Gdi::{BLACK_BRUSH, ClientToScreen, GetStockObject, HBRUSH},
         System::{
             JobObjects::{
                 AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
@@ -43,6 +43,7 @@ pub enum Post {
     Zu,
 }
 
+const RAHMEN: usize = 1;
 const KLASSE: PCWSTR = w!("DeskPulseTerminal");
 
 #[derive(Clone)]
@@ -268,36 +269,56 @@ impl Innen {
 
     fn hinlegen(&self) {
         let p = self.platz.get();
-        // SAFETY: Unser Fenster, und das von PuTTY liegt darin.
+        // SAFETY: Das Fenster gehört uns.
+        let _ =
+            unsafe { SetWindowPos(self.hwnd, Some(HWND_TOP), p.left, p.top, p.right - p.left, p.bottom - p.top, SWP_NOACTIVATE) };
+        self.einpassen();
+    }
+
+    /// PuTTY besteht auf seinem Rahmen. Er liegt darum außerhalb unseres Fensters, wo ihn niemand sieht.
+    fn einpassen(&self) {
+        let (putty, p) = (self.putty.get(), self.platz.get());
+        let (b, h) = (p.right - p.left, p.bottom - p.top);
+        // Ohne Platz bekäme PuTTY nur eine Spalte und bräche alles nach jedem Buchstaben um.
+        if putty.is_invalid() || b < 50 || h < 50 {
+            return;
+        }
+        // SAFETY: Ist PuTTY inzwischen zu, schlagen die Aufrufe nur fehl.
         unsafe {
-            let _ = SetWindowPos(self.hwnd, Some(HWND_TOP), p.left, p.top, p.right - p.left, p.bottom - p.top, SWP_NOACTIVATE);
-            if !self.putty.get().is_invalid() {
-                let _ = SetWindowPos(
-                    self.putty.get(),
-                    None,
-                    0,
-                    0,
-                    p.right - p.left,
-                    p.bottom - p.top,
-                    SWP_NOACTIVATE | SWP_NOZORDER | SWP_ASYNCWINDOWPOS | SWP_FRAMECHANGED,
-                );
+            let (mut ganz, mut innen, mut kasten) = (RECT::default(), RECT::default(), RECT::default());
+            let mut ecke = POINT::default();
+            if GetWindowRect(putty, &mut ganz).is_err()
+                || GetClientRect(putty, &mut innen).is_err()
+                || GetWindowRect(self.hwnd, &mut kasten).is_err()
+                || !ClientToScreen(putty, &mut ecke).as_bool()
+            {
+                return;
+            }
+            // Rechts ist der Rahmen so breit wie links, dazwischen liegt der Rollbalken und bleibt.
+            let (links, oben) = (ecke.x - ganz.left, ecke.y - ganz.top);
+            let unten = ganz.bottom - ecke.y - innen.bottom;
+            let soll = (-links, -oben, b + 2 * links, h + oben + unten);
+            let ist = (ganz.left - kasten.left, ganz.top - kasten.top, ganz.right - ganz.left, ganz.bottom - ganz.top);
+            if soll != ist {
+                let _ =
+                    SetWindowPos(putty, None, soll.0, soll.1, soll.2, soll.3, SWP_NOACTIVATE | SWP_NOZORDER | SWP_ASYNCWINDOWPOS);
             }
         }
     }
 
-    /// Nimmt das Fenster von PuTTY zu uns, ohne Rahmen und Titel.
     fn aufnehmen(&self, putty: HWND) {
         // SAFETY: Ist PuTTY inzwischen zu, schlagen die Aufrufe nur fehl.
         unsafe {
-            let weg = WS_CAPTION | WS_THICKFRAME | WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
-            let stil = GetWindowLongPtrW(putty, GWL_STYLE) as u32 & !weg.0 | WS_CHILD.0;
+            let stil = GetWindowLongPtrW(putty, GWL_STYLE) as u32 & !WS_POPUP.0 | WS_CHILD.0;
             SetWindowLongPtrW(putty, GWL_STYLE, stil as isize);
             if SetParent(putty, Some(self.hwnd)).is_err() {
                 return;
             }
             self.putty.set(putty);
-            self.hinlegen();
+            self.einpassen();
             let _ = ShowWindowAsync(putty, SW_SHOWNA);
+            // Den Rahmen ändert PuTTY nach dem Start und bei neuen Einstellungen, die Größe rundet es auf ganze Zeichen.
+            SetTimer(Some(self.hwnd), RAHMEN, 250, None);
         }
         let _ = self.melden.unbounded_send(Post::Da);
     }
@@ -315,6 +336,7 @@ unsafe extern "system" fn empfang(hwnd: HWND, was: u32, w: WPARAM, l: LPARAM) ->
     };
     match was {
         WM_APP => i.aufnehmen(HWND(w.0 as *mut c_void)),
+        WM_TIMER => i.einpassen(),
         WM_SETFOCUS => i.tastatur(),
         // Ein Klick in PuTTY.
         WM_PARENTNOTIFY if matches!(w.0 as u16 as u32, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN) => i.tastatur(),
