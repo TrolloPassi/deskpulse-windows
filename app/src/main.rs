@@ -295,7 +295,7 @@ impl Fenster {
             mail.update(cx, |m, cx| {
                 m.postfaecher.clone_from(&wahl.postfaecher);
                 // Vor dem Verbinden, damit auch der erste Versuch darauf zurückgreifen kann.
-                m.lokal_setzen(wahl.lokal);
+                m.lokal_setzen(system::lokal(&wahl));
                 m.verbinden(cx);
             });
             let hoeren = cx.spawn(async move |this, cx| {
@@ -984,7 +984,7 @@ impl Fenster {
         let bausteine = w.bausteine.clone();
         let (rechtschreibung, woerter) = (w.rechtschreibung, w.woerter.clone());
         let (kompakt, lesen, weiter, anhang) = (w.kompakt, w.lesen, w.weiter, w.anhang_pruefen);
-        let (unterhaltungen, lokal) = (w.unterhaltungen, w.lokal);
+        let (unterhaltungen, lokal) = (w.unterhaltungen, system::lokal(w));
         self.mail.update(cx, |m, cx| {
             m.signatur = signatur;
             m.bausteine = bausteine;
@@ -1565,7 +1565,9 @@ fn main() {
     deskpulse_kern::sprache::englisch_setzen(schalter.sprache.unwrap_or(wahl.sprache).englisch(system::deutsch()));
     let (echt, bereich) = wahl.beginn(schalter.echt, schalter.demo, schalter.bereich);
     schalter.echt = echt;
-    wahl.lokal |= schalter.lager.is_some() && schalter.erfunden;
+    if schalter.lager.is_some() && schalter.erfunden {
+        wahl.lokal = Some(true);
+    }
     let geprueft = schalter.neben || schalter.nutzer.is_some() || schalter.messen.is_some();
     // Auch die Demo schreibt in dieselben Einstellungen.
     if schalter.einstellungsdatei().is_some() && !schalter.erfunden && !geprueft && system::schon_da() {

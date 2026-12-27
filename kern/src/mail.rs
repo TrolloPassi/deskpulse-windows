@@ -445,7 +445,14 @@ pub struct Postfach {
     fruehere: HashMap<String, usize>,
     /// Was noch auf den Server muss, der Reihe nach.
     schritte: Vec<Schritt>,
+    /// Mails, deren Text vom Server da ist, die zuletzt geholte hinten.
+    voll: Vec<usize>,
+    /// Immer `IM_SPEICHER`, nur die Tests haben weniger.
+    im_speicher: usize,
 }
+
+/// So viele Bytes Text und Bilder geöffneter Mails bleiben im Arbeitsspeicher.
+const IM_SPEICHER: usize = 64 << 20;
 
 impl Postfach {
     /// `mails` mit der neuesten zuerst.
@@ -459,6 +466,8 @@ impl Postfach {
             unterwegs: HashMap::new(),
             fruehere: HashMap::new(),
             schritte: vec![],
+            voll: vec![],
+            im_speicher: IM_SPEICHER,
             konten,
             lesen: Lesen::Sofort,
             weiter: true,
@@ -689,8 +698,21 @@ impl Postfach {
 
     /// Was erst beim Öffnen kommt. Findet die Mail über ihre Kennung.
     pub fn fuellen(&mut self, id: &str, fuer: impl FnOnce(&mut Mail)) {
-        if let Some(i) = self.suche_kennung(id) {
-            fuer(&mut self.mails[i]);
+        let Some(i) = self.suche_kennung(id) else { return };
+        fuer(&mut self.mails[i]);
+        self.voll.retain(|j| *j != i);
+        self.voll.push(i);
+        // Manche PCs schlafen nur und gehen wochenlang nie aus. Was lange keiner las, kommt beim Öffnen neu.
+        let gross = |m: &Mail| match &m.inhalt {
+            Inhalt::Text(t) | Inhalt::Html(t) => t.len(),
+            Inhalt::Fehlt | Inhalt::Fehler(_) => 0,
+        };
+        let mut summe: usize = self.voll.iter().map(|j| gross(&self.mails[*j])).sum();
+        while summe > self.im_speicher && self.voll.len() > 1 {
+            let Some(n) = self.voll.iter().position(|j| *j != i && self.gewaehlt != Some(*j)) else { return };
+            let alt = self.voll.remove(n);
+            summe -= gross(&self.mails[alt]);
+            self.mails[alt].inhalt = Inhalt::Fehlt;
         }
     }
 
@@ -2411,6 +2433,15 @@ mod tests {
         p.einordnen(1, vec![m("a", 2, "10:00")], true, true);
         assert_eq!(da(&p), ["a"]);
         assert_eq!(p.mails[2].inhalt, Inhalt::Text("da".into()), "der Text bleibt");
+        // Zu viel im Speicher: Die offene und die gerade geholte bleiben, die anderen kommen beim Öffnen neu.
+        p.im_speicher = 5;
+        for id in ["b", "c", "x", "a"] {
+            p.gewaehlt = Some(p.suche_kennung("b").unwrap());
+            p.fuellen(id, |m| m.inhalt = Inhalt::Text("vier".into()));
+        }
+        let voll = |id: &str| p.mails.iter().any(|m| m.id == id && m.inhalt != Inhalt::Fehlt);
+        assert_eq!(["b", "c", "x", "a"].map(voll), [true, false, false, true]);
+        p.gewaehlt = None;
         // Am Handy weitergeschrieben: Der alte Text darf nicht stehen bleiben.
         p.einordnen(1, vec![Mail { vorschau: "neu".into(), ..m("a", 1, "11:00") }], true, true);
         assert_eq!((&p.mails[2].inhalt, p.mails[2].uhr.as_str()), (&Inhalt::Fehlt, "11:00"));

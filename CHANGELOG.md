@@ -7,6 +7,8 @@ Only fixes, most of them for large companies.
 - **A mail you are writing survives a crash or power failure.** It opens again at the next start
 - New mail shows up without a gap when Exchange closes the connection, which it does every half hour, and right after the PC wakes up
 - Offline mail: once the 3 GB are full, new mail replaces the oldest instead of being left out. Lost files are fetched again
+- Stays small when it runs for weeks: the text of opened mails no longer piles up in memory
+- On a Windows Server, where many people share one disk, offline mail is off unless you turn it on
 - Goes easy on busy mail servers and waits when Exchange asks for it
 - Works in companies with thousands of rooms and very large address books
 - A draft you changed on another device no longer shows its old text

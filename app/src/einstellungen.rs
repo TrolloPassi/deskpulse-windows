@@ -701,12 +701,12 @@ impl EinstellungsSeite {
                         t!(
                             "Mails der letzten 6 Monate liegen verschlüsselt auf diesem PC, ohne Anhänge. Ausschalten löscht sie."
                         ),
-                        w.lokal,
+                        system::lokal(w),
                         s,
                     )
-                    .on_click(cx.listener(|this, _, _, cx| this.aendern(|w| w.lokal ^= true, cx))),
+                    .on_click(cx.listener(|this, _, _, cx| this.aendern(|w| w.lokal = Some(!system::lokal(w)), cx))),
                 )
-                .children(w.lokal.then(|| {
+                .children(system::lokal(w).then(|| {
                     let (z, fehler) = &self.lager;
                     let (text, farbe) = match fehler {
                         Some(f) => (f.clone(), s.alert),

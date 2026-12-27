@@ -1061,6 +1061,7 @@ impl MailSeite {
         if self.postfach.ist_offen(id) {
             self.lauf += 1;
         }
+        self.alte_holen();
         if self.entwurf_holt.as_ref().is_some_and(|e| e.mail == id && !e.da) {
             match self.postfach.offene().filter(|m| m.id == id && !matches!(m.inhalt, Inhalt::Fehlt | Inhalt::Fehler(_))) {
                 Some(m) => {
@@ -1080,10 +1081,11 @@ impl MailSeite {
         cx.notify();
     }
 
-    /// Nach neuem Verbinden fehlt der Mail unter der Antwort ihr Text.
+    /// Nach neuem Verbinden fehlt der Mail unter der Antwort ihr Text. Oder er musste im Speicher anderen weichen.
     fn alte_holen(&mut self) {
-        let id = self.schreiben.as_ref().and_then(|s| s.auf_id.as_deref());
-        let m = id.and_then(|id| self.postfach.mail_mit(id)).filter(|m| matches!(m.inhalt, Inhalt::Fehlt));
+        let Some(s) = &self.schreiben else { return };
+        let m = s.auf.and_then(|i| self.postfach.mail(i)).or_else(|| self.postfach.mail_mit(s.auf_id.as_deref()?));
+        let m = m.filter(|m| matches!(m.inhalt, Inhalt::Fehlt));
         if let Some(id) = m.map(|m| m.id.clone()) {
             self.holen(Auftrag::Mail(id));
         }

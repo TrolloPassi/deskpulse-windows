@@ -407,7 +407,11 @@ impl Lager {
             _ if frei(&self.ort) < FREI => 1,
             _ => 0,
         };
-        let Some(id) = naechste.filter(|_| eingang.is_none_or(|z| self.platz_machen(z, zu_viel))) else {
+        // Fast voll: Was älter ist als alles hier, bleibt weg. Sonst holte sie nach jeder neuen Mail wieder, was sie dafür wegwarf.
+        let voll = self.zustand().byte >= self.platz - self.platz / 50;
+        let aelteste = self.stand.mails.values().filter(|p| p.datei.is_some()).map(|p| p.kopf.eingang).min();
+        let zu_alt = voll && eingang < aelteste;
+        let Some(id) = naechste.filter(|_| !zu_alt && eingang.is_none_or(|z| self.platz_machen(z, zu_viel))) else {
             self.sichern()?;
             return Ok(true);
         };

@@ -1,6 +1,6 @@
 //! Was GPUI von Windows nicht liefert, direkt über die Windows-API.
 
-use deskpulse_kern::t;
+use deskpulse_kern::{einstellungen::Einstellungen, t};
 use futures::channel::mpsc::UnboundedSender;
 use gpui_kit::Window;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -336,6 +336,23 @@ pub fn windows_bau() -> String {
     };
     let ende = text.iter().position(|z| *z == 0).unwrap_or(0);
     if r.is_ok() { String::from_utf16_lossy(&text[..ende]) } else { "unbekannt".into() }
+}
+
+/// Ob Mails zum Lesen ohne Verbindung auf diesen PC sollen.
+pub fn lokal(w: &Einstellungen) -> bool {
+    static SERVER: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        let mut text = [0u16; 32];
+        let mut bytes = size_of_val(&text) as u32;
+        // SAFETY: Windows schreibt höchstens `bytes` in den Puffer und beendet den Text mit 0.
+        let r = unsafe {
+            let ziel = Some(text.as_mut_ptr().cast());
+            let wo = w!("SYSTEM\\CurrentControlSet\\Control\\ProductOptions");
+            RegGetValueW(HKEY_LOCAL_MACHINE, wo, w!("ProductType"), RRF_RT_REG_SZ, None, ziel, Some(&mut bytes))
+        };
+        // „WinNT“ heißt ein gewöhnlicher PC, alles andere ist ein Server.
+        r.is_ok() && !text.starts_with(&"WinNT\0".encode_utf16().collect::<Vec<_>>())
+    });
+    w.lokal.unwrap_or(!*SERVER)
 }
 
 /// Ob Windows selbst auf Deutsch ist, egal aus welchem Land.

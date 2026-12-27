@@ -95,8 +95,9 @@ pub struct Einstellungen {
     pub kompakt: bool,
     /// Mails einer Unterhaltung stehen zusammen.
     pub unterhaltungen: bool,
-    /// Mails der letzten Monate liegen verschlüsselt auf diesem PC.
-    pub lokal: bool,
+    /// Mails der letzten Monate liegen verschlüsselt auf diesem PC. Ohne Angabe überall, außer auf einem Server:
+    /// Dort arbeiten viele, und die Platte wäre bald voll.
+    pub lokal: Option<bool>,
     pub sortierung: Sortierung,
     pub lesen: Lesen,
     /// Nach dem Löschen oder Verschieben die nächste Mail öffnen.
@@ -140,7 +141,7 @@ impl Default for Einstellungen {
             groesse: None,
             kompakt: false,
             unterhaltungen: false,
-            lokal: true,
+            lokal: None,
             sortierung: Sortierung::Neueste,
             lesen: Lesen::Sofort,
             weiter: true,
@@ -186,7 +187,7 @@ impl Einstellungen {
             }),
             groesse: v["groesse"].as_u64().map(|n| n as u32).filter(|n| GROESSEN.contains(n)),
             unterhaltungen: ja("unterhaltungen", s.unterhaltungen),
-            lokal: ja("lokal", s.lokal),
+            lokal: v["lokal"].as_bool(),
             kompakt: ja("kompakt", s.kompakt),
             sortierung: match v["sortierung"].as_str() {
                 Some("aelteste") => Sortierung::Aelteste,
@@ -317,7 +318,7 @@ mod tests {
             groesse: Some(125),
             kompakt: true,
             unterhaltungen: true,
-            lokal: false,
+            lokal: Some(false),
             sortierung: Sortierung::Absender,
             lesen: Lesen::Weiter,
             weiter: false,
@@ -355,7 +356,7 @@ mod tests {
         }
         assert_eq!(Einstellungen::lesen(&[0xFF, 0xFE]), Einstellungen::default());
         // Wie bei Outlook: Wer nichts eingestellt hat, kann auch ohne Verbindung lesen.
-        assert!(Einstellungen::lesen(b"{}").lokal && !Einstellungen::lesen(br#"{"lokal":false}"#).lokal);
+        assert!(Einstellungen::lesen(b"{}").lokal.is_none() && Einstellungen::lesen(br#"{"lokal":false}"#).lokal == Some(false));
         // Eine alte Datei kennt neue Felder nicht, eine neue hat welche, die es hier nicht gibt.
         let e = Einstellungen::lesen(br#"{"aussehen":"dunkel","startbereich":9,"spaeter":{"a":1},"hinweis_mail":false}"#);
         assert_eq!(e, Einstellungen { aussehen: Aussehen::Dunkel, hinweis_mail: false, ..Default::default() });
