@@ -44,7 +44,7 @@ Try it without an account: `DeskPulse.exe --demo` shows everything with made-up 
 | **Remote access** | Windows PCs open right in the app with Remote Desktop (RDP), several in tabs, with full screen and sound. SSH servers open in the same tabs if PuTTY is installed, otherwise in a terminal. Import your list from Royal TS |
 | **Websites** | Checks every minute whether your sites respond and warns before a certificate expires |
 | **Fast** | No browser as its foundation. The window opened in 0.14 seconds when measured on a current PC |
-| **Private** | No ads, no analytics. Remote images stay off until you load them. Once a day DeskPulse asks GitHub for a new version, which you can turn off |
+| **Private** | No ads, no analytics. Remote images stay off until you load them. Once a day DeskPulse asks GitHub for a new version, which you can turn off. [Privacy](PRIVACY.md) |
 
 English and German. Light, dark and high contrast. Everything works from the keyboard.
 
