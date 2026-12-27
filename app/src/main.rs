@@ -74,6 +74,8 @@ gpui_kit::actions!(deskpulse, [Zurueck, Suchen, FehlerMelden, Groesser, Kleiner,
 
 /// Der Hinweis, dass eine Mail liegen blieb. Kein Bereich, sondern die offene Mail.
 const NICHT_HINAUS: usize = 101;
+/// Es gibt eine neue Fassung. Öffnet die Seite dazu.
+const FASSUNG: usize = 102;
 
 const BEREICHE: [(&str, &str); 6] = [
     ("start", "Start"),
@@ -112,6 +114,8 @@ struct Schalter {
     demo: bool,
     /// Zeigt Hinweise von Windows auch mit `--echt-probe`.
     hinweise: bool,
+    /// Tut so, als gäbe es diese Fassung schon. Zum Ansehen, fragt niemanden.
+    fassung: Option<String>,
     groesse: Option<(f32, f32)>,
     /// Schriftgröße in Prozent, zum Prüfen.
     zoom: Option<u32>,
@@ -162,6 +166,7 @@ impl Schalter {
                 system::NACH => s.nach = wert().parse().ok(),
                 "--demo" => s.demo = true,
                 "--hinweise" => s.hinweise = true,
+                "--neue-fassung" => s.fassung = Some(wert()),
                 "--ruhig" => s.ruhig = true,
                 "--messen" => s.messen = Some(wert()),
                 "--dauer" => s.dauer = wert().parse().ok(),
@@ -245,6 +250,9 @@ struct Fenster {
     _hoeren: Task<()>,
     _echt: Option<[Task<()>; 3]>,
     _geklickt: Task<()>,
+    /// Gibt es eine neuere, steht sie oben neben „Fehler melden“.
+    neue_fassung: Option<String>,
+    _fassung: Option<Task<()>>,
 }
 
 impl Fenster {
@@ -359,6 +367,9 @@ impl Fenster {
         let klicken = cx.spawn_in(window, async move |this, cx| {
             while let Some(bereich) = klicks.next().await {
                 let _ = this.update_in(cx, |this, window, cx| {
+                    if bereich == FASSUNG {
+                        return draussen::projekt("/releases/latest", cx);
+                    }
                     window.activate_window();
                     let ziel = match bereich {
                         2 => Ziel::Kalender,
@@ -492,6 +503,8 @@ impl Fenster {
             _hoeren: hoeren,
             _echt: echt,
             _geklickt: klicken,
+            neue_fassung: schalter.fassung.clone().filter(|_| !netz),
+            _fassung: (netz && !system::aus_store()).then(|| Self::nach_fassung_sehen(cx)),
         };
         if schalter.echt {
             this.start_auffrischen(cx);
@@ -1132,6 +1145,34 @@ impl Fenster {
             }))
     }
 
+    /// Eine Minute nach dem Start, dann einmal am Tag. Ohne Netz bleibt es still.
+    fn nach_fassung_sehen(cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            let mut warten = Duration::from_secs(60);
+            loop {
+                cx.background_executor().timer(warten).await;
+                warten = Duration::from_secs(24 * 60 * 60);
+                match this.read_with(cx, |this, cx| this.einstellungen.read(cx).wahl.hinweis_fassung) {
+                    Ok(true) => {}
+                    Ok(false) => continue,
+                    Err(_) => return,
+                }
+                let da = cx.background_spawn(async { deskpulse_konto::neues::neuere(env!("CARGO_PKG_VERSION")) }).await;
+                let Ok(Some(nummer)) = da else { continue };
+                let _ = this.update(cx, |this, cx| {
+                    // Jede Fassung nur einmal, der Knopf oben bleibt.
+                    if this.einstellungen.update(cx, |e, cx| e.fassung_melden(&nummer, cx))
+                        && let Some(h) = &this.hinweise
+                    {
+                        h.zeigen(&format!("DeskPulse {nummer} ist da"), "Klick hier, um sie auf GitHub zu laden.", FASSUNG);
+                    }
+                    this.neue_fassung = Some(nummer);
+                    cx.notify();
+                });
+            }
+        })
+    }
+
     /// Die Knöpfe zeichnen wir, bedient werden sie von Windows. So klappen auch die Snap-Layouts.
     fn titelleiste(&self, schmal: bool, window: &Window, s: Stil) -> impl IntoElement {
         let farbe = s.hero_ink;
@@ -1141,6 +1182,23 @@ impl Fenster {
             ("max", voll.0, voll.1, WindowControlArea::Max),
             ("zu", "\u{E8BB}", "Schließen", WindowControlArea::Close),
         ];
+        let knopf_oben = |id: &'static str| {
+            Button::new(id)
+                .schrift(SCHRIFT_SMALL)
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .gap(px(6.))
+                .h(px(26.))
+                .mt(px(4.))
+                .mr(px(ABSTAND_XS))
+                .px(px(10.))
+                .rounded(px(8.))
+                .text_color(farbe)
+                .drueber(s, move |b| if s.kontrast { b.bg(s.solid).text_color(s.on_solid) } else { b.bg(farbe.opacity(0.12)) })
+                .focus_visible(move |b| ring(b, s.hero, farbe))
+        };
         div()
             .absolute()
             .top_0()
@@ -1149,30 +1207,18 @@ impl Fenster {
             .h(px(32.))
             .flex()
             .child(div().id("ziehen").flex_1().h_full().window_control_area(WindowControlArea::Drag))
+            .children(self.neue_fassung.as_ref().map(|nummer| {
+                knopf_oben("neue-fassung")
+                    .accessibility_label(format!("Neue Fassung {nummer}, auf GitHub ansehen"))
+                    .child(if schmal { nummer.clone() } else { format!("Neue Fassung {nummer}") })
+                    .tooltip(teile::kurzhilfe("Auf GitHub ansehen und laden"))
+                    .on_click(|_, _, cx| draussen::projekt("/releases/latest", cx))
+            }))
             // In jedem Bereich an derselben Stelle: Wen etwas stört, der soll nicht suchen müssen.
             .child(
-                Button::new("fehler-melden")
+                knopf_oben("fehler-melden")
                     .accessibility_label("Fehler melden")
                     .aria_keyshortcuts("F1")
-                    .schrift(SCHRIFT_SMALL)
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(6.))
-                    .h(px(26.))
-                    .mt(px(4.))
-                    .mr(px(ABSTAND_XS))
-                    .px(px(10.))
-                    .rounded(px(8.))
-                    .text_color(farbe)
-                    .drueber(
-                        s,
-                        move |b| {
-                            if s.kontrast { b.bg(s.solid).text_color(s.on_solid) } else { b.bg(farbe.opacity(0.12)) }
-                        },
-                    )
-                    .focus_visible(move |b| ring(b, s.hero, farbe))
                     .child(teile::kleinzeichen(teile::zeichen::KAEFER, 14.))
                     .when(!schmal, |b| b.child("Fehler melden"))
                     .tooltip(teile::kurzhilfe("Fehler melden (F1)"))

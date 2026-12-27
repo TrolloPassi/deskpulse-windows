@@ -1,0 +1,54 @@
+name: VirusTotal
+
+# Läuft bei jedem Release, von Hand auch noch einmal für ein altes.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release, e.g. v1.0.0"
+        required: true
+
+permissions: {}
+
+jobs:
+  scan:
+    name: Scan DeskPulse.exe
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      # Trägt das Ergebnis in den Text zum Release und in die README ein.
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Immer das Skript von main, nicht das aus dem Release.
+          ref: main
+      - name: Get the file
+        run: |
+          mkdir aus
+          gh release download "$TAG" --pattern DeskPulse.exe --dir .
+          gh release view "$TAG" --json body --jq .body > aus/virustotal.md
+      - name: Scan
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: |
+          if [ -z "$VT_API_KEY" ]; then echo "::error::The secret VT_API_KEY is missing."; exit 1; fi
+          python3 werkzeug/virustotal.py DeskPulse.exe aus
+      - name: Add the result to the release
+        run: |
+          gh release edit "$TAG" --notes-file aus/virustotal.md
+      - name: Update the tile in the README
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md README.de.md docs/bilder/virustotal.svg
+          git diff --cached --quiet && exit 0
+          git commit -m "Update VirusTotal result for $TAG"
+          git pull --rebase origin main
+          git push origin HEAD:main

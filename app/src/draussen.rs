@@ -32,6 +32,11 @@ pub fn im_browser(adresse: &str, cx: &mut App) {
     }
 }
 
+/// Eine Seite des Projekts auf GitHub. `seite` steht immer fest im Programm.
+pub fn projekt(seite: &'static str, cx: &mut App) {
+    im_browser(&format!("{}{seite}", deskpulse_konto::neues::PROJEKT), cx);
+}
+
 pub fn oeffnen(pfad: &Path, cx: &mut App) {
     let name = pfad.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
     // Ordner haben keine Endung. Alles andere prüft schon, wer hier ruft, doppelt schadet nicht.

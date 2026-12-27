@@ -267,7 +267,7 @@ fn autostart_befehl() -> Option<Vec<u16>> {
 }
 
 /// Aus dem Microsoft Store. Dort hat die App ein eigenes Abbild der Registry, der Autostart läuft über Windows selbst.
-fn aus_store() -> bool {
+pub fn aus_store() -> bool {
     static DA: OnceLock<bool> = OnceLock::new();
     *DA.get_or_init(|| Package::Current().is_ok())
 }

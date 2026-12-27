@@ -1,36 +1,45 @@
-# Mitmachen
+# Contributing
 
-Schön, dass du helfen willst. Deutsch oder Englisch, beides geht. *(English is fine, too.)*
+Thanks for helping. English and German are both fine. *(Deutsch geht genauso.)*
 
-## Fehler melden
+## Reporting bugs
 
-Nimm die Vorlage. Am meisten helfen: was du getan hast, was passiert ist, welche Fassung und welcher Server. **Keine echten Mails, Namen, Adressen oder Passwörter**, auch nicht auf Bildern. Mit `--demo` lassen sich Bilder mit erfundenen Daten machen.
+Use the template. What helps most: what you did, what happened, which version and which server. **No real mails, names, addresses or passwords**, not in screenshots either. `--demo` lets you take screenshots with made-up data.
 
-## Code beitragen
+## Contributing code
 
-1. Bei allem, was größer ist als eine kleine Korrektur, erst ein Issue. Sonst baust du vielleicht etwas, das nicht passt.
-2. Ein Pull Request, ein Thema. Kleine gehen schneller.
-3. Neue Logik bekommt einen Test, eine Korrektur einen Test, der vorher rot war.
-4. Vorher `cargo fmt` und `python werkzeug/pruefen.py`. Am Ende muss „Fehler: 0“ stehen. Geht das bei dir nicht, schreib dazu, was du geprüft hast.
-5. Neue Bausteine von außen nur mit gutem Grund. Danach `python werkzeug/lizenzen.py`.
+1. Open an issue first for anything bigger than a small fix, so you don't build something that doesn't fit.
+2. One topic per pull request. Small ones get merged faster.
+3. New logic needs a test. A fix needs a test that failed before.
+4. Run `cargo fmt` and `python werkzeug/pruefen.py`. It must end with "Fehler: 0". If you can't run it, say what you did check.
+5. Add dependencies only for a good reason, then run `python werkzeug/lizenzen.py`.
 
-Mit einem Pull Request stellst du deinen Beitrag unter die [GPL-3.0](LICENSE) und bestätigst, dass du das darfst.
+By opening a pull request you license your contribution under the [GPL-3.0](LICENSE) and confirm that you are allowed to do so.
 
-## Mit KI geschrieben
+## Written with AI
 
-Ist erlaubt. Ein Teil von DeskPulse ist selbst so entstanden. Es gilt dasselbe wie für alles andere:
+That's allowed. Parts of DeskPulse were made that way. The same rules apply as for everything else:
 
-- Schreib in den Pull Request, dass und womit.
-- Lies und verstehe jede Zeile, bevor du sie schickst. Fragen dazu beantwortest du.
-- Behaupte nur Tests, die wirklich gelaufen sind.
-- Massenhaft erzeugte oder ungeprüfte Beiträge werden ohne lange Begründung geschlossen.
+- Say in the pull request that you used AI, and which tool.
+- Read and understand every line before you send it. You answer the questions about it.
+- Only claim tests that really ran.
+- Mass-produced or unchecked contributions are closed without much discussion.
 
-Hinweise für Agenten stehen in [AGENTS.md](AGENTS.md).
+Notes for agents are in [AGENTS.md](AGENTS.md).
 
-## Regeln im Code
+## Finding your way around
 
-- Namen, Texte und Kommentare auf Deutsch, kurz, mit Du.
-- `kern` kennt weder Netz noch Anzeige, `konto` keine Anzeige.
-- Was die App verlässt, geht nur durch `app/src/draussen.rs`.
-- Farben, Abstände und Schriften nur aus `design/tokens.json`.
-- Nichts darf so tun, als hätte es geklappt, solange der Server es nicht bestätigt hat.
+| Folder | What is in it |
+| --- | --- |
+| `kern/` | Data and logic. Knows neither network nor UI |
+| `konto/` | Servers: EWS, JMAP, CalDAV, Zammad, Proxmox. No UI |
+| `app/` | The UI, built with GPUI |
+| `design/tokens.json` | Colors, spacing and fonts. Nothing is hard-coded elsewhere |
+| `werkzeug/` | Tools for testing, measuring and building |
+
+- Names and comments in the code are German. New code should match its surroundings, but English comments are fine.
+- Texts in the app are German for now, short and friendly.
+- Everything that leaves the app goes through `app/src/draussen.rs`.
+- The app must never look as if something worked before the server has confirmed it.
+
+The detailed notes in [docs/entwickeln.md](docs/entwickeln.md) are in German.

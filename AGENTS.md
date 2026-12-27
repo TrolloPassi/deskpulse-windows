@@ -7,7 +7,8 @@ DeskPulse ist ein Mail- und Kalenderprogramm für Windows, Rust mit GPUI. Aufbau
 - App nur mit `--demo`, `--echt-probe`, `--testserver` oder `--testserver-jmap` starten, nie mit `--echt`. Echte Postfächer, Tickets und Server fasst nur ein Mensch an.
 - Keine Passwörter, Token, echten Adressen oder Namen in Code, Tests, Commits oder Bilder. Erfundene Leute heißen Pascal, Jana, Tom, Mia, ihre Adressen enden auf `.example`.
 - Prüfen mit `cargo fmt` und `python werkzeug/pruefen.py`, am Ende „Fehler: 0“. Sag ehrlich, was nicht geprüft ist.
-- Kurze deutsche Commit-Texte aus Sicht dessen, der die App benutzt. Kein Force-Push.
+- Kurze englische Commit-Texte aus Sicht dessen, der die App benutzt. Kein Force-Push.
+- README, Regeln, Vorlagen, Issues und Releases sind auf Englisch. Wer auf Deutsch schreibt, bekommt Deutsch zurück. `README.de.md` immer mitziehen.
 
 ## Issues und Pull Requests bearbeiten
 
@@ -19,8 +20,8 @@ Das hier gilt für den Agenten des Betreuers.
 
 1. Gibt es das schon? Dann verlinken.
 2. Mit der Demo oder dem Testserver nachstellen. Geht das nicht, genau eine Rückfrage vorbereiten.
-3. Label setzen: `fehler`, `wunsch`, `frage`, `sicherheit`, dazu `bestätigt` oder `braucht-infos`.
-4. Bei `bestätigt`: erst ein Test, der rot ist, dann die Korrektur, dann ein Pull Request mit „Fixes #Nummer“.
+3. Label setzen: `bug`, `enhancement`, `question`, `security`, dazu `confirmed` oder `needs-info`.
+4. Bei `confirmed`: erst ein Test, der rot ist, dann die Korrektur, dann ein Pull Request mit „Fixes #Nummer“.
 5. Sieht es nach einer Sicherheitslücke aus, nichts Öffentliches dazu schreiben und den Betreuer sofort rufen.
 
 ### Pull Request

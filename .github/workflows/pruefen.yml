@@ -1,4 +1,4 @@
-name: Prüfen
+name: CI
 
 # Nie `pull_request_target`: Damit liefe Code von Fremden mit den Rechten dieses Repos.
 on:
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   schnell:
-    name: Format, Lizenzen, Geheimnisse
+    name: Format, licenses, secrets
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -23,7 +23,7 @@ jobs:
         with: { fetch-depth: 0, persist-credentials: false }
       - run: cargo fmt --check
       - run: python werkzeug/lizenzen.py --pruefen
-      - name: Bausteine und Geheimnisse
+      - name: Dependencies and secrets
         shell: bash
         run: |
           deny=$(python -c "import sys; sys.path.insert(0, 'werkzeug'); import holen; print(holen.holen('cargo-deny').as_posix())" | tail -1)

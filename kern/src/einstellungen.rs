@@ -109,6 +109,10 @@ pub struct Einstellungen {
     pub hinweis_termin: bool,
     /// Betreff, Absender und Titel dürfen im Hinweis stehen.
     pub hinweis_inhalt: bool,
+    /// Einmal am Tag bei GitHub nachsehen, ob es eine neue Fassung gibt.
+    pub hinweis_fassung: bool,
+    /// Diese Fassung hat Windows schon gemeldet.
+    pub fassung_gemeldet: String,
     /// Für Fehlermeldungen mitschreiben, was die App tut. Bleibt auf dem PC.
     pub protokoll: bool,
     /// Geteilte Postfächer, die jemand selbst eingetragen hat. Die von Exchange kommen von allein dazu.
@@ -143,6 +147,8 @@ impl Default for Einstellungen {
             hinweis_mail: true,
             hinweis_termin: true,
             hinweis_inhalt: false,
+            hinweis_fassung: true,
+            fassung_gemeldet: String::new(),
             protokoll: true,
             postfaecher: vec![],
             kalender: vec![],
@@ -199,6 +205,8 @@ impl Einstellungen {
             hinweis_mail: ja("hinweis_mail", s.hinweis_mail),
             hinweis_termin: ja("hinweis_termin", s.hinweis_termin),
             hinweis_inhalt: ja("hinweis_inhalt", s.hinweis_inhalt),
+            hinweis_fassung: ja("hinweis_fassung", s.hinweis_fassung),
+            fassung_gemeldet: v["fassung_gemeldet"].as_str().unwrap_or_default().into(),
             protokoll: ja("protokoll", s.protokoll),
             postfaecher: adressen("postfaecher"),
             kalender: adressen("kalender"),
@@ -254,6 +262,8 @@ impl Einstellungen {
             "hinweis_mail": self.hinweis_mail,
             "hinweis_termin": self.hinweis_termin,
             "hinweis_inhalt": self.hinweis_inhalt,
+            "hinweis_fassung": self.hinweis_fassung,
+            "fassung_gemeldet": self.fassung_gemeldet,
             "protokoll": self.protokoll,
             "postfaecher": self.postfaecher,
             "kalender": self.kalender,
@@ -311,6 +321,8 @@ mod tests {
             hinweis_mail: false,
             hinweis_termin: false,
             hinweis_inhalt: true,
+            hinweis_fassung: false,
+            fassung_gemeldet: "1.1.0".into(),
             protokoll: false,
             postfaecher: vec!["support@firma.example".into()],
             kalender: vec!["jana@firma.example".into()],

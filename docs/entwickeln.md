@@ -22,6 +22,7 @@ cargo run --release
 | `--echt-probe` | dasselbe von einem erfundenen Server, zum Ansehen und Prüfen |
 | `--testserver` | der Testserver auf diesem PC, siehe „Testserver“ |
 | `--testserver-jmap` | derselbe ohne Exchange, also über JMAP |
+| `--neue-fassung 1.1.0` | zeigt oben den Hinweis auf eine neue Fassung, ohne jemanden zu fragen |
 | `--ruhig` | keine Bewegung |
 | `--bereich 2` | Bereich 1 bis 6 öffnen |
 | `--ansicht 5` | Kalender: Tag, Arbeitswoche, Woche, Monat, Räume |
@@ -53,6 +54,7 @@ Alle brauchen Python und laufen im obersten Ordner.
 | `python werkzeug/angriff.py` | Schickt am Testserver eine bösartige Mail mit Fallen auf diesem PC und zählt, ob die App etwas nach draußen fragt. Edge ist die Gegenprobe. Läuft mit `--lang` mit |
 | `python werkzeug/fassung.py` | Baut die exe zum Weitergeben, ohne Pfade und Namen von diesem PC. Sie läuft ohne Installer und ohne Admin, am besten fest abgelegt, sonst findet der Autostart sie nicht mehr. Lädt nichts hoch |
 | `python werkzeug/storepaket.py` | Packt diese exe für den Microsoft Store. Braucht Pillow und das Windows SDK, lädt nichts hoch |
+| `python werkzeug/virustotal.py DeskPulse.exe ORDNER` | Schickt die exe zu VirusTotal und schreibt das Ergebnis auf. Läuft bei jedem Release auf GitHub (`virustotal.yml`), der Schlüssel liegt dort als `VT_API_KEY` |
 | `python werkzeug/lizenzen.py` | Sammelt die Lizenztexte aller fremden Teile in `app/lizenzen.txt`. Nötig nach jeder Änderung an `Cargo.lock`, `pruefen.py` achtet darauf |
 | `python werkzeug/langsam.py` | Start, gestaltete Mail, Rollen und Bedienung auf nachgestellten langsamen PCs |
 | `.\messen.ps1` | Tempo und Speicher, siehe „Messen“ |
@@ -76,8 +78,8 @@ Alle brauchen Python und laufen im obersten Ordner.
 
 Am 27.12.2026 lief der ganze Alltag an einem echten Exchange 2019 (15.2.1748) in einer Hyper-V-VM ohne Netz, mit Domäne, Windows-Anmeldung und erfundenen Leuten.
 
-- `cargo test -p deskpulse-konto --test testserver --no-run`, die exe in die VM kopieren und dort mit `alltag --ignored` starten: 98 Schritte gut, auch Antworten und Weiterleiten.
-- `nur_exchange --ignored`: 54 Schritte gut. Regeln, Junk, Kategorien, Aufgaben, Kontakte, Suche nach Datum, Serien, Räume, andere Zeit vorschlagen, späteres Senden, Senden als geteiltes Postfach.
+- `cargo test -p deskpulse-konto --test testserver --no-run`, die exe in die VM kopieren und dort mit `alltag --ignored --exact` starten: 98 Schritte gut, auch Antworten und Weiterleiten.
+- `nur_exchange --ignored`: 57 Schritte gut. Serie auf anderen Abstand und Tag umstellen, Termine im geteilten Kalender, Regeln, Junk, Kategorien, Aufgaben, Kontakte, Suche nach Datum, Serien, Räume, andere Zeit vorschlagen, späteres Senden, Senden als geteiltes Postfach.
 - `schwierige_mails --ignored`: 42 Schritte gut. Bilder im Text und in Antworten, Entwürfe mit Datei, geplante Mails aufhalten, große Mails, Mail als Anhang, gefälschter Absender, Lesebestätigung, Abwesenheit, Postfach mit nur Leserecht.
 - `schwierige_termine --ignored`: 43 Schritte gut. Ganze Serien, ein dritter Gast, ganze Tage, genau eine Absage, 200 Termine in einer Serie, „Da können alle“, fremder Kalender mit privatem Termin.
 - `viele_daten --ignored`: 9 Schritte gut, mit 6000 Mails und 150 Ordnern. In der App fiel damit nichts Zähes auf, gemessen ist ihr Tempo dort nicht.
@@ -299,11 +301,11 @@ Anlegen, Verschieben (auch mit der Maus), Ändern, Löschen, Einladen, Räume bu
 - Vor jeder Änderung holt die App den Termin frisch. Hat ihn inzwischen jemand geändert, schreibt sie nichts und sagt das. Geändert wird nur, was im Formular anders ist.
 - Bricht die Verbindung beim Schreiben ab, weiß niemand, ob es ankam. Die App sagt das und versucht es nicht von selbst noch einmal, sonst gingen Einladungen doppelt hinaus.
 - Zeiten gehen als UTC mit dem Namen der Windows-Zeitzone hinaus, nur so bleiben Serien über die Zeitumstellung bei derselben Uhrzeit.
-- Bei „Ganze Serie“ ändert sich nur die Uhrzeit, nicht der Tag. Für einen anderen Tag oder Abstand wählt man bei „Wiederholen“ etwas Neues, etwa „Wöchentlich“. Das gilt dann für die ganze Serie, auch für vergangene Termine, und einzeln geänderte fallen auf sie zurück. Am echten Exchange lief das noch nicht.
-- Neue Termine gehen auch in geteilte Kalender und in die von Kollegen, wenn man dort schreiben darf. Einladen geht dort nicht. Auch das lief am echten Exchange noch nicht.
+- Bei „Ganze Serie“ ändert sich nur die Uhrzeit, nicht der Tag. Für einen anderen Tag oder Abstand wählt man bei „Wiederholen“ etwas Neues, etwa „Wöchentlich“. Das gilt dann für die ganze Serie, auch für vergangene Termine, und einzeln geänderte fallen auf sie zurück.
+- Neue Termine gehen auch in geteilte Kalender und in die von Kollegen, wenn man dort schreiben darf. Einladen geht dort nicht.
 - Ändert man den Text eines gestalteten Termins, bleibt nur der reine Text übrig.
 - In `--echt-probe` scheitert jeder Termin mit „geht nicht“ im Titel. So sieht man, wie Fehler aussehen.
-- Am Exchange in der VM gelaufen, auch mit Räumen, Serien, Weiterleiten und anderer Zeit. Ganze Serien ändern lief dort noch nicht.
+- Am Exchange in der VM gelaufen, auch mit Räumen, Serien, Weiterleiten und anderer Zeit.
 
 ## Einstellungen und Startseite
 

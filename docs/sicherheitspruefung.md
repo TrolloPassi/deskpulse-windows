@@ -91,7 +91,8 @@ ASVS ist für Webanwendungen gemacht. Von 70 Anforderungen treffen 25 auf ein Pr
 ## Noch nicht geprüft
 
 - Euer Server selbst: Exchange 2019 bekommt von Microsoft seit Oktober 2025 keine normale Unterstützung mehr, auch die bezahlten Updates endeten im Oktober 2026. Das kann die App nicht ausgleichen.
-- Das Ändern und Senden am echten Exchange 2019, ebenso echtes Zammad und Proxmox.
+- Echtes Zammad und Proxmox. Exchange 2019 lief nur in einer VM mit erfundenen Leuten.
+- Der Hinweis auf neue Fassungen (`konto/src/neues.rs`) fragt einmal am Tag `api.github.com`, ohne Anmeldung und ohne Angaben über den Nutzer. GitHub sieht dabei die IP-Adresse. Die App lädt und startet nichts, sie öffnet nur eine fest eingebaute Seite.
 - Ein Mailserver ohne Exchange, außer dem Testserver (Stalwart) auf dem PC. Name und Passwort dafür liegen in der Anmeldeinformationsverwaltung von Windows und gehen nur über `https` und nur an den eingetragenen Server.
 - Andere Virenprogramme als Defender. Antwortet keins, geht der Anhang trotzdem auf, und nur das Protokoll sagt es.
 - Ob eine Mail Betrug ist, erkennt die App selten: Bei 1.046 der 13.804 Betrugsmails warnt sie vor einem Link. Das Aussortieren bleibt Sache des Mailservers.

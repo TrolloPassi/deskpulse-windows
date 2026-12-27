@@ -354,6 +354,15 @@ impl EinstellungsSeite {
         cx.notify();
     }
 
+    /// Sagt, ob diese Fassung noch nicht gemeldet war, und merkt sie sich.
+    pub fn fassung_melden(&mut self, nummer: &str, cx: &mut Context<Self>) -> bool {
+        let neu = self.wahl.fassung_gemeldet != nummer;
+        if neu {
+            self.aendern(|w| w.fassung_gemeldet = nummer.into(), cx);
+        }
+        neu
+    }
+
     pub fn sortierung_merken(&mut self, s: Sortierung, cx: &mut Context<Self>) {
         self.aendern(|w| w.sortierung = s, cx);
     }
@@ -1458,7 +1467,18 @@ impl EinstellungsSeite {
                         w.hinweis_inhalt,
                         |w| w.hinweis_inhalt ^= true,
                         cx,
-                    )),
+                    ))
+                    // Aus dem Store kommen neue Fassungen von selbst.
+                    .children((!system::aus_store()).then(|| {
+                        haken(
+                            "hinweis-fassung",
+                            "Neue Fassung von DeskPulse",
+                            "Sieht einmal am Tag bei GitHub nach. Geladen wird nichts",
+                            w.hinweis_fassung,
+                            |w| w.hinweis_fassung ^= true,
+                            cx,
+                        )
+                    })),
             )
             .into_any_element()
     }
@@ -1484,6 +1504,11 @@ impl EinstellungsSeite {
                     .children(ordner.filter(|o| o.is_dir()).map(|o| {
                         knopf("ordner-auf", "Ordner öffnen", Art::Ruhig, cx).on_click(move |_, _, cx| draussen::oeffnen(&o, cx))
                     }))
+                    .child(
+                        knopf("github", "GitHub", Art::Ruhig, cx)
+                            .tooltip(crate::teile::kurzhilfe("Quelltext, neue Fassungen und Fehlerliste"))
+                            .on_click(|_, _, cx| draussen::projekt("", cx)),
+                    )
                     .child(
                         knopf("lizenzen", "Lizenzen", if self.lizenzen { Art::Gewaehlt } else { Art::Ruhig }, cx)
                             .aria_expanded(self.lizenzen)

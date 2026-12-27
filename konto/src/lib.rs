@@ -12,6 +12,7 @@ pub mod jmap;
 pub mod lager;
 pub mod launisch;
 pub mod netz;
+pub mod neues;
 pub mod probe;
 pub mod proxmox;
 pub mod proxmox_probe;

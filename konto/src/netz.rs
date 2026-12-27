@@ -106,6 +106,8 @@ pub enum Anmeldung {
     Name(String, Geheim),
     /// Fertig für die Zeile `Authorization`, etwa mit einem Token. Geht gleich beim ersten Mal mit.
     Kopf(Geheim),
+    /// Für Seiten, die jeder lesen darf. Fragt der Server nach einem Namen, bekommt er keinen.
+    Keine,
 }
 
 #[derive(Default)]
@@ -266,7 +268,7 @@ impl WinHttp {
     fn anmelden(&self, g: &Griff, verfahren: WINHTTP_CREDS_AUTHSCHEME) -> Erg<()> {
         let name;
         let (n, p) = match &self.anmeldung {
-            Anmeldung::Windows | Anmeldung::Kopf(_) => (PCWSTR::null(), PCWSTR::null()),
+            Anmeldung::Windows | Anmeldung::Kopf(_) | Anmeldung::Keine => (PCWSTR::null(), PCWSTR::null()),
             Anmeldung::Name(s, geheim) => {
                 name = breit(s);
                 (PCWSTR(name.as_ptr()), PCWSTR(geheim.0.as_ptr()))
@@ -366,7 +368,7 @@ impl WinHttp {
             Some(v) => {
                 let von_selbst = match self.anmeldung {
                     Anmeldung::Windows => WINHTTP_AUTOLOGON_SECURITY_LEVEL_LOW,
-                    Anmeldung::Name(..) | Anmeldung::Kopf(_) => WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH,
+                    Anmeldung::Name(..) | Anmeldung::Kopf(_) | Anmeldung::Keine => WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH,
                 };
                 option(&g, WINHTTP_OPTION_AUTOLOGON_POLICY, von_selbst)?;
                 self.anmelden(&g, v)?;
@@ -392,7 +394,7 @@ impl WinHttp {
     /// Schickt die Frage und meldet sich an, wenn der Server danach fragt.
     fn oeffnen(&mut self, frage: &Frage, strom: bool) -> Erg<(Griff, u32)> {
         let (mut g, mut status) = self.einmal(frage, self.verfahren, strom)?;
-        if status == 401 && self.verfahren.is_none() && !matches!(self.anmeldung, Anmeldung::Kopf(_)) {
+        if status == 401 && self.verfahren.is_none() && !matches!(self.anmeldung, Anmeldung::Kopf(_) | Anmeldung::Keine) {
             let zeilen = (0..20).map_while(|i| kopfzeile(&g, WINHTTP_QUERY_WWW_AUTHENTICATE, i));
             let Some(v) = waehlen(angebot(zeilen), matches!(self.anmeldung, Anmeldung::Windows)) else {
                 return Err(Fehler::Fehlt("Der Server bietet keine Anmeldung an, die hier passt.".into()));

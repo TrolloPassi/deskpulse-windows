@@ -1,0 +1,34 @@
+name: Bug
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**Please no real mails, names, addresses or passwords**, not in screenshots either. Report vulnerabilities privately via \"Security\", not here. German is fine, too."
+  - type: textarea
+    id: steps
+    attributes: { label: "What did you do?", placeholder: "1. Open the calendar\n2. …" }
+    validations: { required: true }
+  - type: textarea
+    id: happened
+    attributes: { label: "What happened, and what did you expect?" }
+    validations: { required: true }
+  - type: dropdown
+    id: server
+    attributes:
+      label: Server
+      options: ["Exchange (EWS)", "JMAP (Stalwart)", "JMAP (other)", "Zammad", "Proxmox", "Demo (`--demo`)", "Not sure"]
+    validations: { required: true }
+  - type: dropdown
+    id: demo
+    attributes:
+      label: "Does it also happen with `--demo`?"
+      options: ["Yes", "No", "Not tried"]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: "Version of DeskPulse and Windows", placeholder: "1.0.0, Windows 11 26100" }
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes: { label: "Log", description: "From \"Fehler melden\" (F1). Read it before you post it.", render: text }

@@ -1,12 +1,12 @@
-<!-- Deutsch oder English. Bitte keine echten Mails, Namen oder Adressen. -->
+<!-- English or German. Please no real mails, names or addresses. -->
 
-**Was ändert sich für den, der die App benutzt?**
+**What changes for someone using the app?**
 
 
-**Gehört zu Issue:** #
+**Related issue:** #
 
-**Geprüft:**
+**Checked:**
 
-- [ ] `python werkzeug/pruefen.py` endet mit „Fehler: 0“ (sonst: was lief, was nicht?)
-- [ ] Neue Logik hat einen Test
-- [ ] Mit KI geschrieben? Womit? Ich habe jede Zeile gelesen und verstanden
+- [ ] `python werkzeug/pruefen.py` ends with "Fehler: 0" (if not: what ran, what didn't?)
+- [ ] New logic has a test
+- [ ] Written with AI? Which tool? I have read and understood every line
