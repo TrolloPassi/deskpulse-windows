@@ -4,7 +4,7 @@
 Der Schlüssel steht in VT_API_KEY. Die Datei ist danach bei VirusTotal für andere zu sehen.
 In ORDNER liegt dann `virustotal.md` für den Text zum Release. Die Kachel in den READMEs bekommt das neue Ergebnis.
 """
-import datetime, hashlib, json, os, pathlib, re, sys, time, urllib.error, urllib.request, uuid
+import datetime, hashlib, json, os, pathlib, re, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 HIER = pathlib.Path(__file__).resolve().parent.parent
 KACHEL = HIER / "docs/bilder/virustotal.svg"
@@ -34,8 +34,9 @@ def hochladen(name, inhalt):
     ziel = fragen(f"{API}/files/upload_url")["data"]
     # Die Anleitung zeigt hier http. Darüber ginge der Schlüssel offen durchs Netz.
     ziel = re.sub(r"^http://", "https://", ziel)
-    if not ziel.startswith("https://www.virustotal.com/"):
-        raise SystemExit("VirusTotal nennt eine fremde Adresse zum Hochladen.")
+    host = urllib.parse.urlsplit(ziel).hostname or ""
+    if not (ziel.startswith("https://") and host.endswith(".virustotal.com")):
+        raise SystemExit(f"VirusTotal nennt eine fremde Adresse zum Hochladen: {host}")
     da = fragen(ziel, kopf.encode() + inhalt + f"\r\n--{grenze}--\r\n".encode(), f"multipart/form-data; boundary={grenze}")
     return da["data"]["id"]
 
