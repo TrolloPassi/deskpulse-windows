@@ -236,6 +236,8 @@ pub struct Mail {
     pub einladung: Option<Einladung>,
     /// Der Mailserver hält den Absender für gefälscht.
     pub gefaelscht: bool,
+    /// Sicher von jemandem aus der Firma, auch wenn die Domäne eine andere ist.
+    pub innen: bool,
     /// Wohin Antworten sollen, wenn der Absender es anders möchte. Kontaktformulare und Ticketsysteme nutzen das.
     pub antwort_an: Vec<Wer>,
     /// Die Liste weiß nur, ob es Anhänge gibt. Welche, kommt mit der ganzen Mail.
@@ -1593,6 +1595,7 @@ impl Postfach {
             spaeter: e.spaeter,
             einladung: None,
             gefaelscht: false,
+            innen: false,
             antwort_an: vec![],
             anhang: !e.dateien.is_empty(),
             anhaenge: e.dateien.iter().map(|d| Anhang { id: String::new(), name: dateiname(d), byte: 0 }).collect(),

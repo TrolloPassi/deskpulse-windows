@@ -145,6 +145,10 @@ impl<S: Server> Server for Launisch<S> {
         self.laune()?;
         self.innen.belegt(raum, von, bis)
     }
+    fn kollege(&mut self, adresse: &str) -> bool {
+        self.innen.kollege(adresse)
+    }
+
     fn raeume_je_frage(&self) -> usize {
         self.innen.raeume_je_frage()
     }

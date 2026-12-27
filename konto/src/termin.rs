@@ -205,17 +205,20 @@ pub enum Tun {
 pub enum Frage {
     Oeffnen(String),
     Tun(Tun),
-    /// Wann jemand beschäftigt ist. Der letzte Tag gehört nicht mehr dazu.
-    Zeiten(String, Datum, Datum),
+    /// Wann diese Leute beschäftigt sind. Der letzte Tag gehört nicht mehr dazu.
+    Zeiten(Vec<String>, Datum, Datum),
     Leute(String),
     /// Der eigene Kalender, ein halbes Jahr zurück und ein Jahr voraus von diesem Tag.
     Suche(String, Datum),
 }
 
+/// Wann jemand beschäftigt ist, oder warum sich das nicht sagen lässt.
+pub type Belegt = Result<Vec<Zeitraum>, String>;
+
 pub enum Ergebnis {
     Offen(String, Erg<Details>),
     Getan(Tun, Erg<()>),
-    Zeiten(String, Datum, Datum, Result<Vec<Zeitraum>, String>),
+    Zeiten(Vec<(String, Belegt)>, Datum, Datum),
     Leute(String, Erg<Vec<Person>>),
     Suche(String, Erg<Vec<Termin>>),
 }
@@ -233,14 +236,17 @@ impl Frage {
                 let r = s.termin_tun(&t);
                 Ergebnis::Getan(t, r)
             }
-            Self::Zeiten(adresse, von, bis) => {
-                let hier = |f: &str| adresse.rsplit_once('@').is_some_and(|(_, d)| d.eq_ignore_ascii_case(f));
-                let r = if firma.is_none_or(hier) {
-                    s.zeiten(&adresse, von, bis).map_err(|_| t!("nicht bekannt").into())
-                } else {
-                    Err(t!("nicht aus der Firma").into())
-                };
-                Ergebnis::Zeiten(adresse, von, bis, r)
+            Self::Zeiten(wer, von, bis) => {
+                let gleich = |a: &str, f: &str| a.rsplit_once('@').is_some_and(|(_, d)| d.eq_ignore_ascii_case(f));
+                let hier: Vec<bool> = wer.iter().map(|a| firma.is_none_or(|f| gleich(a, f)) || s.kollege(a)).collect();
+                let fragen: Vec<&str> = wer.iter().zip(&hier).filter(|(_, h)| **h).map(|(a, _)| a.as_str()).collect();
+                let mut da = if fragen.is_empty() { vec![] } else { s.zeiten_viele(&fragen, von, bis) }.into_iter();
+                let r = hier.into_iter().map(|h| match h {
+                    true => da.next().and_then(Result::ok).ok_or_else(|| t!("nicht bekannt").into()),
+                    false => Err(t!("nicht aus der Firma").into()),
+                });
+                let r: Vec<Belegt> = r.collect();
+                Ergebnis::Zeiten(wer.into_iter().zip(r).collect(), von, bis)
             }
             Self::Leute(text) => {
                 let r = s.personen(&text);
@@ -373,6 +379,22 @@ mod tests {
         ich.gaeste[0].rolle = Rolle::Kann;
         assert_eq!(ich.versand(Some(&mit)), Versand::Geaenderte);
         assert_eq!(Planung { titel: "Neu".into(), ..plan() }.versand(Some(&allein)), Versand::Niemand);
+    }
+
+    #[test]
+    fn zeiten_in_der_reihenfolge_der_leute() {
+        let mut s = crate::probe::Probe::neu(Datum(20_000));
+        let wer: Vec<String> = ["jana@firma.example", "kunde@nordwind.example", "tom@firma.example"].map(String::from).into();
+        let Ergebnis::Zeiten(da, ..) =
+            Frage::Zeiten(wer.clone(), Datum(20_000), Datum(20_007)).ausfuehren(&mut s, Some("firma.example"))
+        else {
+            panic!()
+        };
+        assert_eq!(da.iter().map(|(a, _)| a).collect::<Vec<_>>(), wer.iter().collect::<Vec<_>>());
+        assert_eq!(da[1].1, Err(t!("nicht aus der Firma").to_string()));
+        for i in [0, 2] {
+            assert_eq!(da[i].1.clone().ok(), s.zeiten(&wer[i], Datum(20_000), Datum(20_007)).ok(), "{}", wer[i]);
+        }
     }
 
     #[test]

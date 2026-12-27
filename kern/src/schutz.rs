@@ -26,6 +26,12 @@ pub fn von_aussen(adresse: &str, eigene: &[String]) -> Option<bool> {
     (!firma.is_empty()).then(|| !firma.iter().any(|f| d == *f || d.ends_with(&format!(".{f}"))))
 }
 
+/// Die eigenen Adressen, dazu die eines Kollegen, für den der Server bürgt. Dann gilt auch dessen Domäne als Firma.
+pub fn mit_kollege(mut eigene: Vec<String>, adresse: &str, innen: bool) -> Vec<String> {
+    eigene.extend(innen.then(|| adresse.to_string()));
+    eigene
+}
+
 /// Was auf den ersten Blick gleich aussieht, wird gleich.
 fn anblick(d: &str) -> String {
     let d = d.replace("rn", "m").replace("vv", "w");
@@ -236,6 +242,12 @@ mod tests {
             assert_eq!(von_aussen(a, &ich()), soll, "{a}");
         }
         assert_eq!(von_aussen("a@b.example", &[]), None);
+        // Eine Tochterfirma, für die Exchange bürgt. Ohne die Bürgschaft sähe sie nachgemacht aus.
+        let ich = vec!["pascal@nordwind.example".to_string()];
+        let tom = "tom@nordwinds.example";
+        assert!(absender("Tom", tom, &mit_kollege(ich.clone(), tom, false)).is_some());
+        let mit = mit_kollege(ich, tom, true);
+        assert_eq!((absender("Tom", tom, &mit), von_aussen(tom, &mit)), (None, Some(false)));
     }
 
     #[test]

@@ -261,6 +261,7 @@ impl Probe {
             inhalt: Inhalt::Html(html),
             anhaenge,
             gefaelscht: false,
+            innen: false,
             quittung: a.quittung,
             spaeter: a.spaeter,
             antwort_an: vec![],
@@ -545,6 +546,7 @@ impl Server for Probe {
                 einladung: None,
                 inhalt: Inhalt::Html("<div>".repeat(100_000) + "Ganz unten"),
                 gefaelscht: false,
+                innen: false,
                 quittung: false,
                 spaeter: None,
                 antwort_an: vec![],
@@ -555,6 +557,7 @@ impl Server for Probe {
             return Ok(Brief {
                 adresse: "mia@f1rma.example".into(),
                 gefaelscht: true,
+                innen: false,
                 quittung: false,
                 spaeter: None,
                 antwort_an: vec![],
@@ -570,6 +573,7 @@ impl Server for Probe {
         }
         Ok(Brief {
             gefaelscht: id == "9",
+            innen: false,
             quittung: false,
             spaeter: None,
             antwort_an: vec![],

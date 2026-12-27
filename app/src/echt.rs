@@ -637,7 +637,7 @@ pub const MAIL_GROESSE: usize = 25 << 20;
 /// Nach Leuten außerhalb der Firma fragt die App nicht, sonst ginge die Frage womöglich nach draußen.
 fn auskunft(v: &mut Verbindung, adresse: &str) -> Auskunft {
     let fremd = !adresse.rsplit_once('@').is_some_and(|(_, d)| d.eq_ignore_ascii_case(&v.firma));
-    if fremd {
+    if fremd && !v.server.kollege(adresse) {
         return Auskunft {
             info: String::new(),
             zeiten: Err(t!("Nicht aus deiner Firma. Den Kalender siehst du hier nicht.").into()),
@@ -818,7 +818,8 @@ fn absage(a: Auftrag, grund: &str) -> Option<Nachricht> {
             termin::Frage::Oeffnen(id) => Nachricht::Termin(Box::new(termin::Ergebnis::Offen(id, Err(f())))),
             termin::Frage::Tun(t) => Nachricht::Termin(Box::new(termin::Ergebnis::Getan(t, Err(f())))),
             termin::Frage::Zeiten(wer, von, bis) => {
-                Nachricht::Termin(Box::new(termin::Ergebnis::Zeiten(wer, von, bis, Err(f().text()))))
+                let wer = wer.into_iter().map(|w| (w, Err(f().text()))).collect();
+                Nachricht::Termin(Box::new(termin::Ergebnis::Zeiten(wer, von, bis)))
             }
             termin::Frage::Leute(text) => Nachricht::Termin(Box::new(termin::Ergebnis::Leute(text, Err(f())))),
             termin::Frage::Suche(text, _) => Nachricht::Termin(Box::new(termin::Ergebnis::Suche(text, Err(f())))),

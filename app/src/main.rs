@@ -315,13 +315,13 @@ impl Fenster {
                         continue;
                     }
                     runde += 1;
-                    // Meldet der Server Neues von selbst, reicht das Ganze jedes vierte Mal, und Räume nur,
-                    // solange jemand hinsieht. In einer großen Firma fragen sonst zehntausende PCs ins Leere.
-                    let ganz = !deskpulse_konto::ruhe::meldet() || runde % 4 == 0;
+                    // Meldet der Server Neues von selbst, reicht das Ganze jedes achte Mal, und Räume nur,
+                    // solange jemand Kalender oder Startseite ansieht. In einer großen Firma fragen sonst zehntausende PCs ins Leere.
+                    let ganz = !deskpulse_konto::ruhe::meldet() || runde % 8 == 0;
                     let da = this.update(cx, |this, cx| {
                         this.mail.update(cx, |m, _| m.verbinden_leise());
                         if !ganz {
-                            if cx.active_window().is_some() {
+                            if matches!(this.bereich, 0 | 2) && cx.active_window().is_some() {
                                 this.kalender.update(cx, |k, _| k.nachsehen());
                             }
                             return;
@@ -1157,6 +1157,10 @@ impl Fenster {
         }
         if let Some(d) = self.draht.as_ref().filter(|_| i == 0) {
             d.holen(Auftrag::Aufgaben(None));
+        }
+        // Solange niemand hinsah, blieben Räume und fremde Kalender, wie sie waren.
+        if matches!(i, 0 | 2) {
+            self.kalender.update(cx, |k, _| k.nachsehen_wenn_alt());
         }
         match i {
             1 => self.mail.read(cx).fokus_hier(self.zuletzt[i].as_ref(), cx).focus(window, cx),

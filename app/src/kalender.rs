@@ -37,6 +37,7 @@ use std::{
     collections::{HashMap, HashSet},
     ops::Range,
     rc::Rc,
+    time::{Duration, Instant},
 };
 pub use termin::zusage_text;
 use termin::{Formular, Gleich, Offen, Verlegung, Wahl};
@@ -202,6 +203,8 @@ pub struct KalenderSeite {
     draht: Option<Draht>,
     /// Monate, nach denen der Server schon gefragt ist, und die, die da sind.
     gefragt: HashSet<Datum>,
+    /// Wann zuletzt alles frisch geholt wurde.
+    nachgesehen: Instant,
     da: HashSet<Datum>,
     /// Der angesehene Termin.
     offen: Option<Offen>,
@@ -268,6 +271,7 @@ impl KalenderSeite {
             fremd_fehler: HashMap::new(),
             _abo: abo,
             gefragt: HashSet::new(),
+            nachgesehen: Instant::now(),
             da: HashSet::new(),
             offen: None,
             zug: None,
@@ -430,7 +434,15 @@ impl KalenderSeite {
         self.da.insert(m);
     }
 
+    /// Beim Wechsel hierher. Wer hin und her springt, löst nicht jedes Mal Fragen aus.
+    pub fn nachsehen_wenn_alt(&mut self) {
+        if self.draht.is_some() && self.nachgesehen.elapsed() > Duration::from_secs(90) {
+            self.nachsehen();
+        }
+    }
+
     pub fn nachsehen(&mut self) {
+        self.nachgesehen = Instant::now();
         // Was gerade nicht zu sehen ist, wird beim nächsten Blättern frisch geholt.
         self.gefragt.clear();
         self.fremd_gefragt.clear();

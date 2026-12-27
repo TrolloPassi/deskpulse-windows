@@ -36,6 +36,7 @@ pub fn mail(k: Kopf, ordner: usize) -> Mail {
         unterhaltung: k.unterhaltung.clone(),
         einladung: None,
         gefaelscht: false,
+        innen: false,
         quittung: false,
         spaeter: None,
         antwort_an: vec![],
@@ -56,7 +57,7 @@ pub fn fuellen(m: &mut Mail, b: Brief) {
         leitet: e.leitet.map(|w| Wer { name: zeigbar(&w.name), adresse: zeigbar(&w.adresse) }),
         ..e
     });
-    m.gefaelscht = b.gefaelscht;
+    (m.gefaelscht, m.innen) = (b.gefaelscht, b.innen);
     (m.quittung, m.spaeter) = (b.quittung, b.spaeter.map(|z| (z.tag, z.minute)));
     m.antwort_an = b.antwort_an.into_iter().map(|w| Wer { name: zeigbar(&w.name), ..w }).collect();
     m.anhaenge = b.anhaenge.into_iter().map(|a| Anhang { name: oder(&a.name, t!("Anhang")), ..a }).collect();
@@ -201,6 +202,7 @@ mod tests {
                 inhalt: Inhalt::Text("x".into()),
                 anhaenge,
                 gefaelscht: false,
+                innen: false,
                 quittung: false,
                 spaeter: None,
                 antwort_an: vec![],

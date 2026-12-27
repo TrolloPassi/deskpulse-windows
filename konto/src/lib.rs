@@ -128,6 +128,9 @@ pub struct Brief {
     pub anhaenge: Vec<Anhang>,
     /// Der Mailserver hält den Absender für gefälscht.
     pub gefaelscht: bool,
+    /// Exchange weiß sicher, dass sie jemand aus der Firma schrieb, auch mit einer anderen Domäne in der Adresse.
+    #[serde(default)]
+    pub innen: bool,
     /// Nur bei Entwürfen wichtig: Lesebestätigung und spätere Sendezeit. Ältere Dateien im Zwischenspeicher kennen beides nicht.
     #[serde(default)]
     pub quittung: bool,
@@ -236,6 +239,9 @@ pub struct Person {
 }
 
 pub type Spanne = (Zeit, Zeit);
+
+/// Hundert nimmt Exchange höchstens.
+pub const LEUTE_JE_FRAGE: usize = 50;
 
 /// Was der Server von sich aus sagt. Nur, dass sich etwas tat, nicht was.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -399,6 +405,10 @@ pub trait Server {
     fn raeume(&mut self) -> Erg<Vec<Raum>>;
     /// Sucht im Adressbuch nach allen Wörtern. Kommt nur mit den ersten Treffern zurück.
     fn personen(&mut self, text: &str) -> Erg<Vec<Person>>;
+    /// Ob hinter der Adresse ein Postfach der eigenen Firma steckt, auch wenn deren Ende anders lautet.
+    fn kollege(&mut self, _adresse: &str) -> bool {
+        false
+    }
     /// Wann ein Raum belegt ist und wofür. Der Text ist leer, wenn der Server ihn nicht nennt oder der Termin privat ist.
     fn belegt(&mut self, raum: &Raum, von: Datum, bis: Datum) -> Erg<Vec<(Spanne, String)>>;
     /// So viele Räume beantwortet der Server mit einer einzigen Frage.
@@ -412,6 +422,10 @@ pub trait Server {
     /// Wann jemand aus der Firma beschäftigt ist. Nur die Zeiten, `bis` gehört nicht mehr dazu.
     fn zeiten(&mut self, _adresse: &str, _von: Datum, _bis: Datum) -> Erg<Vec<Zeitraum>> {
         Err(Fehler::Fehlt(t!("Dieser Server zeigt nicht, wer frei ist.").into()))
+    }
+    /// Wie `zeiten`, für mehrere in ihrer Reihenfolge. Höchstens `LEUTE_JE_FRAGE` auf einmal.
+    fn zeiten_viele(&mut self, adressen: &[&str], von: Datum, bis: Datum) -> Vec<Erg<Vec<Zeitraum>>> {
+        adressen.iter().map(|a| self.zeiten(a, von, bis)).collect()
     }
     /// Die ganze Mail, wie sie in einer .eml-Datei steht.
     fn mail_datei(&mut self, _id: &str) -> Erg<Vec<u8>> {

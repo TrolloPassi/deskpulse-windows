@@ -5512,7 +5512,7 @@ impl MailSeite {
                 ))
             })
         };
-        let (eigene, junk) = (self.eigene_adressen(), self.ist_junk());
+        let (eigene, junk) = (schutz::mit_kollege(self.eigene_adressen(), &m.adresse, m.innen), self.ist_junk());
         let aussen = schutz::von_aussen(&m.adresse, &eigene) == Some(true);
         // Beides kann zugleich stimmen, dann steht auch beides da.
         let warnung = [

@@ -14,7 +14,7 @@ use deskpulse_kern::{
 };
 use deskpulse_kern::{t, tf};
 use deskpulse_konto::{
-    Erg, Fehler, Person,
+    Erg, Fehler, LEUTE_JE_FRAGE, Person,
     speicher::einfach,
     termin::{Details, Ergebnis, Frage, Gast, Planung, Rolle, Tun, Umfang, Versand, Zusage},
     zeit::Zeit,
@@ -401,11 +401,13 @@ impl KalenderSeite {
             Ergebnis::Offen(id, erg) => self.details_da(&id, erg, cx),
             Ergebnis::Getan(tun, erg) => self.getan(&tun, erg, cx),
             Ergebnis::Suche(text, erg) => self.suche_da(&text, erg.map_err(|f| grund(&f))),
-            Ergebnis::Zeiten(adresse, von, bis, z) => {
-                if let Some(a) =
-                    self.formular.as_mut().and_then(|f| f.zeiten.get_mut(&adresse)).filter(|a| (a.0, a.1) == (von, bis))
-                {
-                    a.2 = Some(z);
+            Ergebnis::Zeiten(alle, von, bis) => {
+                for (adresse, z) in alle {
+                    if let Some(a) =
+                        self.formular.as_mut().and_then(|f| f.zeiten.get_mut(&adresse)).filter(|a| (a.0, a.1) == (von, bis))
+                    {
+                        a.2 = Some(z);
+                    }
                 }
             }
             Ergebnis::Leute(text, erg) => {
@@ -931,8 +933,9 @@ impl KalenderSeite {
         for m in [von.tag.monatsanfang(), bis.tag.monatsanfang(), ende.monatsanfang()] {
             self.monat_laden(m);
         }
-        for a in neu {
-            self.fragen(Frage::Zeiten(a, von.tag, ende), cx);
+        // Bei einer großen Besprechung nicht jeden einzeln.
+        for l in neu.chunks(LEUTE_JE_FRAGE) {
+            self.fragen(Frage::Zeiten(l.to_vec(), von.tag, ende), cx);
         }
     }
 

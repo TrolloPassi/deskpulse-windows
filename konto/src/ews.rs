@@ -110,6 +110,8 @@ pub struct Ews {
     version: String,
     /// Das Adressbuch der Domäne. Es kennt auch Räume, die in keiner Raumliste stehen.
     verzeichnis: Option<Verzeichnis>,
+    /// Je Domäne, ob dort Kollegen sind, sonst wie oft niemand zu finden war. Siehe `kollege`.
+    kollegen: std::collections::HashMap<String, Result<(), u8>>,
     /// Für die zweite Verbindung, die auf Neues wartet.
     lauschen: Option<(Adresse, Anmeldung)>,
     /// Wessen Postfach. Ohne das nimmt Exchange das der Anmeldung, und Windows schickt manchmal
@@ -356,6 +358,7 @@ impl Ews {
             zone,
             version: String::new(),
             verzeichnis: None,
+            kollegen: Default::default(),
             raumliste: None,
             lauschen: None,
             postfach: None,
@@ -364,12 +367,7 @@ impl Ews {
         }
     }
 
-    /// Fragt nach Zeiten, nie nach Titeln. Räume und Leute gehen gleich.
-    /// Bei Räumen auch, worum es geht. Bei Personen fragt die App nur nach den Zeiten.
-    fn verfuegbar(&mut self, adresse: &str, art: &str, von: Datum, bis: Datum) -> Erg<Vec<(Spanne, Lage, String)>> {
-        self.verfuegbar_viele(&[adresse], art, von, bis)?.remove(0)
-    }
-
+    /// Räume und Leute gehen gleich. Bei Räumen auch, worum es geht. Bei Personen fragt die App nur nach den Zeiten.
     /// Je Adresse eine Antwort, in derselben Reihenfolge.
     fn verfuegbar_viele(
         &mut self,
@@ -835,6 +833,33 @@ impl Ews {
     }
 }
 
+impl Ews {
+    /// Alle Räume aus den Raumlisten von Exchange.
+    fn raumlisten(&mut self) -> Erg<Vec<Raum>> {
+        let k = self.fragen(Befehl::GetRoomLists, "", "")?;
+        k.kinder.iter().try_for_each(pruefen)?;
+        let listen: Vec<String> = k.alle("Address").iter().map(|a| a.wert(&["EmailAddress"]).to_string()).collect();
+        if listen.is_empty() {
+            return Err(Fehler::Fehlt(t!("Auf dem Server sind keine Raumlisten angelegt.").into()));
+        }
+        let mut aus: Vec<Raum> = Vec::new();
+        for l in listen {
+            let innen = format!("<m:RoomList><t:EmailAddress>{}</t:EmailAddress></m:RoomList>", sicher(&l));
+            let k = self.fragen(Befehl::GetRooms, "", &innen)?;
+            k.kinder.iter().try_for_each(pruefen)?;
+            for r in k.alle("Id") {
+                let adresse = r.wert(&["EmailAddress"]).to_string();
+                // Ein Raum darf in mehreren Listen stehen.
+                if !adresse.is_empty() && !aus.iter().any(|x| x.adresse == adresse) {
+                    aus.push(Raum { id: adresse.clone(), name: r.wert(&["Name"]).into(), adresse, info: String::new() });
+                }
+            }
+        }
+        aus.sort_by_cached_key(|r| r.name.to_lowercase());
+        Ok(aus)
+    }
+}
+
 impl Server for Ews {
     fn version(&self) -> String {
         tf!("Exchange {}, Anmeldung: {}", self.version, self.leitung.verfahren())
@@ -1099,10 +1124,13 @@ impl Server for Ews {
             })
             .collect();
         let adresse = m.wert(&["From", "Mailbox", "EmailAddress"]).to_string();
-        let gefaelscht = m
-            .alle("InternetMessageHeader")
-            .iter()
-            .any(|h| h.attribut("HeaderName").eq_ignore_ascii_case("Authentication-Results") && schutz::gefaelscht(&h.text));
+        let koepfe = m.alle("InternetMessageHeader");
+        let kopf = |name: &str, passt: &dyn Fn(&str) -> bool| {
+            koepfe.iter().any(|h| h.attribut("HeaderName").eq_ignore_ascii_case(name) && passt(&h.text))
+        };
+        let gefaelscht = kopf("Authentication-Results", &schutz::gefaelscht);
+        // Schreibt Exchange nur, wenn sich der Absender angemeldet hat. Aus Mails von draußen nimmt es die Zeile heraus.
+        let innen = !gefaelscht && kopf("X-MS-Exchange-Organization-AuthAs", &|t| t.trim().eq_ignore_ascii_case("Internal"));
         let mut zu_sehen: Vec<String> = vec![];
         let ids: String = dabei
             .iter()
@@ -1148,6 +1176,7 @@ impl Server for Ews {
             inhalt,
             anhaenge,
             gefaelscht,
+            innen,
             quittung,
             spaeter,
             antwort_an: leute("ReplyTo"),
@@ -1239,7 +1268,8 @@ impl Server for Ews {
     }
 
     fn personen(&mut self, text: &str) -> Erg<Vec<Person>> {
-        if let Some(v) = &self.verzeichnis {
+        // Bei mehreren Domänen kennt nur Exchange alle Leute, das eigene Verzeichnis bloß die der eigenen.
+        if let Some(v) = self.verzeichnis.as_ref().filter(|v| !v.mehrere()) {
             return v.personen(text);
         }
         let innen = format!("<m:UnresolvedEntry>{}</m:UnresolvedEntry>", sicher(text));
@@ -1259,37 +1289,54 @@ impl Server for Ews {
         Ok(k.alle("Resolution").into_iter().map(person).collect())
     }
 
+    fn kollege(&mut self, adresse: &str) -> bool {
+        let adresse = adresse.trim().to_lowercase();
+        let Some((_, domaene)) = adresse.rsplit_once('@') else { return false };
+        // Einer reicht, dann gehört die ganze Domäne zur Firma. Eine Fehlanzeige kann auch ein Verteiler sein.
+        let bisher = self.kollegen.get(domaene).copied().unwrap_or(Err(0));
+        if !matches!(bisher, Err(n) if n < 3) {
+            return bisher.is_ok();
+        }
+        let innen = format!("<m:UnresolvedEntry>smtp:{}</m:UnresolvedEntry>", sicher(&adresse));
+        // Sucht nur im Verzeichnis der Firma. Fremde stehen dort höchstens als Kontakt, nicht mit einem Postfach.
+        let Ok(k) = self.fragen(Befehl::ResolveNames, r#" ReturnFullContactData="false" SearchScope="ActiveDirectory""#, &innen)
+        else {
+            return false;
+        };
+        let ja = k
+            .alle("Mailbox")
+            .iter()
+            .any(|m| m.wert(&["MailboxType"]) == "Mailbox" && m.wert(&["EmailAddress"]).eq_ignore_ascii_case(&adresse));
+        let stand = if ja { Ok(()) } else { bisher.map_err(|n| n + 1) };
+        self.kollegen.insert(domaene.into(), stand);
+        ja
+    }
+
     fn raeume(&mut self) -> Erg<Vec<Raum>> {
-        if let Some(v) = &self.verzeichnis {
-            let r = match &self.raumliste {
-                Some(datei) => crate::lager::raeume_gemerkt(datei, v.firma(), || v.raeume())?,
-                None => v.raeume()?,
-            };
-            if !r.is_empty() {
-                return Ok(r);
-            }
-        }
-        let k = self.fragen(Befehl::GetRoomLists, "", "")?;
-        k.kinder.iter().try_for_each(pruefen)?;
-        let listen: Vec<String> = k.alle("Address").iter().map(|a| a.wert(&["EmailAddress"]).to_string()).collect();
-        if listen.is_empty() {
-            return Err(Fehler::Fehlt(t!("Auf dem Server sind keine Raumlisten angelegt.").into()));
-        }
-        let mut aus: Vec<Raum> = Vec::new();
-        for l in listen {
-            let innen = format!("<m:RoomList><t:EmailAddress>{}</t:EmailAddress></m:RoomList>", sicher(&l));
-            let k = self.fragen(Befehl::GetRooms, "", &innen)?;
-            k.kinder.iter().try_for_each(pruefen)?;
-            for r in k.alle("Id") {
-                let adresse = r.wert(&["EmailAddress"]).to_string();
-                // Ein Raum darf in mehreren Listen stehen.
-                if !adresse.is_empty() && !aus.iter().any(|x| x.adresse == adresse) {
-                    aus.push(Raum { id: adresse.clone(), name: r.wert(&["Name"]).into(), adresse, info: String::new() });
+        let Some(v) = self.verzeichnis.take() else { return self.raumlisten() };
+        let mehrere = v.mehrere();
+        let datei = self.raumliste.clone();
+        let mut fragen = || {
+            let mut r = v.raeume()?;
+            // Die Räume der anderen Domänen kennt nur Exchange. Ohne Raumlisten bleiben die eigenen.
+            if mehrere {
+                for x in self.raumlisten().unwrap_or_default() {
+                    if !r.iter().any(|a| a.adresse.eq_ignore_ascii_case(&x.adresse)) {
+                        r.push(x);
+                    }
                 }
+                r.sort_by_cached_key(|r| r.name.to_lowercase());
             }
-        }
-        aus.sort_by_cached_key(|r| r.name.to_lowercase());
-        Ok(aus)
+            Ok(r)
+        };
+        let firma = format!("{}{}", v.firma(), if mehrere { " und andere" } else { "" });
+        let r = match datei {
+            Some(datei) => crate::lager::raeume_gemerkt(&datei, &firma, fragen),
+            None => fragen(),
+        };
+        self.verzeichnis = Some(v);
+        let r = r?;
+        if r.is_empty() { self.raumlisten() } else { Ok(r) }
     }
 
     fn belegt(&mut self, raum: &Raum, von: Datum, bis: Datum) -> Erg<Vec<(Spanne, String)>> {
@@ -1313,9 +1360,17 @@ impl Server for Ews {
     }
 
     fn zeiten(&mut self, adresse: &str, von: Datum, bis: Datum) -> Erg<Vec<Zeitraum>> {
+        self.zeiten_viele(&[adresse], von, bis).remove(0)
+    }
+
+    fn zeiten_viele(&mut self, adressen: &[&str], von: Datum, bis: Datum) -> Vec<Erg<Vec<Zeitraum>>> {
         let p = |z: Zeit| (z.tag, z.minute);
-        let z = self.verfuegbar(adresse, "Required", von, bis)?;
-        Ok(z.into_iter().map(|((a, b), lage, _)| Zeitraum { von: p(a), bis: p(b), lage }).collect())
+        let alle = match self.verfuegbar_viele(adressen, "Required", von, bis) {
+            Ok(alle) => alle,
+            Err(f) => return vec![Err(f); adressen.len()],
+        };
+        let raum = |((a, b), lage, _): (Spanne, Lage, String)| Zeitraum { von: p(a), bis: p(b), lage };
+        alle.into_iter().map(|z| Ok(z?.into_iter().map(raum).collect())).collect()
     }
 }
 
@@ -1528,7 +1583,7 @@ mod tests {
         assert!(l[1].gelesen && !l[1].beantwortet && l[1].eingang == z(22, 8, 46));
         assert_eq!((l[0].kategorien.join("|").as_str(), l[1].kategorien.len()), ("Rechnung|Bis Freitag", 0));
         let m = e.mail("M1").unwrap();
-        assert!(m.gefaelscht);
+        assert!(m.gefaelscht && !m.innen);
         assert_eq!(m.antwort_an.iter().map(|w| w.adresse.as_str()).collect::<Vec<_>>(), ["kundin@nordwind.example"]);
         assert_eq!(m.inhalt, Inhalt::Html("<p>Hallo</p>".into()));
         assert_eq!((m.an.len(), m.an[0].text(), m.cc.len(), m.cc[0].text()), (1, "Pascal", 1, "mia@nordwind.example"));
@@ -1903,6 +1958,38 @@ mod tests {
         let p = e.personen("jana").unwrap();
         assert_eq!((p[0].name.as_str(), p[0].abteilung.as_str()), ("Jana Weber", "Lager"));
         assert!(e.personen("x").unwrap().is_empty());
+    }
+
+    #[test]
+    fn kollegen_mit_anderer_domaene() {
+        let treffer = |art: &str| {
+            format!(
+                r#"<m:ResolveNamesResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:ResolutionSet><t:Resolution><t:Mailbox><t:Name>Tom</t:Name><t:EmailAddress>Tom@Tochter.example</t:EmailAddress><t:RoutingType>SMTP</t:RoutingType><t:MailboxType>{art}</t:MailboxType></t:Mailbox></t:Resolution></m:ResolutionSet></m:ResolveNamesResponseMessage>"#
+            )
+        };
+        let (mut e, g) = ews(&[&treffer("Mailbox")]);
+        assert!(e.kollege("tom@tochter.example") && e.kollege("Mia@tochter.example"));
+        assert_eq!(g.borrow().len(), 1, "nur einmal gefragt");
+        assert!(g.borrow()[0].contains(">smtp:tom@tochter.example<"));
+        // Ein Kunde, den jemand als Kontakt ins Adressbuch schrieb.
+        let (mut e, g) = ews(&[treffer("Contact").as_str(); 3]);
+        assert!((0..9).all(|_| !e.kollege("tom@tochter.example")));
+        assert_eq!(g.borrow().len(), 3, "bei lauter Fremden ist nach drei Fragen Schluss");
+        assert!(!ews(&[&treffer("Mailbox")]).0.kollege("to@tochter.example"));
+        let brief = |k: &str| {
+            format!(
+                r#"<m:GetItemResponseMessage ResponseClass="Success"><m:Items><t:Message><t:Body BodyType="Text">Hallo</t:Body><t:InternetMessageHeaders>{k}</t:InternetMessageHeaders></t:Message></m:Items></m:GetItemResponseMessage>"#
+            )
+        };
+        let als = |t: &str| {
+            format!(r#"<t:InternetMessageHeader HeaderName="X-MS-Exchange-Organization-AuthAs">{t}</t:InternetMessageHeader>"#)
+        };
+        let falsch = r#"<t:InternetMessageHeader HeaderName="Authentication-Results">mx; dmarc=fail</t:InternetMessageHeader>"#;
+        for (k, soll) in
+            [(als("Internal"), true), (als("Anonymous"), false), (als("Internal") + falsch, false), (String::new(), false)]
+        {
+            assert_eq!(ews(&[&brief(&k)]).0.mail("M").unwrap().innen, soll, "{k}");
+        }
     }
 
     /// Ohne Umschlag drumherum, weil ein Strom mehrere davon hat.

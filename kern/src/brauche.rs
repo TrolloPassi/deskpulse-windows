@@ -472,6 +472,7 @@ mod tests {
             unterhaltung: String::new(),
             einladung: None,
             gefaelscht: false,
+            innen: false,
             quittung: false,
             spaeter: None,
             antwort_an: vec![],

@@ -9,6 +9,9 @@ Only fixes, most of them for large companies.
 - Offline mail: once the 3 GB are full, new mail replaces the oldest instead of being left out. Lost files are fetched again
 - Stays small when it runs for weeks: the text of opened mails no longer piles up in memory
 - On a Windows Server, where many people share one disk, offline mail is off unless you turn it on
+- In companies with several domains, colleagues from the other ones are no longer treated as strangers, and the address book and room list include everyone
+- Opening a meeting with hundreds of guests no longer blocks everything else
+- Asks the server far less often while nobody is looking
 - Goes easy on busy mail servers and waits when Exchange asks for it
 - Works in companies with thousands of rooms and very large address books
 - A draft you changed on another device no longer shows its old text

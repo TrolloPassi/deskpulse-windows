@@ -20,6 +20,7 @@ pub struct Verzeichnis {
     ld: *mut LDAP,
     wurzel: String,
     einstellungen: String,
+    mehrere: bool,
 }
 
 // SAFETY: Die Verbindung gehört nur diesem Wert, benutzt wird sie immer nur von einem Thread.
@@ -118,7 +119,7 @@ impl Verzeichnis {
         if ld.is_null() {
             return Err(keins());
         }
-        let mut v = Self { ld, wurzel: String::new(), einstellungen: String::new() };
+        let mut v = Self { ld, wurzel: String::new(), einstellungen: String::new(), mehrere: false };
         // Unterschrieben und verschlüsselt, damit unterwegs niemand einen falschen Server unterschiebt.
         if !(wahl(ld, LDAP_OPT_PROTOCOL_VERSION, 3)
             && wahl(ld, LDAP_OPT_REFERRALS, 0)
@@ -141,7 +142,15 @@ impl Verzeichnis {
         let w = v.suchen("", false, "(objectClass=*)", &["defaultNamingContext", "configurationNamingContext"], 1)?;
         let mut w = w.into_iter().next().ok_or_else(keins)?.into_iter().map(|w| w.into_iter().next().unwrap_or_default());
         (v.wurzel, v.einstellungen) = (w.next().unwrap_or_default(), w.next().unwrap_or_default());
+        // Flag 2 haben nur Domänen, keine anderen Teile des Verzeichnisses.
+        let domaenen = "(&(objectClass=crossRef)(systemFlags:1.2.840.113556.1.4.803:=2))";
+        v.mehrere = v.suchen(&v.einstellungen, true, domaenen, &["nCName"], 5).is_ok_and(|d| d.len() > 1);
         Ok(v)
+    }
+
+    /// Ob die Firma noch andere Domänen hat. Deren Leute und Räume stehen hier nicht.
+    pub(crate) fn mehrere(&self) -> bool {
+        self.mehrere
     }
 
     /// Wie die Domäne heißt.

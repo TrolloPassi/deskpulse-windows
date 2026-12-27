@@ -297,7 +297,7 @@ impl Mailfenster {
             m.gefaelscht.then(|| {
                 t!("Die Prüfung im Mailserver ist fehlgeschlagen. Vielleicht kommt die Mail von jemand anderem.").to_string()
             }),
-            schutz::absender(&m.von, &m.adresse, &self.eigene),
+            schutz::absender(&m.von, &m.adresse, &schutz::mit_kollege(self.eigene.clone(), &m.adresse, m.innen)),
         ];
         let gesperrt = !self.bilder && self.blatt(s).is_some() && matches!(&m.inhalt, Inhalt::Html(h) if html::bilder_im_netz(h));
         let tu = |id, z, name, taste, tun: Tun, cx: &mut Context<Self>| {

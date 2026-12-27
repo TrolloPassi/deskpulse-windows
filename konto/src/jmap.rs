@@ -776,6 +776,7 @@ impl Server for Jmap {
         let um = worte(m).find_map(|w| w.strip_prefix(UM)).and_then(|w| schreiben::um_lesen(w, self.zone));
         Ok(Brief {
             gefaelscht: liste(&m[ECHT]).iter().filter_map(Value::as_str).any(schutz::gefaelscht),
+            innen: false,
             quittung: !liste(&m[QUITTUNG]).is_empty(),
             spaeter: um,
             adresse: m["from"].get(0).map_or("", |f| text(f, "email")).into(),
