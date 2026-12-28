@@ -92,8 +92,10 @@ pub fn im_browser(server: &str) -> Option<Bei> {
 
 /// Die Adresse eines Zugangs, der sich im Browser anmeldet.
 pub fn adresse_mit(bei: Bei) -> String {
-    let host = if bei == Bei::Google { GMAIL } else { MICROSOFT };
-    format!("{}{host}?{ANMELDUNG}{}", crate::finden::IMAP, bei.wort())
+    match bei {
+        Bei::Google => format!("{}{GMAIL}?{ANMELDUNG}{}", crate::finden::IMAP, bei.wort()),
+        Bei::Microsoft => format!("{}{}", crate::graph::GRAPH, crate::graph::RECHNER),
+    }
 }
 
 /// Bei wem eine Domäne liegt, gesehen an dem Server, der ihre Mails annimmt.
@@ -227,17 +229,10 @@ fn vorzeigen(bei: Bei, host: &str, name: &str, geheim: &Geheim, mut los: impl Fn
         return Err(Fehler::Unsicher(host.into()));
     }
     let mut r = los(&ausweis::xoauth2(name, &ausweis::zugriff(bei, geheim, false)?));
-    // Ist das Postfach zu, hilft auch ein frischer Zugriff nicht.
-    if matches!(&r, Err(Fehler::Abgelehnt(_, s)) if !zu(s)) {
+    if matches!(&r, Err(Fehler::Abgelehnt(..))) {
         r = los(&ausweis::xoauth2(name, &ausweis::zugriff(bei, geheim, true)?));
     }
     r.map_err(|f| match f {
-        Fehler::Abgelehnt(_, s) if zu(&s) => Fehler::Netz(
-            t!(
-                "Microsoft kennt dich, öffnet das Postfach aber gerade nicht. Erlaube IMAP in den Einstellungen von Outlook.com. Ist es schon an, versuch es später noch einmal."
-            )
-            .into(),
-        ),
         Fehler::Abgelehnt(k, s) => {
             *ABSAGE.lock().unwrap_or_else(|e| e.into_inner()) = format!("{host}: {k} {s}");
             Fehler::Anmeldung
@@ -245,16 +240,6 @@ fn vorzeigen(bei: Bei, host: &str, name: &str, geheim: &Geheim, mut los: impl Fn
         f => f,
     })
 }
-
-/// Bei Microsoft stimmt dann die Anmeldung, nur das Postfach geht nicht auf. Entweder ist IMAP dort aus, oder es war
-/// der falsche ihrer vielen Server. Dann klappt es oft mit einer neuen Leitung.
-fn zu(wortlaut: &str) -> bool {
-    wortlaut.to_ascii_lowercase().contains("authenticated but not connected")
-}
-
-/// So viele Leitungen probiert die App dann, mit so viel Pause davor.
-const LEITUNGEN: u64 = 6;
-const LUFT: Duration = Duration::from_millis(400);
 
 /// Was der Server zuletzt zu einer Anmeldung aus dem Browser sagte.
 static ABSAGE: Mutex<String> = Mutex::new(String::new());
@@ -265,33 +250,11 @@ pub fn absage() -> Option<String> {
     (!t.is_empty()).then_some(t)
 }
 
-/// Wiederholt nur, solange das Postfach zu ist. Alles andere gilt gleich.
-fn mehrmals<T>(mut versuch: impl FnMut() -> Erg<(Erg<T>, bool)>) -> Erg<T> {
-    let mut n = 0;
-    loop {
-        let (r, war_zu) = versuch()?;
-        n += 1;
-        if !war_zu || n == LEITUNGEN {
-            return r;
-        }
-        if !cfg!(test) {
-            std::thread::sleep(LUFT * n as u32);
-        }
-    }
-}
-
 fn verbinden(w: &Ziel, name: &str, geheim: &Geheim, mit: Option<Bei>) -> Erg<Sprache> {
     if let Some(bei) = mit {
-        return mehrmals(|| {
-            let mut s = Sprache::neu(w)?;
-            let mut war_zu = false;
-            let r = vorzeigen(bei, &w.host, name, geheim, |b| {
-                let r = s.vorzeigen(b);
-                war_zu = matches!(&r, Err(Fehler::Abgelehnt(_, t)) if zu(t));
-                r
-            });
-            Ok((r.map(|()| s), war_zu))
-        });
+        let mut s = Sprache::neu(w)?;
+        vorzeigen(bei, &w.host, name, geheim, |b| s.vorzeigen(b))?;
+        return Ok(s);
     }
     let mut s = Sprache::neu(w)?;
     match s.anmelden(name, geheim) {
@@ -363,10 +326,11 @@ pub fn passwortseite(server: &str) -> Option<&'static str> {
 
 /// Woran es bei großen Anbietern meist liegt, wenn das Passwort nicht geht.
 pub fn hinweis(server: &str) -> &'static str {
+    if server.starts_with(crate::graph::GRAPH) {
+        return t!("Nimm im Browser dasselbe Konto wie hier. In einer Firma muss die IT DeskPulse vielleicht erst erlauben.");
+    }
     if server.contains(ANMELDUNG) {
-        return t!(
-            "Nimm im Browser dasselbe Konto wie hier. Bei Outlook.com muss IMAP in den Einstellungen erlaubt sein. In einer Firma muss die IT IMAP und das Senden darüber erlauben."
-        );
+        return t!("Nimm im Browser dasselbe Konto wie hier.");
     }
     match anbieter(server).map(|w| w.hin.host).as_deref() {
         Some("imap.mail.me.com") => {
@@ -1615,23 +1579,16 @@ mod tests {
         let w = wege("imap.firma.example").unwrap();
         assert_eq!(w.hinaus[0], Ziel::neu("smtp.firma.example", 465, Schutz::Gleich));
         assert_eq!(w.hinaus.len(), 4);
-        for (bei, von) in [(Bei::Google, "gmail.com"), (Bei::Microsoft, "hotmail.de")] {
-            let w = wege(&adresse_mit(bei)).unwrap();
-            assert_eq!((w.mit, im_browser(von)), (Some(bei), Some(bei)));
-            assert!(bei.darf_zu(&w.hin.host) && w.hinaus.iter().all(|z| bei.darf_zu(&z.host)));
-        }
+        let w = wege(&adresse_mit(Bei::Google)).unwrap();
+        assert_eq!((w.mit, im_browser("gmail.com")), (Some(Bei::Google), Some(Bei::Google)));
+        assert!(Bei::Google.darf_zu(&w.hin.host) && w.hinaus.iter().all(|z| Bei::Google.darf_zu(&z.host)));
+        // Microsoft geht nicht über IMAP, und sein Zugriff geht auch nie dorthin.
+        assert_eq!(
+            (im_browser("hotmail.de"), &*adresse_mit(Bei::Microsoft)),
+            (Some(Bei::Microsoft), "graph://graph.microsoft.com")
+        );
+        assert!(!Bei::Microsoft.darf_zu(MICROSOFT));
         assert_eq!((wege("imap://imap.gmail.com").unwrap().mit, im_browser("web.de")), (None, None));
-        // Microsoft öffnet das Postfach nicht auf jeder Leitung.
-        assert!(zu("User is authenticated but not connected.") && !zu("AUTHENTICATE failed."));
-        let nach = |gut: u64, war_zu: bool| {
-            let mut n = 0;
-            let r = mehrmals(|| {
-                n += 1;
-                Ok((if n == gut { Ok(()) } else { Err(Fehler::Anmeldung) }, war_zu && n != gut))
-            });
-            (r.is_ok(), n)
-        };
-        assert_eq!((nach(3, true), nach(99, true), nach(3, false)), ((true, 3), (false, LEITUNGEN), (false, 1)));
         // Ein Ausweis geht nie zu einem fremden Server, auch nicht, wenn jemand die Adresse fälscht.
         assert_eq!(wege("imap://mail.boese.example?anmeldung=google").unwrap().mit, None);
         let w = wege("imap://mail.firma.example:993?smtp=raus.hoster.example:587&kurz").unwrap();

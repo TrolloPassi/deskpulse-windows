@@ -3,6 +3,7 @@
 use crate::{
     Erg, Fehler, Geteilt, Server,
     ews::Ews,
+    graph::{self, GRAPH},
     imap, jmap,
     netz::{Adresse, Anmeldung, Frage, Leitung, WinHttp},
     tresor::Zugang,
@@ -48,6 +49,10 @@ pub const IMAP: &str = "imap://";
 /// Das Postfach zu einem gespeicherten Zugang. Hier wird nichts mehr geraten: Mit der anderen Sprache hätte jede Mail
 /// eine andere Kennung.
 pub fn postfach(z: &Zugang, zone: Zone) -> Erg<(Box<dyn Server>, Ich)> {
+    if z.adresse.starts_with(GRAPH) {
+        let (s, ich) = graph::anmelden(z, zone)?;
+        return Ok((Box::new(s), ich));
+    }
     if z.adresse.starts_with(IMAP) {
         let (s, ich) = imap::anmelden(z, zone)?;
         return Ok((Box::new(s), ich));
@@ -62,6 +67,9 @@ fn fuer_jmap(z: &Zugang) -> Zugang {
 
 /// Geht der gespeicherte Zugang noch, auch zum Senden?
 pub fn pruefen(z: &Zugang, zone: Zone) -> Erg<Ich> {
+    if z.adresse.starts_with(GRAPH) {
+        return graph::anmelden(z, zone).map(|(_, ich)| ich);
+    }
     if z.adresse.starts_with(IMAP) { imap::pruefen(z, zone) } else { jmap::anmelden(&fuer_jmap(z), zone).map(|(_, ich)| ich) }
 }
 
@@ -92,7 +100,7 @@ fn einrichten_mit(
     mut versuch: impl FnMut(&Zugang) -> Erg<Ich>,
     suchen: impl Fn(&str) -> Erg<Option<Fund>>,
 ) -> Erg<Eingerichtet> {
-    if z.adresse.starts_with(IMAP) {
+    if z.adresse.starts_with(IMAP) || z.adresse.starts_with(GRAPH) {
         // Den hat gerade jemand bestätigt.
         return versuch(z).map(|ich| Eingerichtet::Fertig(ich, z.clone()));
     }

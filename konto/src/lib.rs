@@ -9,6 +9,7 @@ pub mod ausweis;
 pub mod ews;
 pub mod fernstart;
 pub mod finden;
+pub mod graph;
 pub mod imap;
 pub mod jmap;
 pub mod lager;

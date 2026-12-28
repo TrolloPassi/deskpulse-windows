@@ -3,7 +3,7 @@
 Eine Probe in Rust mit GPUI: Startseite, Mails und Kalender mit Raumbuchung. Ohne Schalter ist alles erfunden, mit `--echt` ist es das eigene Postfach auf Exchange oder auf einem anderen Mailserver. Dann sind Senden, Löschen und Verschieben echt. Mails und Kalender sind aufgebaut, wie man es aus Outlook kennt. Sie ist nur für die Arbeit: kein Zuhause, kein Smart Home, kein Strom. Ohne `--echt` geht nichts ins Netz.
 
 - `kern/`: Daten und Logik, kennt GPUI nicht.
-- `konto/`: Verbindung zu Exchange (EWS) und zu Mailservern ohne Exchange (JMAP mit Aufgaben über CalDAV, sonst IMAP und SMTP).
+- `konto/`: Verbindung zu Exchange (EWS) und zu Mailservern ohne Exchange (JMAP mit Aufgaben über CalDAV, Microsoft Graph, sonst IMAP und SMTP).
 - `fern/`: Remotedesktop mit FreeRDP. `bruecke/` ist C, `src/draht.rs` die einzige Stelle, die damit spricht.
 - `app/`: nur die Anzeige. `build.rs` erzeugt Farben, Größen, Federn und Symbole aus `design/tokens.json`.
 
@@ -202,7 +202,9 @@ Die App merkt sich Größe und Platz in `%LOCALAPPDATA%\DeskPulse-Probe`. Der Or
 
 ### Anmelden bei Google und Microsoft
 
-`konto/src/ausweis.rs` meldet im Browser an (OAuth mit PKCE, die Antwort kommt an `127.0.0.1`). Im Tresor liegt nur der Ausweis, der kurze Zugriff bleibt im Speicher. Beides geht nur an die Rechner, die dort fest stehen. In der Adresse des Zugangs steht dann `?anmeldung=google` oder `microsoft`.
+`konto/src/ausweis.rs` meldet im Browser an (OAuth mit PKCE, die Antwort kommt an `127.0.0.1`). Im Tresor liegt nur der Ausweis, der kurze Zugriff bleibt im Speicher. Beides geht nur an die Rechner, die dort fest stehen. In der Adresse des Zugangs steht dann bei Google `?anmeldung=google`, bei Microsoft heißt sie `graph://graph.microsoft.com`.
+
+Microsoft geht über Graph (`konto/src/graph.rs`), nicht über IMAP: Bei Outlook.com ist IMAP am Anfang aus, und ein neues Konto behielt den Schalter nicht (28.12.2026). Graph meldet Neues nur an Server im Netz, darum fragt die App alle 20 Sekunden nach. Einen Testserver gibt es dafür nicht, die Tests spielen Antworten vor.
 
 Die Nummern der App kommen beim Bauen aus der Umgebung: `DESKPULSE_GOOGLE_ID`, `DESKPULSE_GOOGLE_BEIWERK` (Google nennt es Clientschlüssel und hält es bei PC-Programmen selbst nicht für geheim) und `DESKPULSE_MICROSOFT_ID`. Fehlen sie, gibt es den Knopf nicht. Gmail geht dann mit App-Passwort, Microsoft gar nicht. Ansehen geht immer: `--echt-probe --willkommen mail` mit einer Adresse von Gmail oder Hotmail.
 

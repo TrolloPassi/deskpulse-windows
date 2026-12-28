@@ -73,8 +73,8 @@ static MICROSOFT: Stelle = Stelle {
     anmelden: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
     server: "https://login.microsoftonline.com",
     pfad: "/common/oauth2/v2.0/token",
-    rechte: "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access",
-    rechner: &["outlook.office365.com", "smtp.office365.com", "smtp-mail.outlook.com"],
+    rechte: "https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/Tasks.ReadWrite https://graph.microsoft.com/MailboxSettings.ReadWrite https://graph.microsoft.com/People.Read offline_access",
+    rechner: &["graph.microsoft.com"],
 };
 
 impl Bei {

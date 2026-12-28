@@ -924,6 +924,9 @@ fn hero_knopf(id: &'static str, text: &'static str, voll: bool, s: Stil) -> Butt
         .child(text)
 }
 
+/// So viele Lagen hat der Schein um die Linie.
+const SCHEIN: usize = 10;
+
 /// Die Linie bis zu dieser Stelle, mit einem Punkt an der Spitze. Mit `schweif` nur das letzte Stück, als laufendes Licht.
 fn pulslinie(bis: f32, schweif: Option<f32>, [ruhig, puls, spitze]: [Hsla; 3]) -> impl IntoElement {
     canvas(
@@ -953,10 +956,11 @@ fn pulslinie(bis: f32, schweif: Option<f32>, [ruhig, puls, spitze]: [Hsla; 3]) -
             zug(ganz.clone(), 4., ruhig, window);
             let da = linie::ausschnitt(&ganz, 0., x);
             let ende = da.last().copied();
-            // Der Schein liegt breit und blass darunter.
-            for (dick, deckung) in [(18., 0.1), (11., 0.16), (5.5, 1.)] {
-                zug(da.clone(), dick, puls.opacity(deckung), window);
+            // Der Schein liegt breit und blass darunter. Viele dünne Lagen, sonst sieht man Stufen.
+            for i in 0..SCHEIN {
+                zug(da.clone(), 24. - 18. * i as f32 / SCHEIN as f32, puls.opacity(0.035), window);
             }
+            zug(da, 5.5, puls, window);
             if let Some((ex, ey)) = ende.filter(|(ex, _)| *ex > 1. && *ex < breite / mass - 1.) {
                 let m = b.origin + point(gpui_kit::px(ex * mass), gpui_kit::px(grund + ey * mass));
                 for (r, f) in [(15., spitze.opacity(0.16)), (7., spitze)] {
