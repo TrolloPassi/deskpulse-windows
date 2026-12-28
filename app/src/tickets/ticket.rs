@@ -341,6 +341,38 @@ impl TicketSeite {
         cx.notify();
     }
 
+    /// Für den virtuellen Nutzer: Er tippt ein Wort, nimmt einen Treffer und stimmt zu. Falsch, wenn gerade niemand sucht.
+    pub(super) fn im_blatt_suchen(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let ich = self.offen_id();
+        let Some(Blatt::Suche { zusammen, eingabe, wort, treffer, ziel, .. }) = self.blatt() else { return false };
+        if ziel.is_some() {
+            self.blatt_fertig(window, cx);
+        } else if let Some(t) = gut(treffer).iter().filter(|t| Some(t.id) != ich).nth(n % 3).cloned() {
+            let zusammen = *zusammen;
+            self.treffer_nehmen(zusammen, t, window, cx);
+        } else if wort.is_empty() {
+            let wort = ["drucker", "a", "gibt es nicht"][n % 3];
+            // Beim Tippen meldet das Feld die Änderung, hier nicht.
+            eingabe.clone().update(cx, |e, cx| e.set_value(wort, window, cx));
+            self.blatt_suchen(wort.into(), window, cx);
+        } else if n.is_multiple_of(4) {
+            self.blatt_zu(window, cx);
+        }
+        true
+    }
+
+    fn treffer_nehmen(&mut self, zusammen: bool, t: Ticket, window: &mut Window, cx: &mut Context<Self>) {
+        if zusammen {
+            if let Some(Blatt::Suche { ziel, .. }) = self.blatt() {
+                *ziel = Some(t);
+            }
+        } else if let Some(id) = self.offen_id() {
+            self.blatt_zu(window, cx);
+            self.tun(id, Tat::Verknuepfen(t.nummer), cx);
+        }
+        cx.notify();
+    }
+
     fn blatt_suchen(&mut self, neu: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Blatt::Suche { wort, treffer, ziel, _warten, .. }) = self.blatt() else { return };
         if *wort == neu {
@@ -710,15 +742,7 @@ impl TicketSeite {
                     .children(gut(treffer).iter().filter(|t| Some(t.id) != ich).take(20).map(|t| {
                         let t2 = t.clone();
                         self.ticketknopf(("treffer", t.id), t, None, s, cx).on_click(cx.listener(move |this, _, window, cx| {
-                            if zusammen {
-                                if let Some(Blatt::Suche { ziel, .. }) = this.blatt() {
-                                    *ziel = Some(t2.clone());
-                                }
-                            } else if let Some(id) = this.offen_id() {
-                                this.blatt_zu(window, cx);
-                                this.tun(id, Tat::Verknuepfen(t2.nummer.clone()), cx);
-                            }
-                            cx.notify();
+                            this.treffer_nehmen(zusammen, t2.clone(), window, cx);
                         }))
                     }))
             }

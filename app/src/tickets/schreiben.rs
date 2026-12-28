@@ -977,6 +977,9 @@ impl TicketSeite {
             }
             return self.abschicken(x.fragt, window, cx);
         }
+        if self.im_blatt_suchen(n, window, cx) {
+            return;
+        }
         let Some(o) = &self.offen else {
             return match self.liste.get(n % self.liste.len().max(1)).map(|t| t.id) {
                 Some(id) => self.oeffnen(id, window, cx),

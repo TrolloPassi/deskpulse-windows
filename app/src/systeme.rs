@@ -496,6 +496,54 @@ impl SystemSeite {
         cx.notify();
     }
 
+    /// Was der virtuelle Nutzer hier gezielt tut. Nur bei erfundenen Maschinen.
+    pub fn griff(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.echt {
+            return;
+        }
+        let ziel = self.wahl.clone().filter(|_| !n.is_multiple_of(5));
+        let Some(ort) = ziel.filter(|_| self.gewaehlt().is_some()) else {
+            let alle: Vec<Ort> = self
+                .verbindungen
+                .iter()
+                .enumerate()
+                .filter_map(|(i, v)| Some((i, v.farm.as_ref()?)))
+                .flat_map(|(i, f)| f.server.iter().chain(&f.gaeste).map(move |m| (i, m.id.clone())))
+                .collect();
+            return self.waehlen(alle.get(n % alle.len().max(1)).cloned(), cx);
+        };
+        if self.beschaeftigt(&ort) {
+            return;
+        }
+        let tat = match self.frage.clone() {
+            Some(Frage::Schalten(was)) => Tat::Schalten(was),
+            Some(Frage::Zurueck(x)) => Tat::Zurueck(x.name),
+            Some(Frage::Loeschen(x)) => Tat::Loeschen(x.name),
+            Some(Frage::Neu) => Tat::Snapshot("vor dem Update".into()),
+            Some(Frage::Backup) => {
+                self.frage = None;
+                return cx.notify();
+            }
+            None => {
+                let snapshot = self.snapshots.get(&ort).and_then(|l| l.as_ref().ok()?.first().cloned());
+                let laeuft = self.gewaehlt().is_some_and(|(_, m)| m.laeuft);
+                let server = self.gewaehlt().is_some_and(|(_, m)| m.art == Sorte::Server);
+                let frage = match (n / 5 % 7, snapshot) {
+                    (0, Some(x)) if !server => Frage::Zurueck(x),
+                    (1, Some(x)) if !server => Frage::Loeschen(x),
+                    (2, _) if !server => Frage::Neu,
+                    (3, _) if !server => Frage::Backup,
+                    (4, _) if laeuft => Frage::Schalten(Schalten::Herunterfahren),
+                    (_, _) if laeuft => Frage::Schalten(Schalten::NeuStarten),
+                    _ if !server => return self.tun(Tat::Schalten(Schalten::Starten), window, cx),
+                    _ => return,
+                };
+                return self.fragen(frage, window, cx);
+            }
+        };
+        self.tun(tat, window, cx);
+    }
+
     fn snapshot_anlegen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.frage == Some(Frage::Neu) {
             let text = self.notiz.read(cx).value().trim().to_string();

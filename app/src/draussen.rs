@@ -50,7 +50,12 @@ type Wahl<T> = LocalBoxFuture<'static, Option<T>>;
 /// Fragt nach Dateien oder einem Ordner. Nichts, wenn jemand abbricht.
 pub fn waehlen(was: PathPromptOptions, cx: &mut App) -> Wahl<Vec<PathBuf>> {
     if gesperrt() {
-        return async { None }.boxed_local();
+        let da = probeordner().and_then(|o| {
+            let datei = o.join("Gewählt.txt");
+            std::fs::write(&datei, "Probe").ok()?;
+            Some(vec![if was.files { datei } else { o }])
+        });
+        return async { da }.boxed_local();
     }
     flach(cx.prompt_for_paths(was))
 }
@@ -58,9 +63,17 @@ pub fn waehlen(was: PathPromptOptions, cx: &mut App) -> Wahl<Vec<PathBuf>> {
 /// Fragt, wohin etwas gespeichert werden soll.
 pub fn speicherort(ordner: &Path, name: &str, cx: &mut App) -> Wahl<PathBuf> {
     if gesperrt() {
-        return async { None }.boxed_local();
+        let da = probeordner().map(|o| o.join(name));
+        return async { da }.boxed_local();
     }
     flach(cx.prompt_for_new_path(ordner, Some(name)))
+}
+
+/// Der virtuelle Nutzer wählt immer hier. Sein Ordner verschwindet nach dem Lauf. Wer nur zuschaut, bricht ab.
+fn probeordner() -> Option<PathBuf> {
+    let o = crate::system::ordner().filter(|_| crate::nutzer::laeuft())?.join("gespeichert");
+    std::fs::create_dir_all(&o).ok()?;
+    Some(o)
 }
 
 fn flach<T: 'static>(frage: oneshot::Receiver<Result<Option<T>>>) -> Wahl<T> {

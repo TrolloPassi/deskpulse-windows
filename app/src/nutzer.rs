@@ -182,6 +182,7 @@ pub fn starten(start: u64, schritte: usize, fenster: Entity<Fenster>, window: &m
                 laengster: (Duration::ZERO, String::new()),
                 zuletzt: None,
                 heim: 2 + start / 6 % 5,
+                gezielt: start % 4 == 1,
             };
             let mut geplant: Vec<Tat> = vec![];
             let mut mitte = 0;
@@ -252,6 +253,8 @@ struct Nutzer {
     zuletzt: Option<(usize, usize)>,
     /// Sein Bereich. Dorthin kommt er immer wieder zurück.
     heim: u64,
+    /// Jeder vierte tut vor allem das, was mit blindem Klicken selten gelingt.
+    gezielt: bool,
 }
 
 impl Nutzer {
@@ -282,7 +285,8 @@ impl Nutzer {
             let wohin = if self.z.prozent(75) { self.heim } else { 1 + self.z.bis(6) as u64 };
             return vec![Tat::Taste(format!("ctrl-{wohin}"))];
         }
-        let mut l = match self.z.bis(100) {
+        let wahl = if self.gezielt && self.z.prozent(45) { 75 } else { self.z.bis(100) };
+        let mut l = match wahl {
             // Mit Tab zu irgendeinem Knopf und drücken. So kommt er auch an kleine und an Rückfragen.
             0..=21 => {
                 let taste = if self.z.prozent(80) { "enter" } else { "space" };

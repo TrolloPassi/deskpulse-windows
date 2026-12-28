@@ -66,6 +66,8 @@ def main():
     for f in (HIER / "app/src").rglob("*.rs"):
         alle |= set(re.findall(r'"((?:Knopf |Termin |Einladung |Ticket |Anhang |Ins Ticket|Mail öffnen|Ordner öffnen|Senden|Entwurf|Maschine )[^"{}]*)"', f.read_text("utf-8")))
     alle = {w for w in alle if w[-1] not in '.?' and '.' not in w and 'NUL' not in w}
+    # So heißen Felder und Fenster, im Protokoll stehen sie nie.
+    alle -= {"Senden am", "Senden um", "Entwurf"}
     erreicht = {b.split(": ", 1)[1] for b in benutzt}
     print("Am meisten benutzt:", ", ".join(f"{w} {n}" for w, n in benutzt.most_common(12)))
     print("Von niemandem erreicht:", ", ".join(sorted(alle - erreicht)) or "nichts")

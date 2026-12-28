@@ -4094,14 +4094,21 @@ impl MailSeite {
         let eigen: Vec<usize> = (0..self.postfach.alle_ordner().len()).filter(|i| self.ordner_eigen(*i)).collect();
         let ordner = eigen.get(n / 8 % eigen.len().max(1)).copied();
         let (anhaenge, einladung) = self.postfach.offene().map_or((0, false), |m| (m.anhaenge.len(), m.einladung.is_some()));
+        let spaeter = self.schreiben.as_ref().map(|s| s.spaeter.is_some());
         let tun = match (n % 8, ordner) {
+            // Erst den Zeitpunkt, beim nächsten Mal geht sie los.
+            (3 | 4, _) if spaeter == Some(false) => {
+                let zeiten = frei::sendezeiten(self.jetzt());
+                Tun::Spaeter(zeiten.get(n / 8 % zeiten.len().max(1)).map(|z| z.1))
+            }
+            (3..=5, _) if spaeter == Some(true) => Tun::Senden,
             (0, Some(i)) => Tun::OrdnerUmbenennen(Ast::Ordner(i)),
             (1, Some(i)) => Tun::OrdnerLoeschen(i),
             (2, Some(i)) => Tun::OrdnerLeeren(i),
             (3 | 4, _) if anhaenge > 0 => Tun::AnhangOeffnen(n / 8 % anhaenge),
             (5, _) if anhaenge > 0 => Tun::AnhangSpeichern(n / 8 % anhaenge),
             (_, _) if einladung => Tun::Zusagen([Zusage::Ja, Zusage::Vorbehalt, Zusage::Nein][n / 8 % 3]),
-            (6, _) => Tun::KategorieWahl,
+            (6, _) => [Tun::KategorieWahl, Tun::Endgueltig, Tun::AlleSpeichern][n / 8 % 3],
             _ if self.schreiben.is_some() => [Tun::Senden, Tun::SendeWahl][n / 8 % 2],
             _ => return,
         };

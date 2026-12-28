@@ -24,7 +24,10 @@ fn main() {
         .include(include.join("winpr3"))
         .flag("/utf-8")
         .flag("/std:c11")
+        // Derselbe Schutz wie für FreeRDP und OpenSSL in `werkzeug/freerdp.py`.
         .flag("/guard:cf")
+        .flag("/guard:ehcont")
+        .flag("/Qspectre")
         .warnings(false)
         .compile("deskrdp");
     println!("cargo:rustc-link-search=native={}", lib.display());

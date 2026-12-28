@@ -1538,7 +1538,11 @@ impl KalenderSeite {
             self.schliessen(window, cx);
         } else if let Some(f) = o.frage.clone() {
             self.geklaert(f, if d.in_serie { gewaehlt } else { Umfang::Dieser }, cx);
-        } else if o.weiter.is_some() {
+        } else if let Some(feld) = o.weiter.clone() {
+            // Manchmal bleibt es leer, dann muss die App das sagen.
+            if !n.is_multiple_of(5) {
+                feld.update(cx, |e, cx| e.set_value("jana@firma.example, tim@firma.example", window, cx));
+            }
             self.weiter_senden(cx);
         } else if !d.ich_leite && !d.abgesagt {
             match n % 5 {

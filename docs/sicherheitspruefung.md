@@ -53,7 +53,8 @@ Mails der letzten 6 Monate liegen ab Werk auf der Platte, wie bei Outlook. „Au
 
 ## Offene Hinweise der Werkzeuge
 
-- **BinSkim BA2014** (Stapelschutz in einzelnen Funktionen): Das betrifft Funktionen aus der fertigen Rust-Bibliothek. Rust prüft Grenzen selbst.
+- **BinSkim BA2014** (Stapelschutz in einzelnen Funktionen): 580 Funktionen, alle aus der fertigen Rust-Bibliothek (`core`, `std`, `alloc`, `panic_unwind`, `compiler_builtins`, `std_detect`). Keine ist von uns, keine aus FreeRDP oder OpenSSL. Rust prüft Grenzen selbst. Weg ginge der Hinweis nur mit einer selbst gebauten Rust-Bibliothek.
+- **BinSkim BA2024** (Schutz gegen Spectre, nur eine Warnung): BinSkim kann bei FreeRDP und unserer kleinen C-Brücke nicht nachsehen, weil dort die Angaben zum Bauen fehlen. Es sagt nicht, dass der Schutz fehlt. `werkzeug/freerdp.py` baut FreeRDP und OpenSSL mit `/Qspectre`, `fern/build.rs` die Brücke ebenso.
 - **BinSkim BA2026** (`/sdl`, nur eine Warnung): Der Schalter gehört zum C++-Compiler von Microsoft. Unser Code ist Rust und kennt ihn nicht.
 - **C-Laufzeit:** Ein kleiner Teil von Microsoft steckt fest in der exe, weil die App sonst auf einem frischen Windows nicht startet. Bekommt er eine Lücke, hilft nur eine neue Fassung von uns. Der größere Teil kommt von Windows und wird mit ihm aktualisiert.
 - **OSV:** `ttf-parser` (Schriften, kommt mit GPUI) wird nicht mehr gepflegt. `paste`, `zvariant`, `zvariant_derive` und `zbus_names` stehen nur in der Liste, in der Windows-App stecken sie nicht.

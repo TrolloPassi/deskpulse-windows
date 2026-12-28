@@ -153,6 +153,7 @@ impl Draht {
             Auftrag::Ticket(_) => t!("Ticket öffnen"),
             Auftrag::Suchen(_) => t!("Ticket suchen"),
             Auftrag::Datei(..) => t!("Anhang holen"),
+            Auftrag::Tun(_, Tat::Verknuepfen(_)) => t!("Ticket verknüpfen"),
             Auftrag::Tun(..) => t!("Ticket ändern"),
             Auftrag::Schreiben(..) => t!("Ins Ticket schreiben"),
             Auftrag::Anlegen(..) => t!("Ticket anlegen"),

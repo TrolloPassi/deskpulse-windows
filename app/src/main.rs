@@ -1046,6 +1046,7 @@ impl Fenster {
             1 => self.mail.update(cx, |s, cx| s.griff(n, window, cx)),
             2 => self.kalender.update(cx, |s, cx| s.griff(n, window, cx)),
             3 => self.tickets.update(cx, |s, cx| s.griff(n, window, cx)),
+            4 => self.systeme.update(cx, |s, cx| s.griff(n, window, cx)),
             _ => {}
         }
     }
