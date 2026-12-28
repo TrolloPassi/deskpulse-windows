@@ -42,7 +42,7 @@
 | **Fernzugriff** | Windows-PCs öffnen direkt in der App mit Remotedesktop (RDP), mehrere in Reitern, mit Vollbild und Ton. SSH-Server öffnen in denselben Reitern, wenn PuTTY installiert ist, sonst im Terminal. Deine Liste kommt per Import aus Royal TS |
 | **Webseiten** | Prüft jede Minute, ob deine Seiten antworten, und warnt, bevor ein Zertifikat abläuft |
 | **Schnell** | Kein Browser als Unterbau. Auf einem aktuellen PC war das Fenster beim Messen in 0,14 Sekunden da |
-| **Privat** | Keine Werbung, keine Statistik. Bilder aus dem Netz sind aus, bis du sie lädst. Einmal am Tag fragt DeskPulse bei GitHub nach einer neuen Fassung, das lässt sich abschalten |
+| **Privat** | Keine Werbung, keine Statistik. Bilder aus dem Netz sind aus, bis du sie lädst. Einmal am Tag fragt DeskPulse bei GitHub nach einer neuen Fassung, das lässt sich abschalten. [Datenschutz (englisch)](PRIVACY.md) |
 
 Deutsch und Englisch. Hell, dunkel und hoher Kontrast. Alles geht mit der Tastatur.
 
