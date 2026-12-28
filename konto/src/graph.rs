@@ -97,6 +97,10 @@ fn grund(status: u32, v: &Value) -> Fehler {
         }
         ("ErrorFolderExists", _) => t!("Diesen Namen gibt es dort schon."),
         ("ErrorInvalidRecipients", _) => t!("Eine der Adressen stimmt nicht. Es ging nichts hinaus."),
+        // Trifft vor allem neue Konten bei Outlook.com, wenn Microsoft sie für Spam hält.
+        ("ErrorAccountSuspend" | "ErrorAccountSuspendShowTierUpgrade", _) => {
+            t!("Microsoft lässt dein Konto gerade nichts senden. Öffne outlook.com im Browser und bestätige es dort.")
+        }
         ("ErrorAccessDenied" | "accessDenied", _) => t!("Dafür fehlt dem Konto das Recht."),
         (code, _) => return Fehler::Abgelehnt(code.into(), text(f, "message").chars().take(300).collect()),
     };
@@ -487,6 +491,16 @@ impl Horcht for Graph {
     }
 }
 
+/// So viele Mails sortiert die App höchstens selbst.
+const SELBST_SORTIERT: usize = 2000;
+
+/// `mails` kommen nach Datum, das Neueste zuerst. Bei Gleichstand bleibt es dabei.
+fn selbst_sortiert(mut mails: Vec<Kopf>, wie: Sortierung, ab: usize, anzahl: usize) -> Stueck {
+    mails.sort_by_cached_key(|m| if wie == Sortierung::Betreff { &m.betreff } else { &m.von }.to_lowercase());
+    let ende = ab + anzahl >= mails.len();
+    Stueck { mails: mails.into_iter().skip(ab).take(anzahl).collect(), ende }
+}
+
 impl Server for Graph {
     fn version(&self) -> String {
         "Microsoft Graph".into()
@@ -554,14 +568,31 @@ impl Server for Graph {
             Filter::Ungelesen => format!("&$filter={vorn} and isRead eq false"),
             Filter::Fahne => format!("&$filter={vorn} and flag/flagStatus eq 'flagged'"),
         };
-        let v = self.frage(&format!(
+        let v = match self.frage(&format!(
             "{ICH}/mailFolders/{}/messages?{}&$top={}&$skip={ab}&$orderby={}{}",
             maskiert(ordner),
             kopf_felder(),
             anzahl.clamp(1, 1000),
             reihe.replace(' ', "%20"),
             nur.replace(' ', "%20")
-        ))?;
+        )) {
+            // Markierte nach Absender oder Betreff sortiert Outlook.com nicht: dann nach Datum holen, hier sortieren.
+            Err(Fehler::Abgelehnt(code, _))
+                if code == "InefficientFilter" && matches!(wie.0, Sortierung::Absender | Sortierung::Betreff) =>
+            {
+                let mut mails = vec![];
+                while mails.len() < SELBST_SORTIERT {
+                    let s = self.mails_sortiert(ordner, (Sortierung::Neueste, wie.1), mails.len(), 250)?;
+                    let fertig = s.ende || s.mails.is_empty();
+                    mails.extend(s.mails);
+                    if fertig {
+                        break;
+                    }
+                }
+                return Ok(selbst_sortiert(mails, wie.0, ab, anzahl));
+            }
+            v => v?,
+        };
         let ende = v["@odata.nextLink"].is_null();
         Ok(Stueck { mails: liste(&v["value"]).iter().filter_map(|m| self.kopf(m)).collect(), ende })
     }
@@ -766,6 +797,26 @@ mod tests {
     fn viele(je: &[(usize, u32, Value)]) -> String {
         let je: Vec<_> = je.iter().map(|(i, s, b)| json!({"id": i.to_string(), "status": s, "body": b})).collect();
         json!({"responses": je}).to_string()
+    }
+
+    #[test]
+    fn gesperrtes_konto_in_worten() {
+        let v = json!({"error": {"code": "ErrorAccountSuspend", "message": "Account suspended."}});
+        assert!(matches!(grund(403, &v), Fehler::Fehlt(s) if s.contains("outlook.com")));
+    }
+
+    /// Outlook.com sortiert Markierte nicht nach Absender oder Betreff.
+    #[test]
+    fn markierte_selbst_sortiert() {
+        let mail = |id: &str, von: &str| json!({"id": id, "from": {"emailAddress": {"name": von}}, "receivedDateTime": "2026-12-28T17:15:00Z"});
+        let nein = r#"{"error": {"code": "InefficientFilter", "message": "too complex"}}"#;
+        let ja = json!({"value": [mail("1", "tom"), mail("2", "Jana"), mail("3", "jana")]}).to_string();
+        let (mut g, _) = graph(&[(400, nein), (200, &ja), (400, nein), (200, &ja)]);
+        let wie = (Sortierung::Absender, Filter::Fahne);
+        let s = g.mails_sortiert("O", wie, 0, 2).unwrap();
+        assert_eq!((s.mails.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), s.ende), (vec!["2", "3"], false));
+        let s = g.mails_sortiert("O", wie, 2, 2).unwrap();
+        assert_eq!((s.mails[0].id.as_str(), s.mails.len(), s.ende), ("1", 1, true));
     }
 
     #[test]

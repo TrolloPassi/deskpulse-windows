@@ -2057,3 +2057,4 @@ Mit Microsoft anmelden	Sign in with Microsoft
 {mail} liegt bei {n}. Du meldest dich im Browser an, DeskPulse sieht dein Passwort nicht.	{mail} is with {n}. You sign in in the browser, DeskPulse never sees your password.
 Melde dich im Browser an. Hier geht es dann von allein weiter.	Sign in in the browser. It continues here on its own.
 Lieber mit App-Passwort	Use an app password instead
+Microsoft lässt dein Konto gerade nichts senden. Öffne outlook.com im Browser und bestätige es dort.	Microsoft is not letting your account send right now. Open outlook.com in your browser and verify it there.
