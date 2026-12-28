@@ -8,7 +8,7 @@ So darf man es sagen: „Mit BinSkim, OSV-Scanner, RustSec, Semgrep, Gitleaks un
 
 | Werkzeug | Von | Was es prüft | Ergebnis |
 | --- | --- | --- | --- |
-| BinSkim 4.4.9 | Microsoft | Schutzfunktionen der fertigen exe | 17 von 19 zutreffenden Regeln gut, 2 offen (unten) |
+| BinSkim 4.4.9 | Microsoft | Schutzfunktionen der fertigen exe | 16 von 19 zutreffenden Regeln gut, 3 offen (unten) |
 | OSV-Scanner 2.8.1 | Google | bekannte Lücken in 741 fremden Bausteinen | keine Lücke, 5 Hinweise „nicht mehr gepflegt“ |
 | cargo-deny 0.22.3 mit RustSec | Embark, Rust-Gemeinschaft | Lücken, Lizenzen, Herkunft | gut |
 | Semgrep 1.190 | Semgrep | 254 Regeln über unseren Quelltext | 111 Hinweise, alle angesehen, keine Lücke (unten) |
@@ -53,7 +53,7 @@ Mails der letzten 6 Monate liegen ab Werk auf der Platte, wie bei Outlook. „Au
 
 ## Offene Hinweise der Werkzeuge
 
-- **BinSkim BA2014** (Stapelschutz in einzelnen Funktionen): 580 Funktionen, alle aus der fertigen Rust-Bibliothek (`core`, `std`, `alloc`, `panic_unwind`, `compiler_builtins`, `std_detect`). Keine ist von uns, keine aus FreeRDP oder OpenSSL. Rust prüft Grenzen selbst. Weg ginge der Hinweis nur mit einer selbst gebauten Rust-Bibliothek.
+- **BinSkim BA2014** (Stapelschutz in einzelnen Funktionen): rund 580 Funktionen, alle aus der fertigen Rust-Bibliothek (`core`, `std`, `alloc`, `panic_unwind`, `compiler_builtins`, `std_detect`). Keine ist von uns, keine aus FreeRDP oder OpenSSL. Rust prüft Grenzen selbst. Weg ginge der Hinweis nur mit einer selbst gebauten Rust-Bibliothek.
 - **BinSkim BA2024** (Schutz gegen Spectre, nur eine Warnung): BinSkim kann bei FreeRDP und unserer kleinen C-Brücke nicht nachsehen, weil dort die Angaben zum Bauen fehlen. Es sagt nicht, dass der Schutz fehlt. `werkzeug/freerdp.py` baut FreeRDP und OpenSSL mit `/Qspectre`, `fern/build.rs` die Brücke ebenso.
 - **BinSkim BA2026** (`/sdl`, nur eine Warnung): Der Schalter gehört zum C++-Compiler von Microsoft. Unser Code ist Rust und kennt ihn nicht.
 - **C-Laufzeit:** Ein kleiner Teil von Microsoft steckt fest in der exe, weil die App sonst auf einem frischen Windows nicht startet. Bekommt er eine Lücke, hilft nur eine neue Fassung von uns. Der größere Teil kommt von Windows und wird mit ihm aktualisiert.
