@@ -200,6 +200,12 @@ Die App merkt sich Größe und Platz in `%LOCALAPPDATA%\DeskPulse-Probe`. Der Or
 | Stand | Exchange 2019 kann es. In der Cloud von Microsoft endet es am 1.4.2027 | Mails sind fertiger Standard (RFC 8621), Kalender noch ein Entwurf |
 | Anmeldung | Windows (Negotiate, NTLM), von selbst | Server, Name und Passwort unter „Einstellungen“, „Mailserver“ |
 
+### Anmelden bei Google und Microsoft
+
+`konto/src/ausweis.rs` meldet im Browser an (OAuth mit PKCE, die Antwort kommt an `127.0.0.1`). Im Tresor liegt nur der Ausweis, der kurze Zugriff bleibt im Speicher. Beides geht nur an die Rechner, die dort fest stehen. In der Adresse des Zugangs steht dann `?anmeldung=google` oder `microsoft`.
+
+Die Nummern der App kommen beim Bauen aus der Umgebung: `DESKPULSE_GOOGLE_ID`, `DESKPULSE_GOOGLE_BEIWERK` (Google nennt es Clientschlüssel und hält es bei PC-Programmen selbst nicht für geheim) und `DESKPULSE_MICROSOFT_ID`. Fehlen sie, gibt es den Knopf nicht. Gmail geht dann mit App-Passwort, Microsoft gar nicht. Ansehen geht immer: `--echt-probe --willkommen mail` mit einer Adresse von Gmail oder Hotmail.
+
 ### Ohne Exchange
 
 IMAP hat zwei Leitungen: Auf der ersten läuft, worauf jemand wartet. Die zweite (`app/src/hinten.rs`) holt im Paket, was gerade in der Liste zu sehen ist, und füllt das Lager auf dem PC. Eine dritte wartet mit IDLE auf neue Mails. Wie schnell ein Klick über eine lange Leitung ist, misst `cargo test -p deskpulse klicken_ueber -- --ignored --nocapture` am Testserver, allein und ohne andere Tests.

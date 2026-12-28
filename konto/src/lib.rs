@@ -5,6 +5,7 @@
 //! Daneben stehen `zammad` für Tickets und `proxmox` für Server, ihre Zugänge liegen im `tresor`.
 
 pub mod anzeige;
+pub mod ausweis;
 pub mod ews;
 pub mod fernstart;
 pub mod finden;

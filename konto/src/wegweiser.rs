@@ -4,6 +4,7 @@
 
 use crate::{
     Erg, Fehler,
+    ausweis::Bei,
     finden::IMAP,
     imap,
     netz::{Adresse, Anmeldung, Frage, Leitung, WinHttp},
@@ -50,12 +51,17 @@ fn microsoft(name: &str) -> bool {
 
 fn suchen_mit(domaene: &str, n: &dyn Netz) -> Erg<Option<Fund>> {
     let d = domaene.trim().trim_end_matches('.').to_lowercase();
-    if let Some(w) = imap::anbieter(&d) {
-        return Ok(Some(Fund { adresse: format!("{IMAP}{}", w.hin.host), sicher: true }));
-    }
-    let bei_microsoft = || Err(Fehler::Fehlt(t!("Dein Postfach liegt bei Microsoft 365. Das kann DeskPulse noch nicht.").into()));
+    let bei_microsoft = || {
+        if Bei::Microsoft.geht() {
+            return Ok(Some(Fund { adresse: format!("{IMAP}{}", imap::MICROSOFT), sicher: true }));
+        }
+        Err(Fehler::Fehlt(t!("Dein Postfach liegt bei Microsoft 365. Das kann DeskPulse noch nicht.").into()))
+    };
     if microsoft(&d) {
         return bei_microsoft();
+    }
+    if let Some(w) = imap::anbieter(&d) {
+        return Ok(Some(Fund { adresse: format!("{IMAP}{}", w.hin.host), sicher: true }));
     }
     // Alles auf einmal, sonst wartet man bei einem stummen Server auf jede Frage einzeln.
     let (jmap, ein, aus, aus_alt, mx, seite, bekannt) = scope(|s| {
@@ -291,8 +297,15 @@ mod tests {
     fn wo_die_domaene_liegt() {
         let mx = |m| Probe { mx: vec![m], ..Probe::default() };
         assert_eq!(fund(&mx("aspmx.l.google.com")), Some(("imap://imap.gmail.com".into(), true)));
-        assert!(suchen_mit("firma.example", &mx("firma-example.mail.protection.outlook.com")).is_err());
-        assert!(suchen_mit("hotmail.de", &Probe::default()).is_err() && suchen_mit("live.co.uk", &Probe::default()).is_err());
+        // Ohne Nummer von Microsoft sagt die App gleich, dass es noch nicht geht.
+        for (d, p) in [
+            ("firma.example", mx("firma-example.mail.protection.outlook.com")),
+            ("hotmail.de", Probe::default()),
+            ("live.co.uk", Probe::default()),
+        ] {
+            let r = suchen_mit(d, &p).ok().flatten().map(|f| f.adresse);
+            assert_eq!(r, Bei::Microsoft.geht().then(|| "imap://outlook.office365.com".into()), "{d}");
+        }
         assert_eq!(fund(&mx("google.com.boese.example")), None);
         let p = Probe {
             mx: vec!["mx1.hoster.example"],

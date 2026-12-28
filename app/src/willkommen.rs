@@ -9,6 +9,7 @@ use deskpulse_kern::{
     linie, t, tf,
 };
 use deskpulse_konto::{
+    ausweis::{Anfrage, Bei},
     finden::{self, Eingerichtet},
     imap,
     netz::{Adresse, Geheim},
@@ -25,7 +26,13 @@ use gpui_kit::{
     prelude::*,
     *,
 };
-use std::time::Duration;
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
+    time::Duration,
+};
 
 /// Wo die Linie in jedem Schritt steht, als Anteil der Breite. Davor liegt je ein Ausschlag.
 const HALTE: [f32; 4] = [0.2, 0.42, 0.66, 1.0];
@@ -36,6 +43,15 @@ const SCHLAEGE: [(f32, f32); 4] = [(0.14, 46.), (0.36, 30.), (0.6, 38.), (0.84, 
 pub enum Wahl {
     Echt,
     Demo,
+}
+
+/// Wer zurückgeht, wartet auch nicht mehr auf den Browser.
+struct Halt(Arc<AtomicBool>);
+
+impl Drop for Halt {
+    fn drop(&mut self) {
+        self.0.store(true, Relaxed);
+    }
 }
 
 type Fertig = Box<dyn FnOnce(Wahl, Einstellungen, &mut Window, &mut App)>;
@@ -77,6 +93,8 @@ pub struct Willkommen {
     server: Entity<InputState>,
     /// Das Feld für den Server steht offen.
     selbst: bool,
+    /// Lieber ein App-Passwort als die Anmeldung im Browser.
+    passwort: bool,
     /// Was der Wegweiser gefunden hat, so wie der Zugang es speichert.
     fund: Option<String>,
     fehler: Option<String>,
@@ -160,6 +178,7 @@ impl Willkommen {
             name,
             server,
             selbst: false,
+            passwort: false,
             fund: None,
             fehler: None,
             exchange: None,
@@ -204,7 +223,7 @@ impl Willkommen {
             matches!((&self.schritt, &neu), (Schritt::Adresse, Schritt::Sucht(_)) | (Schritt::Sucht(_), Schritt::Adresse))
                 || matches!(
                     (&self.schritt, &neu),
-                    (Schritt::Passwort, Schritt::Meldet(_)) | (Schritt::Meldet(_), Schritt::Passwort)
+                    (Schritt::Passwort | Schritt::Meldet(_), Schritt::Meldet(_)) | (Schritt::Meldet(_), Schritt::Passwort)
                 );
         self.vorher = self.stelle();
         self.schritt = neu;
@@ -214,6 +233,8 @@ impl Willkommen {
         }
         match &self.schritt {
             Schritt::Adresse => self.adresse.update(cx, |e, cx| e.focus(window, cx)),
+            // Enter im Namen öffnet den Browser.
+            Schritt::Passwort if self.bei().is_some() => self.name.update(cx, |e, cx| e.focus(window, cx)),
             Schritt::Passwort => self.geheim.update(cx, |e, cx| e.focus(window, cx)),
             _ => self.los.focus(window, cx),
         }
@@ -274,6 +295,7 @@ impl Willkommen {
             return self.sagen(t!("Schreib deine ganze Mailadresse, etwa name@firma.example.").into(), cx);
         };
         self.fund = None;
+        self.passwort = false;
         self.fehler = None;
         let netz = self.netz;
         let warten = einstellungen::im_faden(move || {
@@ -303,6 +325,58 @@ impl Willkommen {
         self.weiter(Schritt::Sucht(lauf), window, cx);
     }
 
+    /// Hier meldet man sich im Browser an. In der Demo sieht man das auch ohne Nummer vom Anbieter.
+    fn bei(&self) -> Option<Bei> {
+        let bei = self.fund.as_deref().filter(|_| !self.passwort && !self.selbst).and_then(imap::im_browser)?;
+        (!self.netz || bei.geht()).then_some(bei)
+    }
+
+    fn im_browser(&mut self, bei: Bei, window: &mut Window, cx: &mut Context<Self>) {
+        self.fehler = None;
+        let mut z = self.zugang(imap::adresse_mit(bei), cx);
+        let halt = Halt(Arc::new(AtomicBool::new(false)));
+        let anfrage = if self.netz {
+            match Anfrage::neu(bei, imap::name_und_anmeldung(&z.name).1) {
+                Ok(a) => Some(a),
+                Err(f) => return self.sagen(f.text(), cx),
+            }
+        } else {
+            None
+        };
+        if let Some(a) = &anfrage {
+            draussen::im_browser(&a.seite, cx);
+        }
+        let abbruch = halt.0.clone();
+        let warten = einstellungen::im_faden(move || match anfrage {
+            Some(a) => a.warten(&abbruch).map_err(|f| f.text()),
+            None => {
+                std::thread::sleep(Duration::from_millis(2500));
+                Ok(Geheim::neu(vec![1]))
+            }
+        });
+        let lauf = cx.spawn_in(window, async move |this, cx| {
+            let _halt = halt;
+            let Ok(r) = warten.await else { return };
+            let _ = this.update_in(cx, |this, window, cx| {
+                if this.netz {
+                    // Gerade war der Browser vorn, weiter geht es hier.
+                    window.activate_window();
+                }
+                match r {
+                    Ok(ausweis) => {
+                        z.geheim = ausweis;
+                        this.anmelden(z, window, cx);
+                    }
+                    Err(grund) => {
+                        this.weiter(Schritt::Passwort, window, cx);
+                        this.sagen(grund, cx);
+                    }
+                }
+            });
+        });
+        self.weiter(Schritt::Meldet(lauf), window, cx);
+    }
+
     fn zugang(&self, adresse: String, cx: &App) -> Zugang {
         let mail = self.adresse.read(cx).value().trim().to_string();
         let name = self.name.read(cx).value().trim().replace(['<', '>'], "");
@@ -315,6 +389,9 @@ impl Willkommen {
     }
 
     fn melden(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(bei) = self.bei() {
+            return self.im_browser(bei, window, cx);
+        }
         let server = self.server.read(cx).value().trim().to_string();
         let ziel = match &self.fund {
             _ if self.selbst && !server.is_empty() => {
@@ -425,7 +502,10 @@ impl Willkommen {
             Schritt::Gefunden { name, adresse, frueher } => self.gefunden(name, adresse, *frueher, s, cx),
             Schritt::Adresse | Schritt::Sucht(_) => self.mit_adresse(s, window, cx),
             Schritt::Fragen { zugang, .. } => self.fragen(zugang, s, cx),
-            Schritt::Passwort | Schritt::Meldet(_) => self.mit_passwort(s, window, cx),
+            Schritt::Passwort | Schritt::Meldet(_) => match self.bei() {
+                Some(bei) => self.mit_browser(bei, s, window, cx),
+                None => self.mit_passwort(s, window, cx),
+            },
             Schritt::Fertig(name) => self.geschafft(name, s, cx),
         }
     }
@@ -546,6 +626,44 @@ impl Willkommen {
                         knopf("fremd-ja", t!("Ja, den kenne ich"), Art::Voll, cx)
                             .on_click(cx.listener(|this, _, window, cx| this.stimmt(window, cx))),
                     ),
+            )
+            .into_any_element()
+    }
+
+    fn mit_browser(&self, bei: Bei, s: Stil, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let meldet = matches!(self.schritt, Schritt::Meldet(_));
+        let titel = match bei {
+            Bei::Google => t!("Mit Google anmelden"),
+            Bei::Microsoft => t!("Mit Microsoft anmelden"),
+        };
+        let n = bei.name();
+        let text = tf!("Dein Postfach liegt bei {n}. Du meldest dich im Browser an, DeskPulse sieht dein Passwort nicht."; n);
+        self.blatt(titel, text, s)
+            .child(grosses_feld(t!("Dein Name, so sehen ihn andere"), &self.name, s, window, cx))
+            .when(!self.netz, |d| {
+                let demo = t!("In der Demo wird nichts verbunden und nichts gespeichert.");
+                d.child(satz("wohin", demo, SCHRIFT_SMALL, s.soft))
+            })
+            .children(self.fehlertext(s))
+            .when(meldet, |d| d.child(status(t!("Melde dich im Browser an. Hier geht es dann von allein weiter."), s)))
+            .child(
+                knoepfe()
+                    .when(!meldet, |d| {
+                        d.child(
+                            knopf("im-browser", titel, Art::Voll, cx)
+                                .on_click(cx.listener(|this, _, window, cx| this.melden(window, cx))),
+                        )
+                    })
+                    .child(self.zurueck_knopf(cx))
+                    .when(!meldet && bei == Bei::Google, |d| {
+                        d.child(knopf("app-passwort", t!("Lieber mit App-Passwort"), Art::Schlicht, cx).on_click(cx.listener(
+                            |this, _, window, cx| {
+                                this.passwort = true;
+                                this.fehler = None;
+                                this.weiter(Schritt::Passwort, window, cx);
+                            },
+                        )))
+                    }),
             )
             .into_any_element()
     }

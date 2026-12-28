@@ -63,7 +63,7 @@ pub fn als_imap(name: &str, zone: Zone) -> Erg<(Imap, Ich)> {
         "jana" => "Jana Weber",
         _ => "Tom Öztürk",
     };
-    let (i, ich) = Imap::neu(Wege { hin: zu("imap"), hinaus: vec![zu("smtp")], kurz: false }, &name, &geheim, zone)?;
+    let (i, ich) = Imap::neu(Wege { hin: zu("imap"), hinaus: vec![zu("smtp")], kurz: false, mit: None }, &name, &geheim, zone)?;
     Ok(i.mit_namen(ich, anzeige))
 }
 

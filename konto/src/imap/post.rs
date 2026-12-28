@@ -95,6 +95,21 @@ impl Post {
         }
     }
 
+    /// Wie `Sprache::vorzeigen`.
+    pub fn vorzeigen(&mut self, beweis: &str) -> Erg<()> {
+        self.schreiben(&format!("AUTH XOAUTH2 {beweis}"))?;
+        let mut a = self.antwort()?;
+        if a.0 == 334 {
+            self.schreiben("")?;
+            a = self.antwort()?;
+        }
+        match a {
+            (235, _) => Ok(()),
+            (530..=538, _) => Err(Fehler::Anmeldung),
+            a => Err(nein(&a)),
+        }
+    }
+
     /// An alle oder an niemanden: Nimmt der Server eine Adresse nicht, geht nichts hinaus.
     pub fn senden(&mut self, von: &str, an: &[String], mail: &[u8]) -> Erg<()> {
         let gross = if self.kann.iter().any(|k| k.starts_with("SIZE")) { format!(" SIZE={}", mail.len()) } else { String::new() };
@@ -185,6 +200,14 @@ mod tests {
         let (mut p, g) = post("250 ok\r\n250 ok\r\n");
         assert!(p.senden("a@b.example", &["c@d.example>\r\nRCPT TO:<z@z.example".into()], b"x").is_err());
         assert!(!gefragt(&g).contains("RCPT"));
+    }
+
+    #[test]
+    fn vorzeigen() {
+        let (mut p, g) = post("235 ok\r\n334 eyJ9\r\n535 nein\r\n");
+        p.vorzeigen("YWJj").unwrap();
+        assert_eq!(p.vorzeigen("YWJj"), Err(Fehler::Anmeldung));
+        assert_eq!(gefragt(&g), "AUTH XOAUTH2 YWJj\r\nAUTH XOAUTH2 YWJj\r\n\r\n");
     }
 
     #[test]

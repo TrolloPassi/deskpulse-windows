@@ -11,7 +11,9 @@ pub use leitung::{Schutz, Ziel};
 
 use crate::{
     Ausgang, Brief, Eintrag, Ende, Erg, Fehler, Kopf, Meldung, Ordner, Person, Raum, Server, Spanne, Stueck, Treffer, Wache,
-    Zweite, baum,
+    Zweite,
+    ausweis::{self, Bei},
+    baum,
     ews::{Horcht, wachen},
     jmap::{BIS, ERLEDIGT, als_wort, aus_wort},
     netz::Geheim,
@@ -47,16 +49,24 @@ pub struct Wege {
     pub hinaus: Vec<Ziel>,
     /// Der Server will nur den Teil vor dem @ als Namen.
     pub kurz: bool,
+    /// Angemeldet wird im Browser, das Geheimnis ist dann ein Ausweis und kein Passwort.
+    pub mit: Option<Bei>,
 }
 
 /// Anbieter, deren Server nicht so heißen wie ihre Adressen, nach deren eigener Hilfe.
-const BEKANNT: [(&[&str], &str, &str, u16); 11] = [
+const BEKANNT: [(&[&str], &str, &str, u16); 12] = [
     (&["icloud.com", "me.com", "mac.com"], "imap.mail.me.com", "smtp.mail.me.com", 587),
     (&["gmx.de", "gmx.net", "gmx.at", "gmx.ch"], "imap.gmx.net", "mail.gmx.net", 465),
     (&["web.de"], "imap.web.de", "smtp.web.de", 587),
     (&["t-online.de", "magenta.de"], "secureimap.t-online.de", "securesmtp.t-online.de", 465),
     (&["posteo.de", "posteo.net"], "posteo.de", "posteo.de", 465),
     (&["gmail.com", "googlemail.com"], GMAIL, "smtp.gmail.com", 465),
+    (
+        &["outlook.com", "outlook.de", "hotmail.com", "hotmail.de", "live.com", "live.de", "msn.com"],
+        MICROSOFT,
+        "smtp.office365.com",
+        587,
+    ),
     (&["yahoo.com", "yahoo.de", "yahoo.co.uk", "ymail.com"], "imap.mail.yahoo.com", "smtp.mail.yahoo.com", 465),
     (&["freenet.de"], "mx.freenet.de", "mx.freenet.de", 465),
     (&["mailbox.org"], "imap.mailbox.org", "smtp.mailbox.org", 465),
@@ -66,6 +76,24 @@ const BEKANNT: [(&[&str], &str, &str, u16); 11] = [
 ];
 
 const GMAIL: &str = "imap.gmail.com";
+pub const MICROSOFT: &str = "outlook.office365.com";
+/// Steht in der Adresse des Zugangs, dahinter der Anbieter.
+const ANMELDUNG: &str = "anmeldung=";
+
+/// Wo man sich bei diesem Server im Browser anmeldet, auch wenn die App das hier noch nicht kann.
+pub fn im_browser(server: &str) -> Option<Bei> {
+    match anbieter(server)?.hin.host.as_str() {
+        GMAIL => Some(Bei::Google),
+        MICROSOFT => Some(Bei::Microsoft),
+        _ => None,
+    }
+}
+
+/// Die Adresse eines Zugangs, der sich im Browser anmeldet.
+pub fn adresse_mit(bei: Bei) -> String {
+    let host = if bei == Bei::Google { GMAIL } else { MICROSOFT };
+    format!("{}{host}?{ANMELDUNG}{}", crate::finden::IMAP, bei.wort())
+}
 
 /// Bei wem eine Domäne liegt, gesehen an dem Server, der ihre Mails annimmt.
 pub fn anbieter_von_mx(mx: &str) -> Option<&'static str> {
@@ -96,12 +124,19 @@ pub fn anbieter(server: &str) -> Option<Wege> {
     let s = s.split(['?', ':']).next().unwrap_or(s);
     let ohne = s.strip_prefix("www.").unwrap_or(s);
     let (_, ein, aus, port) = BEKANNT.iter().find(|(d, ein, aus, _)| d.contains(&ohne) || *ein == ohne || *aus == ohne)?;
-    Some(Wege { hin: Ziel::neu(ein, 993, Schutz::Gleich), hinaus: vec![Ziel::neu(aus, *port, schutz(*port))], kurz: false })
+    Some(Wege {
+        hin: Ziel::neu(ein, 993, Schutz::Gleich),
+        hinaus: vec![Ziel::neu(aus, *port, schutz(*port))],
+        kurz: false,
+        mit: None,
+    })
 }
 
 /// Aus dem, was jemand eintippt: `imap.firma.example`, auch mit Port.
 pub fn wege(server: &str) -> Erg<Wege> {
-    if let Some(w) = anbieter(server) {
+    if let Some(mut w) = anbieter(server) {
+        let dazu = server.split_once('?').map_or("", |(_, d)| d);
+        w.mit = dazu.split('&').find_map(|d| d.strip_prefix(ANMELDUNG)).and_then(Bei::aus_wort);
         return Ok(w);
     }
     let falsch = || Fehler::Netz(t!("Die Adresse stimmt nicht.").into());
@@ -123,7 +158,7 @@ pub fn wege(server: &str) -> Erg<Wege> {
     if let Some(s) = dazu.split('&').find_map(|d| d.strip_prefix("smtp=")) {
         let (raus, rport) = teilen(s, 465)?;
         let hinaus = vec![Ziel::neu(&raus, rport, schutz(rport))];
-        return Ok(Wege { hin: Ziel::neu(&host, port, schutz(port)), hinaus, kurz });
+        return Ok(Wege { hin: Ziel::neu(&host, port, schutz(port)), hinaus, kurz, mit: None });
     }
     // Der eine Name führt meist zum anderen. Sonst nimmt derselbe Server beides.
     let mut namen = vec![];
@@ -132,7 +167,7 @@ pub fn wege(server: &str) -> Erg<Wege> {
     }
     namen.push(host.clone());
     let hinaus = namen.iter().flat_map(|n| [465, 587].map(|p| Ziel::neu(n, p, schutz(p)))).collect();
-    Ok(Wege { hin: Ziel::neu(&host, port, schutz(port)), hinaus, kurz })
+    Ok(Wege { hin: Ziel::neu(&host, port, schutz(port)), hinaus, kurz, mit: None })
 }
 
 /// Klingt die Adresse nach IMAP und nicht nach einer Webseite?
@@ -185,8 +220,23 @@ pub struct Imap {
     umbenannt: Vec<(String, String)>,
 }
 
-fn verbinden(w: &Ziel, name: &str, geheim: &Geheim) -> Erg<Sprache> {
+/// Zeigt den Zugriff vom Anbieter vor. Nimmt der Server ihn nicht, holt die App einmal einen frischen.
+fn vorzeigen(bei: Bei, host: &str, name: &str, geheim: &Geheim, mut los: impl FnMut(&str) -> Erg<()>) -> Erg<()> {
+    if !bei.darf_zu(host) {
+        return Err(Fehler::Unsicher(host.into()));
+    }
+    match los(&ausweis::xoauth2(name, &ausweis::zugriff(bei, geheim, false)?)) {
+        Err(Fehler::Anmeldung) => los(&ausweis::xoauth2(name, &ausweis::zugriff(bei, geheim, true)?)),
+        r => r,
+    }
+}
+
+fn verbinden(w: &Ziel, name: &str, geheim: &Geheim, mit: Option<Bei>) -> Erg<Sprache> {
     let mut s = Sprache::neu(w)?;
+    if let Some(bei) = mit {
+        vorzeigen(bei, &w.host, name, geheim, |b| s.vorzeigen(b))?;
+        return Ok(s);
+    }
     match s.anmelden(name, geheim) {
         // Apple will hier meist nur den Teil vor dem @, manchmal aber doch die ganze Adresse.
         Err(Fehler::Anmeldung) if w.host == "imap.mail.me.com" && name.contains('@') => {
@@ -210,7 +260,7 @@ pub fn anmelden(z: &Zugang, zone: Zone) -> Erg<(Imap, Ich)> {
     let (name, als) = name_und_anmeldung(&z.name);
     let w = wege(&z.adresse)?;
     // Google zeigt App-Passwörter in Vierergruppen, und so kopiert sie auch jeder.
-    let geheim = if w.hin.host == GMAIL {
+    let geheim = if w.hin.host == GMAIL && w.mit.is_none() {
         Geheim::neu(z.geheim.zeichen().iter().copied().filter(|c| !matches!(c, 0x20 | 0xA0)).collect())
     } else {
         z.geheim.clone()
@@ -230,6 +280,7 @@ pub fn pruefen(z: &Zugang, zone: Zone) -> Erg<Ich> {
 pub fn name_von(server: &str) -> Option<&'static str> {
     Some(match anbieter(server)?.hin.host.as_str() {
         GMAIL => "Google",
+        MICROSOFT => "Microsoft",
         "imap.mail.me.com" => "iCloud",
         "imap.gmx.net" => "GMX",
         "imap.web.de" => "WEB.DE",
@@ -255,6 +306,9 @@ pub fn passwortseite(server: &str) -> Option<&'static str> {
 
 /// Woran es bei großen Anbietern meist liegt, wenn das Passwort nicht geht.
 pub fn hinweis(server: &str) -> &'static str {
+    if server.contains(ANMELDUNG) {
+        return t!("Nimm im Browser dasselbe Konto wie hier. In einer Firma muss die IT IMAP und das Senden darüber erlauben.");
+    }
     match anbieter(server).map(|w| w.hin.host).as_deref() {
         Some("imap.mail.me.com") => {
             t!("iCloud braucht hier ein App-Passwort. Du legst es auf account.apple.com an.")
@@ -267,6 +321,10 @@ pub fn hinweis(server: &str) -> &'static str {
                 "Google braucht hier ein App-Passwort. Du legst es auf myaccount.google.com/apppasswords an, vorher muss die Bestätigung in zwei Schritten an sein."
             )
         }
+        Some(MICROSOFT) if Bei::Microsoft.geht() => {
+            t!("Microsoft nimmt hier kein Passwort. Nimm „Anderes Postfach einrichten“, dort meldest du dich im Browser an.")
+        }
+        Some(MICROSOFT) => t!("Dein Postfach liegt bei Microsoft 365. Das kann DeskPulse noch nicht."),
         Some("imap.mail.yahoo.com") => {
             t!("Yahoo braucht hier ein App-Passwort. Du legst es in den Einstellungen deines Kontos unter Sicherheit an.")
         }
@@ -443,7 +501,7 @@ impl Imap {
         self.zuletzt = Instant::now();
         if self.s.is_none() {
             self.offen = None;
-            let mut s = verbinden(&self.wege.hin, self.als(), &self.geheim)?;
+            let mut s = verbinden(&self.wege.hin, self.als(), &self.geheim, self.wege.mit)?;
             if s.hat("NAMESPACE")
                 && let Ok(a) = s.tun("NAMESPACE")
             {
@@ -984,7 +1042,13 @@ impl Imap {
         for i in 0..self.wege.hinaus.len() {
             match post::Post::neu(&self.wege.hinaus[i]) {
                 Ok(mut p) => {
-                    p.anmelden(self.als(), &self.geheim)?;
+                    match self.wege.mit {
+                        Some(bei) => {
+                            let host = &self.wege.hinaus[i].host;
+                            vorzeigen(bei, host, self.als(), &self.geheim, |b| p.vorzeigen(b))?;
+                        }
+                        None => p.anmelden(self.als(), &self.geheim)?,
+                    }
                     self.wege.hinaus.swap(0, i);
                     return Ok(p);
                 }
@@ -1428,11 +1492,11 @@ impl Server for Imap {
         if !self.hat("IDLE") {
             return None;
         }
-        let (ziel, name, geheim) = (self.wege.hin.clone(), self.als().to_string(), self.geheim.clone());
+        let (ziel, name, geheim, mit) = (self.wege.hin.clone(), self.als().to_string(), self.geheim.clone(), self.wege.mit);
         let warten = |s| std::thread::sleep(crate::ruhe::vor_neuem_versuch(s));
         Some(Box::new(move |melden| -> Ende {
             let hin = || {
-                let mut s = verbinden(&ziel, &name, &geheim)?;
+                let mut s = verbinden(&ziel, &name, &geheim, mit)?;
                 s.tun("SELECT INBOX")?;
                 Ok(Horcher(s))
             };
@@ -1492,6 +1556,14 @@ mod tests {
         let w = wege("imap.firma.example").unwrap();
         assert_eq!(w.hinaus[0], Ziel::neu("smtp.firma.example", 465, Schutz::Gleich));
         assert_eq!(w.hinaus.len(), 4);
+        for (bei, von) in [(Bei::Google, "gmail.com"), (Bei::Microsoft, "hotmail.de")] {
+            let w = wege(&adresse_mit(bei)).unwrap();
+            assert_eq!((w.mit, im_browser(von)), (Some(bei), Some(bei)));
+            assert!(bei.darf_zu(&w.hin.host) && w.hinaus.iter().all(|z| bei.darf_zu(&z.host)));
+        }
+        assert_eq!((wege("imap://imap.gmail.com").unwrap().mit, im_browser("web.de")), (None, None));
+        // Ein Ausweis geht nie zu einem fremden Server, auch nicht, wenn jemand die Adresse fälscht.
+        assert_eq!(wege("imap://mail.boese.example?anmeldung=google").unwrap().mit, None);
         let w = wege("imap://mail.firma.example:993?smtp=raus.hoster.example:587&kurz").unwrap();
         assert_eq!((w.hinaus, w.kurz), (vec![Ziel::neu("raus.hoster.example", 587, Schutz::Danach)], true));
         assert!(wege("imap://mail.firma.example?smtp=x").is_err());

@@ -269,6 +269,23 @@ impl Sprache {
         self.koennen()
     }
 
+    /// Mit einem Zugriff vom Anbieter statt mit einem Passwort. `beweis` kommt aus `ausweis::xoauth2`.
+    pub fn vorzeigen(&mut self, beweis: &str) -> Erg<()> {
+        self.nr += 1;
+        let marke = format!("a{}", self.nr);
+        self.leitung.schreiben(format!("{marke} AUTHENTICATE XOAUTH2\r\n").as_bytes())?;
+        if self.weiter(&marke)? {
+            self.leitung.schreiben(format!("{beweis}\r\n").as_bytes())?;
+            // Beim Nein kommt erst der Grund als Rückfrage. Darauf gehört eine leere Zeile.
+            if self.weiter(&marke)? {
+                self.leitung.schreiben(b"\r\n")?;
+            }
+        }
+        self.lesen(&marke).map_err(|f| if matches!(f, Fehler::Abgelehnt(..)) { Fehler::Anmeldung } else { f })?;
+        self.kann.clear();
+        self.koennen()
+    }
+
     pub fn tun(&mut self, was: &str) -> Erg<Antwort> {
         self.befehl(&[Arg::Roh(was)])
     }
@@ -580,6 +597,17 @@ pub(super) mod tests {
         s.kann = vec!["LOGINDISABLED".into()];
         assert!(matches!(s.anmelden("x", &geheim("y")), Err(Fehler::Fehlt(_))));
         assert!(g.borrow().is_empty(), "das Passwort bleibt hier");
+    }
+
+    #[test]
+    fn vorzeigen() {
+        let (mut s, g) = band("+ \r\n* CAPABILITY IMAP4rev1\r\na1 OK\r\n* CAPABILITY IMAP4rev1 IDLE\r\na2 OK\r\n");
+        s.vorzeigen("YWJj").unwrap();
+        assert!(s.hat("IDLE"));
+        assert!(String::from_utf8_lossy(&g.borrow()).starts_with("a1 AUTHENTICATE XOAUTH2\r\nYWJj\r\n"));
+        let (mut s, g) = band("+ \r\n+ eyJzdGF0dXMiOiI0MDAifQ==\r\na1 NO nein\r\n");
+        assert_eq!(s.vorzeigen("YWJj").unwrap_err(), Fehler::Anmeldung);
+        assert!(String::from_utf8_lossy(&g.borrow()).ends_with("YWJj\r\n\r\n"));
     }
 
     #[test]
