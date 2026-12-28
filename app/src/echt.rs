@@ -14,7 +14,7 @@ use deskpulse_konto::{
     Abwesend, Aufgabe, AufgabeTat, Ausgang, Brief, Ende, Fehler, Geteilt, Kontakt, KontaktTat, Meldung, Person, Raum, Regel,
     Server, Treffer, anzeige,
     ews::GeteilteOrdner,
-    finden, jmap,
+    finden,
     lager::{Abgleich, Lager, Zustand},
     launisch::Launisch,
     mehrere::{self, Grund, Mehrere},
@@ -304,6 +304,8 @@ pub enum Nachricht {
         fehlen: Vec<Fehlend>,
         /// Die Kategorien aus Outlook mit der Nummer ihrer Farbe.
         kategorien: Vec<(String, i32)>,
+        /// Das Postfach hat keinen Kalender.
+        nur_mails: bool,
     },
     Getrennt(Fehler),
     /// Ein Postfach mit eigenem Benutzer nimmt dessen Passwort nicht mehr.
@@ -446,6 +448,8 @@ pub enum Quelle {
     Testserver,
     /// Derselbe, aber ohne alles, was von Exchange kommt.
     TestserverJmap,
+    /// Derselbe über IMAP und SMTP, also nur Mails.
+    TestserverImap,
     /// Erfunden, und nicht zu erreichen, solange das auf wahr steht. So sieht man, was ohne Verbindung bleibt.
     Weg(&'static AtomicBool),
 }
@@ -485,6 +489,7 @@ impl Quelle {
             }
             Self::Testserver => "mails-testserver".into(),
             Self::TestserverJmap => "mails-testserver-jmap".into(),
+            Self::TestserverImap => "mails-testserver-imap".into(),
             Self::Erfunden(_) | Self::Weg(_) => "mails-probe".to_string(),
         };
         system::ordner().map(|o| o.join(name))
@@ -760,10 +765,13 @@ fn verbinden(quelle: Quelle, von_hand: &[String]) -> Result<(Verbindung, Nachric
             let (s, ich) = testserver::als_jmap("pascal", zeit::windows_zone)?;
             (Box::new(s), ich)
         }
+        Quelle::TestserverImap => {
+            let (s, ich) = testserver::als_imap("pascal", zeit::windows_zone)?;
+            (Box::new(s), ich)
+        }
         Quelle::Mailserver => {
             let z = mailserver().ok_or_else(|| Fehler::Fehlt(t!("Der Zugang ist nicht mehr in Windows gespeichert.").into()))?;
-            let (s, ich) = jmap::anmelden(z, zeit::windows_zone)?;
-            (Box::new(s), ich)
+            finden::postfach(z, zeit::windows_zone)?
         }
         Quelle::Exchange => {
             let (s, ich) = finden::exchange(zeit::windows_zone)?;
@@ -812,6 +820,7 @@ fn aufstellen(
         geteilt: geteilt.clone(),
         fehlen,
         kategorien,
+        nur_mails: server.nur_mails(),
     };
     Ok((
         Verbindung {

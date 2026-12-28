@@ -4,7 +4,7 @@ DeskPulse ist ein Mail- und Kalenderprogramm für Windows, Rust mit GPUI. Aufbau
 
 ## Immer
 
-- App nur mit `--demo`, `--echt-probe`, `--testserver` oder `--testserver-jmap` starten, nie mit `--echt`. Echte Postfächer, Tickets und Server fasst nur ein Mensch an.
+- App nur mit `--demo`, `--echt-probe`, `--testserver`, `--testserver-jmap` oder `--testserver-imap` starten, nie mit `--echt`. Echte Postfächer, Tickets und Server fasst nur ein Mensch an.
 - Keine Passwörter, Token, echten Adressen oder Namen in Code, Tests, Commits oder Bilder. Erfundene Leute heißen Pascal, Jana, Tom, Mia, ihre Adressen enden auf `.example`.
 - Prüfen mit `cargo fmt` und `python werkzeug/pruefen.py`, am Ende „Fehler: 0“. Sag ehrlich, was nicht geprüft ist.
 - Kurze englische Commit-Texte aus Sicht dessen, der die App benutzt. Kein Force-Push.

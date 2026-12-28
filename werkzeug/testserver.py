@@ -14,6 +14,7 @@ import holen
 ORT = holen.ORT / "testserver"
 ZUGANG, NUMMER = ORT / "zugang.json", ORT / "nummer.txt"
 PORT = 18080
+IMAP, SMTP = 18143, 18587
 URL = f"http://127.0.0.1:{PORT}"
 FIRMA = "firma.example"
 
@@ -81,6 +82,11 @@ def anlegen(admin, passwort):
     # Nichts verlässt diesen PC: Auch fremde Adressen gelten als hiesige, und die gibt es dann nicht.
     setzen("MtaOutboundStrategy", route={"match": {}, "else": "'local'"})
     neu("NetworkListener", name="http", bind={f"127.0.0.1:{PORT}": True}, protocol="http", useTls=False)
+    # Ohne Verschlüsselung, das geht nur auf diesem PC. Die App lässt es auch nur dort zu.
+    for name, art, port in (("imap", "imap", IMAP), ("senden", "smtp", SMTP)):
+        neu("NetworkListener", name=name, bind={f"127.0.0.1:{port}": True}, protocol=art, useTls=False)
+    setzen("Imap", allowPlainTextAuth=True)
+    setzen("MtaStageAuth", saslMechanisms={"match": {}, "else": "[plain, login]"})
     d = neu("Domain", name=FIRMA, enable=True)
     gruppe = neu("Account", **{"@type": "Group"}, name="support", domainId=d, description="Support")
     leute = {"pascal": "Pascal Beispiel", "jana": "Jana Weber", "tom": "Tom Öztürk"}
@@ -118,7 +124,8 @@ def main():
         return print("Beendet.")
     if "--neu" in sys.argv:
         shutil.rmtree(ORT, ignore_errors=True)
-    if not ZUGANG.exists():
+    # Wer den Testserver vor IMAP angelegt hat, bekommt einen neuen. Darin steht nur Erfundenes.
+    if not ZUGANG.exists() or "imap" not in json.loads(ZUGANG.read_text("utf-8")):
         shutil.rmtree(ORT, ignore_errors=True)
         ORT.mkdir(parents=True)
         (ORT / "config.json").write_text(json.dumps({"@type": "RocksDb", "path": str(ORT / "daten")}), "utf-8")
@@ -133,7 +140,7 @@ def main():
             entbremsen(admin)
         finally:
             beenden()
-        ZUGANG.write_text(json.dumps({"url": URL + "/EWS/Exchange.asmx", "passwort": passwort, "leute": [f"{n}@{FIRMA}" for n in ("pascal", "jana", "tom")]}), "utf-8")
+        ZUGANG.write_text(json.dumps({"url": URL + "/EWS/Exchange.asmx", "passwort": passwort, "imap": IMAP, "smtp": SMTP, "leute": [f"{n}@{FIRMA}" for n in ("pascal", "jana", "tom")]}), "utf-8")
     starten(False, None)
     print(f"Läuft auf {URL}, Zugänge in {ZUGANG}")
 

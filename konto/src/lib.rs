@@ -1,13 +1,14 @@
 //! Echte Postfächer und Kalender.
 //!
 //! Oben steht `Server`, darunter ist austauschbar, womit gesprochen wird: `ews` für
-//! Exchange, `jmap` für den offenen Standard. Wer den Server wechselt, wechselt nur das.
+//! Exchange, `jmap` für den offenen Standard, `imap` für alle anderen, dann nur mit Mails. Wer den Server wechselt, wechselt nur das.
 //! Daneben stehen `zammad` für Tickets und `proxmox` für Server, ihre Zugänge liegen im `tresor`.
 
 pub mod anzeige;
 pub mod ews;
 pub mod fernstart;
 pub mod finden;
+pub mod imap;
 pub mod jmap;
 pub mod lager;
 pub mod launisch;
@@ -332,6 +333,10 @@ pub trait Server {
     /// Der Name des Servers im Netz, zum Anzeigen. Leer, wenn es keinen gibt.
     fn rechner(&self) -> String {
         String::new()
+    }
+    /// Über IMAP gibt es weder Kalender noch Räume. Dann zeigt die App auch keinen.
+    fn nur_mails(&self) -> bool {
+        false
     }
     fn ordner(&mut self) -> Erg<Vec<Ordner>>;
     /// Geteilte Postfächer, die der Server von sich aus nennt.

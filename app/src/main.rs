@@ -129,6 +129,8 @@ struct Schalter {
     testserver: bool,
     /// Und zwar über JMAP, also ohne Exchange.
     jmap: bool,
+    /// Oder über IMAP.
+    imap: bool,
     /// Nur die Bereiche, die ab Werk an sind. Mit fester Größe sind sonst alle da.
     schlank: bool,
     /// Erzwingt die Demo, egal was eingestellt ist.
@@ -187,6 +189,7 @@ impl Schalter {
                 "--echt-probe" => (s.echt, s.erfunden) = (true, true),
                 "--testserver" => (s.echt, s.erfunden, s.testserver) = (true, true, true),
                 "--testserver-jmap" => (s.echt, s.erfunden, s.testserver, s.jmap) = (true, true, true, true),
+                "--testserver-imap" => (s.echt, s.erfunden, s.testserver, s.imap) = (true, true, true, true),
                 system::NACH => s.nach = wert().parse().ok(),
                 "--demo" => s.demo = true,
                 "--schlank" => s.schlank = true,
@@ -226,6 +229,7 @@ impl Schalter {
     /// Wo die Einstellungen stehen. Beim Messen und Prüfen mit fester Größe gilt die Datei nicht.
     fn quelle(&self) -> Quelle {
         match (self.testserver, self.erfunden) {
+            (true, _) if self.imap => Quelle::TestserverImap,
             (true, _) if self.jmap => Quelle::TestserverJmap,
             (true, _) => Quelle::Testserver,
             (_, true) if self.weg => {
@@ -284,6 +288,8 @@ struct Fenster {
     erinnert: Vec<Termin>,
     /// Wo in jedem Bereich die Tastatur stand.
     zuletzt: [Option<FocusHandle>; 6],
+    /// Das Postfach kommt über IMAP und hat keinen Kalender.
+    nur_mails: bool,
     /// Wann die App zuletzt vor dem Schließen gewarnt hat. Beim zweiten Mal geht sie zu.
     zu_gefragt: Vec<(usize, std::time::Instant)>,
     /// Fehlt in der Demo, dort gibt es nichts Neues.
@@ -573,6 +579,7 @@ impl Fenster {
             // Beim Prüfen mit fester Größe bleibt der gemerkte Platz, wie er war.
             platz_merken: schalter.groesse.is_none() && schalter.messen.is_none(),
             zuletzt: [const { None }; 6],
+            nur_mails: false,
             zu_gefragt: vec![],
             draht,
             melder,
@@ -785,7 +792,8 @@ impl Fenster {
                     self.kalender.update(cx, |k, _| k.nachsehen());
                 }
             }
-            Nachricht::Verbunden { ich, server, ordner, zahlen, raeume, geteilt, fehlen, kategorien } => {
+            Nachricht::Verbunden { ich, server, ordner, zahlen, raeume, geteilt, fehlen, kategorien, nur_mails } => {
+                self.nur_mails = nur_mails;
                 let wer = format!("{}, {}", ich.name, ich.adresse);
                 if let Some(d) = &self.draht {
                     d.holen(Auftrag::Gesehen);
@@ -1034,7 +1042,7 @@ impl Fenster {
             }
             e.post_setzen(post, cx)
         });
-        let lage = Lage { heute, jetzt: minute, laedt, sachen, termine, raeume };
+        let lage = Lage { heute, jetzt: minute, laedt, sachen, nur_mails: self.nur_mails, termine, raeume };
         self.start.update(cx, |s, cx| s.echt(lage, cx));
     }
 
@@ -1302,9 +1310,9 @@ impl Fenster {
         cx.notify();
     }
 
-    /// Tickets und Systeme nur, wenn sie an sind. Wo man gerade ist, das steht immer da.
+    /// Tickets und Systeme nur, wenn sie an sind, den Kalender nur, wenn das Postfach einen hat. Wo man gerade ist, das steht immer da.
     fn in_der_leiste(&self, i: usize, cx: &App) -> bool {
-        i == self.bereich || self.einstellungen.read(cx).wahl.zeigt(i)
+        i == self.bereich || self.einstellungen.read(cx).wahl.zeigt(i) && !(i == 2 && self.nur_mails)
     }
 
     fn seitenleiste(&self, schmal: bool, s: Stil, cx: &mut Context<Self>) -> impl IntoElement {

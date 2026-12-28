@@ -38,6 +38,8 @@ pub struct Lage {
     pub laedt: bool,
     /// Alles, auch was gerade zurückgestellt ist. Das Wichtigste zuerst.
     pub sachen: Vec<Sache>,
+    /// Ohne Kalender steht hier auch nichts darüber.
+    pub nur_mails: bool,
     /// Nichts, solange der Kalender nicht geladen ist.
     pub termine: Option<Vec<Termin>>,
     pub raeume: Raeume,
@@ -259,6 +261,7 @@ impl Start {
             .child(satz(
                 "untertitel",
                 match &self.lage {
+                    Some(l) if l.nur_mails => String::new(),
                     Some(l) if l.termine.is_none() => t!("Termine sind noch nicht geladen").into(),
                     _ => t.unterzeile(),
                 },
@@ -617,8 +620,9 @@ impl Render for Start {
         let schmal = window.viewport_size().width < px(620.);
         let spalte = || div().flex_1().min_w_0().w_full();
         let echt = self.lage.as_ref().map(|l| {
-            let rechts =
-                spalte().flex().flex_col().gap(px(ABSTAND_L)).child(self.heute(l, s, cx)).children(self.raeume(l, s, cx));
+            let rechts = spalte().when(!l.nur_mails, |d| {
+                d.flex().flex_col().gap(px(ABSTAND_L)).child(self.heute(l, s, cx)).children(self.raeume(l, s, cx))
+            });
             [
                 spalte()
                     .when(breit, |d| d.flex_grow(1.4))

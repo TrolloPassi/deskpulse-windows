@@ -123,10 +123,8 @@ Auch ohne Verbindung lesen	Read without a connection
 Mails der letzten 6 Monate liegen verschlüsselt auf diesem PC, ohne Anhänge. Ausschalten löscht sie.	Messages from the last 6 months are stored encrypted on this PC, without attachments. Turning this off deletes them.
 Trag die Adresse ein.	Enter the address.
 Die Adresse stimmt nicht. Schreib sie so wie oben im Browser.	The address isn't right. Write it as shown at the top of your browser.
-Trag deinen Namen auf dem Server ein, meist ist das deine Mailadresse.	Enter your name on the server, usually your email address.
 Der Name des Tokens sieht so aus: name@pam!deskpulse	The token name looks like this: name@pam!deskpulse
 Trag das {} ein.	Enter the {}.
-Dein Postfach ohne Exchange, zum Beispiel auf Stalwart. Mit Kalender, Räumen, Aufgaben und Kontakten.	Your mailbox without Exchange, for example on Stalwart. With calendar, rooms, tasks and contacts.
 Deine Tickets, hier und auf der Startseite.	Your tickets, here and on the start page.
 Deine Server, VMs und Backups.	Your servers, VMs and backups.
 Nach dem Neustart gilt wieder Exchange.	After the restart, Exchange is used again.
@@ -146,10 +144,6 @@ Vorsicht, anderes Zertifikat	Careful, different certificate
 Ist das dein Server?	Is this your server?
 Fingerabdruck	Fingerprint
 Stimmt überein	It matches
-Adresse: dieselbe wie im Browser, wenn du dort deine Mails liest.	Address: the same as in the browser when you read your mail there.
-Name: meist deine ganze Mailadresse.	Name: usually your full email address.
-Fragt der Server im Browser nach einem Code, leg dort ein App-Passwort an und füg es hier ein.	If the server asks for a code in the browser, create an app password there and paste it here.
-Der Server muss JMAP können. Weißt du es nicht, frag deine IT.	The server must support JMAP. If you're not sure, ask your IT department.
 In Zammad unten links auf dein Bild klicken, dann „Profil“ und „Token-Zugriff“.	In Zammad, click your picture at the bottom left, then “Profile” and “Token Access”.
 Ein Token anlegen, mit dem Recht „ticket.agent“.	Create a token with the permission “ticket.agent”.
 Zammad zeigt das Token nur einmal. Kopier es und füg es hier ein.	Zammad shows the token only once. Copy it and paste it here.
@@ -1952,3 +1946,36 @@ Postfach anmelden	Sign in to mailbox
 Bei {adresse} anmelden	Sign in to {adresse}
 Hier klicken und anmelden	Click here to sign in
 Anmelden	Sign in
+// IMAP und SMTP
+Bei GMX und WEB.DE musst du IMAP erst erlauben, in den Einstellungen deines Postfachs im Browser.	With GMX and WEB.DE, first allow IMAP in your mailbox settings in the browser.
+Bei anderen: der Server, den dein Anbieter für IMAP nennt, oft imap. und dann seine Adresse.	With others: the IMAP server your provider names, often imap. followed by its address.
+Bei iCloud brauchst du ein App-Passwort. Du legst es auf account.apple.com an.	With iCloud you need an app-specific password. Create one at account.apple.com.
+Das ist mit {} MB zu groß.	At {} MB this is too large.
+Dein Name, so sehen ihn andere	Your name as others see it
+Dein Postfach ohne Exchange: iCloud, GMX, WEB.DE oder ein eigener Server. Kann der Server JMAP, kommen Kalender, Räume, Aufgaben und Kontakte dazu, sonst nur Mails.	Your mailbox without Exchange: iCloud, GMX, WEB.DE or your own server. If the server supports JMAP, you also get calendar, rooms, tasks and contacts, otherwise just mail.
+Der Name darf keines dieser Zeichen haben: * % {trenner}	The name can't contain any of these characters: * % {trenner}
+Der Server bietet keine Verschlüsselung an.	The server doesn't offer encryption.
+Der Server ist gerade überlastet. {}	The server is overloaded right now. {}
+Der Server nimmt keine Anmeldung mit Passwort an.	The server doesn't accept signing in with a password.
+Der Server nimmt {a} nicht an. Es ging nichts hinaus. {grund}	The server doesn't accept {a}. Nothing was sent. {grund}
+Der Server schickt etwas, bevor die Verbindung sicher ist.	The server sends data before the connection is secure.
+Der Server zum Senden antwortet nicht. {g}	The outgoing server isn't responding. {g}
+Die Adresse {} stimmt nicht. Es ging nichts hinaus.	The address {} isn't valid. Nothing was sent.
+Die Mail ist verschickt. Nur die Kopie unter „Gesendete Elemente“ fehlt. {}	The mail was sent. Only the copy in “Sent Items” is missing. {}
+Dieser Server kann Mails nicht später senden.	This server can't send mail later.
+Dieser Server kann nicht nach Absender oder Betreff sortieren.	This server can't sort by sender or subject.
+Dieser Server merkt sich keine Kategorien.	This server doesn't store categories.
+Dieses Postfach hat hier noch keinen Kalender.	This mailbox has no calendar here yet.
+Dieses Postfach kennt keine Räume.	This mailbox has no rooms.
+Dorthin lässt sich der Ordner nicht legen.	The folder can't be moved there.
+Fragt dein Anbieter im Browser nach einem Code, leg dort ein App-Passwort an und füg es hier ein.	If your provider asks for a code in the browser, create an app password there and paste it here.
+GMX und WEB.DE lassen das erst zu, wenn du in den Einstellungen deines Postfachs im Browser IMAP erlaubst.	GMX and WEB.DE only allow this once you turn on IMAP in your mailbox settings in the browser.
+Ohne Verschlüsselung ginge das Passwort offen durchs Netz.	Without encryption the password would cross the network in the open.
+Server (bei iCloud, GMX und WEB.DE leer lassen)	Server (leave empty for iCloud, GMX and WEB.DE)
+Trag als Namen deine ganze Mailadresse ein.	Enter your full email address as the name.
+Trag deine Mailadresse ein.	Enter your email address.
+Unter dieser Adresse gibt es kein SMTP.	There's no SMTP at this address.
+eine leere Mail	an empty mail
+eine viel zu lange Zeile	a line that is far too long
+iCloud braucht hier ein App-Passwort. Du legst es auf account.apple.com an.	iCloud needs an app-specific password here. Create one at account.apple.com.
+ohne Verschlüsselung	without encryption

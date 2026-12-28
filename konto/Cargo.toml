@@ -8,8 +8,10 @@ license.workspace = true
 [dependencies]
 base64 = "0.23"
 deskpulse-kern = { path = "../kern" }
+mail-parser = { version = "1.1", features = ["full_encoding"] }
 miniz_oxide = "0.9"
 quick-xml = "0.43"
+schannel = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 windows = { version = "0.62", features = [

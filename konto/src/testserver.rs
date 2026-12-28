@@ -4,6 +4,7 @@
 use crate::{
     Erg, Fehler,
     ews::Ews,
+    imap::{Imap, Schutz, Wege, Ziel},
     jmap::Jmap,
     netz::{Adresse, Anmeldung, Geheim},
     tresor::{Dienst, Zugang},
@@ -45,6 +46,28 @@ pub fn als_jmap(name: &str, zone: Zone) -> Erg<(Jmap, Ich)> {
     let mut j = Jmap::mit_anmeldung(&Adresse { pfad: String::new(), ..ziel }, mit, zone)?;
     let ich = j.ich()?;
     Ok((j, ich))
+}
+
+/// Dieselbe Person über IMAP und SMTP.
+pub fn als_imap(name: &str, zone: Zone) -> Erg<(Imap, Ich)> {
+    let (ziel, mit, _) = anmelden(name)?;
+    let Anmeldung::Name(name, geheim) = mit else { return Err(Fehler::Anmeldung) };
+    let z = zugang().unwrap_or_default();
+    let port = |was: &str| z[was].as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(0);
+    let zu = |was: &str| Ziel::neu(&ziel.host, port(was), Schutz::Keiner);
+    // So wie jemand seinen Namen in den Einstellungen einträgt.
+    let anzeige = match name.split('@').next().unwrap_or_default() {
+        "pascal" => "Pascal Beispiel",
+        "jana" => "Jana Weber",
+        _ => "Tom Öztürk",
+    };
+    let (i, ich) = Imap::neu(Wege { hin: zu("imap"), hinaus: vec![zu("smtp")] }, &name, &geheim, zone)?;
+    Ok(i.mit_namen(ich, anzeige))
+}
+
+/// Legt viele kleine Mails in einen Ordner, jede eine Minute nach der vorigen angekommen.
+pub fn fuellen(name: &str, ordner: &str, anzahl: usize) -> Erg<()> {
+    als_imap(name, |_| 0)?.0.fuellen(ordner, anzahl)
 }
 
 /// Derselbe Zugang, wie ihn die Einstellungen der App speichern. Mit falschem Passwort, um die Meldung zu sehen.

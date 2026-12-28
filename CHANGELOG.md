@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **iCloud, GMX, WEB.DE and any other mailbox with IMAP and SMTP.** Set it up under "Settings", "Accounts", "Mail server". For the big providers, your email address and password are enough. iCloud needs an app-specific password, GMX and WEB.DE only after you allow IMAP in the mailbox settings in the browser
+- New mail shows up right away if the server supports it (IDLE)
+- The connection is always encrypted, and DeskPulse refuses servers whose certificate Windows doesn't trust
+
+Known limits over IMAP: mail only, no calendar or contacts yet, and no sending later.
+
 ## 1.2.2
 
 - **Just mail and calendar if that's all you need.** Tickets and Systems (servers, remote access, websites) are now off at first. Turn them on under "Settings", "Accounts". If you have already set them up, they stay on. While they are off, DeskPulse doesn't connect to them

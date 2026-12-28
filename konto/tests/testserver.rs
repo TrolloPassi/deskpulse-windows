@@ -21,12 +21,19 @@ use std::{thread::sleep, time::Duration};
 
 type S = Box<dyn Server>;
 
-/// Meldet sich als eine der erfundenen Personen an, über EWS wie bei Exchange oder über JMAP.
-fn als(name: &str, jmap: bool) -> S {
-    if jmap {
-        Box::new(testserver::als_jmap(name, windows_zone).unwrap().0)
-    } else {
-        Box::new(testserver::als(name, windows_zone).unwrap().0)
+#[derive(Clone, Copy, PartialEq)]
+enum Weg {
+    Exchange,
+    Jmap,
+    Imap,
+}
+
+/// Meldet sich als eine der erfundenen Personen an.
+fn als(name: &str, art: Weg) -> S {
+    match art {
+        Weg::Exchange => Box::new(testserver::als(name, windows_zone).unwrap().0),
+        Weg::Jmap => Box::new(testserver::als_jmap(name, windows_zone).unwrap().0),
+        Weg::Imap => Box::new(testserver::als_imap(name, windows_zone).unwrap().0),
     }
 }
 
@@ -132,17 +139,24 @@ fn mail(an: String, betreff: &str) -> Ausgang {
 #[test]
 #[ignore = "braucht den Testserver, siehe oben"]
 fn alltag() {
-    alltag_mit(false);
+    alltag_mit(Weg::Exchange);
 }
 
 #[test]
 #[ignore = "braucht den Testserver, siehe oben"]
 fn alltag_jmap() {
-    alltag_mit(true);
+    alltag_mit(Weg::Jmap);
 }
 
-fn alltag_mit(jmap: bool) {
-    let als = |n| als(n, jmap);
+/// Über IMAP gibt es nur Mails, der Kalender fehlt also.
+#[test]
+#[ignore = "braucht den Testserver, siehe oben"]
+fn alltag_imap() {
+    alltag_mit(Weg::Imap);
+}
+
+fn alltag_mit(art: Weg) {
+    let als = |n| als(n, art);
     let (mut ich, mut jana) = (als("pascal"), als("jana"));
     let mut b = Bericht::default();
     // Jeder Lauf hat eigene Namen, dann stört kein früherer.
@@ -330,6 +344,12 @@ fn alltag_mit(jmap: bool) {
             .and_then(|o| soll(o.gesamt == 0, o)),
     );
 
+    if art == Weg::Imap {
+        println!("\n{} gut, {} nicht: {:?}, hier nicht prüfbar: {:?}", b.gut, b.schlecht.len(), b.schlecht, b.offen);
+        assert!(b.schlecht.is_empty());
+        return;
+    }
+
     println!("\nKalender");
     let tag = heute(windows_zone) + 3;
     let gast = |n: &str, r| Gast::neu(Wer { name: n.into(), adresse: an(n) }, r);
@@ -505,7 +525,7 @@ fn alltag_mit(jmap: bool) {
 #[test]
 #[ignore = "braucht den Exchange in der Test-VM"]
 fn nur_exchange() {
-    der_rest(false);
+    der_rest(Weg::Exchange);
 }
 
 /// Der Weg aus den Einstellungen: Server, Name und Passwort.
@@ -526,7 +546,7 @@ fn anmelden_wie_in_der_app() {
 #[test]
 #[ignore = "braucht den Testserver, siehe oben"]
 fn alles_in_einem_skript() {
-    let (mut ich, mut jana, mut tom) = (als("pascal", true), als("jana", true), als("tom", true));
+    let (mut ich, mut jana, mut tom) = (als("pascal", Weg::Jmap), als("jana", Weg::Jmap), als("tom", Weg::Jmap));
     let mut b = Bericht::default();
     let m = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis().to_string();
     let m = &m[5..];
@@ -620,12 +640,12 @@ fn alles_in_einem_skript() {
 #[test]
 #[ignore = "braucht den Testserver, siehe oben"]
 fn ohne_exchange() {
-    der_rest(true);
+    der_rest(Weg::Jmap);
 }
 
-fn der_rest(jmap: bool) {
-    let als = |n| als(n, jmap);
-    let raum = if jmap { "elbe" } else { "raum1" };
+fn der_rest(art: Weg) {
+    let als = |n| als(n, art);
+    let raum = if art != Weg::Exchange { "elbe" } else { "raum1" };
     let (mut ich, mut jana, mut tom) = (als("pascal"), als("jana"), als("tom"));
     let mut b = Bericht::default();
     let m = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis().to_string();
@@ -830,7 +850,7 @@ fn der_rest(jmap: bool) {
             "Weiterleiten an Tom",
             t(jana.termin_tun(&Tun::Weiterleiten { id: id.clone(), an: vec![an("tom")], text: "Komm mit".into() })),
         );
-        if jmap {
+        if art != Weg::Exchange {
             // Dort trägt der Server Weitergeleitetes nicht selbst ein, das macht die App mit der Antwort.
             let brief = warten(|| finden(&mut tom, &tein, &plan.titel)).and_then(|k| t(tom.mail(&k.id)));
             let e = brief.and_then(|x| x.einladung.ok_or("ohne Termin".into()));
@@ -1045,7 +1065,7 @@ fn von_draussen(von: &str, an: &str, roh: &str) -> Result<(), String> {
 #[test]
 #[ignore = "braucht den Exchange in der Test-VM"]
 fn schwierige_mails() {
-    schwierige_mails_mit(false);
+    schwierige_mails_mit(Weg::Exchange);
 }
 
 /// Dasselbe ohne Exchange.
@@ -1053,14 +1073,20 @@ fn schwierige_mails() {
 #[ignore = "braucht den Testserver, siehe oben"]
 fn schwierige_mails_jmap() {
     testserver::freigeben(windows_zone).unwrap();
-    schwierige_mails_mit(true);
+    schwierige_mails_mit(Weg::Jmap);
 }
 
-fn schwierige_mails_mit(jmap: bool) {
+#[test]
+#[ignore = "braucht den Testserver, siehe oben"]
+fn schwierige_mails_imap() {
+    schwierige_mails_mit(Weg::Imap);
+}
+
+fn schwierige_mails_mit(art: Weg) {
     use base64::prelude::*;
-    let als = |n| als(n, jmap);
+    let als = |n| als(n, art);
     // Der Testserver hat nur drei Leute.
-    let dritte = if jmap { "tom" } else { "mia" };
+    let dritte = if art != Weg::Exchange { "tom" } else { "mia" };
     let (mut ich, mut jana, mut tom, mut mia) = (als("pascal"), als("jana"), als("tom"), als(dritte));
     let mut b = Bericht::default();
     let m = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis().to_string();
@@ -1160,7 +1186,9 @@ fn schwierige_mails_mit(jmap: bool) {
     let morgen = Zeit::neu(deskpulse_konto::zeit::heute(windows_zone) + 1, 495);
     let p = Ausgang { quittung: true, spaeter: Some(morgen), ..mail(an("jana"), &format!("Geplant {m}")) };
     let r = t(ich.senden(&p)).and_then(|()| brief(&mut ich, &entwuerfe, &p.betreff));
-    if let Some((k, x)) = b.schritt("Geplante Mail liegt in den Entwürfen", r) {
+    if art == Weg::Imap {
+        b.schritt("Später senden wird abgelehnt", soll(r.is_err(), "ging hinaus"));
+    } else if let Some((k, x)) = b.schritt("Geplante Mail liegt in den Entwürfen", r) {
         b.schritt("Zeit und Lesebestätigung sind da", soll(x.quittung && x.spaeter == p.spaeter, (x.quittung, x.spaeter)));
         // So wie die App es macht, wenn jemand daran weiterschreibt und dann doch gleich sendet.
         let doch = Ausgang { spaeter: None, betreff: format!("Doch gleich {m}"), alt: Some(k.id), ..p.clone() };
@@ -1168,7 +1196,7 @@ fn schwierige_mails_mit(jmap: bool) {
         let l = t(ich.mails(&entwuerfe, 0, 100));
         b.schritt("Die geplante ist weg", l.and_then(|l| soll(l.mails.iter().all(|k| k.betreff != p.betreff), "liegt noch da")));
     }
-    for name in ["Weber Ja", "Jana Web"] {
+    for name in ["Weber Ja", "Jana Web"].into_iter().filter(|_| art != Weg::Imap) {
         let r = t(ich.personen(name));
         b.schritt(
             &format!("Adressbuch findet „{name}“"),
@@ -1265,6 +1293,11 @@ fn schwierige_mails_mit(jmap: bool) {
         }
         b.schritt("Bestätigung löschen", t(ich.aendern(&k.id, Tat::Weg, "")));
     }
+    if art == Weg::Imap {
+        println!("\n{} gut, {} nicht: {:?}", b.gut, b.schlecht.len(), b.schlecht);
+        assert!(b.schlecht.is_empty());
+        return;
+    }
     let weg = Abwesend { an: true, zeit: None, innen: format!("Bin im Urlaub {m}"), aussen: String::new(), wer: Aussen::Niemand };
     b.schritt("Mia ist weg", t(mia.abwesend_setzen(&weg)));
     let r = t(jana.senden(&mail(an(dritte), &format!("Bist du da {m}"))));
@@ -1313,7 +1346,7 @@ fn schwierige_mails_mit(jmap: bool) {
 #[test]
 #[ignore = "braucht den Exchange in der Test-VM"]
 fn schwierige_termine() {
-    schwierige_termine_mit(false);
+    schwierige_termine_mit(Weg::Exchange);
 }
 
 /// Dasselbe ohne Exchange.
@@ -1321,12 +1354,12 @@ fn schwierige_termine() {
 #[ignore = "braucht den Testserver, siehe oben"]
 fn schwierige_termine_jmap() {
     testserver::freigeben(windows_zone).unwrap();
-    schwierige_termine_mit(true);
+    schwierige_termine_mit(Weg::Jmap);
 }
 
-fn schwierige_termine_mit(jmap: bool) {
+fn schwierige_termine_mit(art: Weg) {
     use deskpulse_konto::termin::{Ergebnis, Frage};
-    let als = |n| als(n, jmap);
+    let als = |n| als(n, art);
     let (mut ich, mut jana, mut tom) = (als("pascal"), als("jana"), als("tom"));
     let mut b = Bericht::default();
     let m = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis().to_string();
@@ -1362,7 +1395,7 @@ fn schwierige_termine_mit(jmap: bool) {
     };
     let weg = |s: &mut S, id: &str, umfang, absagen| t(s.termin_tun(&Tun::Loeschen { id: id.into(), umfang, absagen }));
     // Ohne Exchange zeigt auch die alte Einladung, dass der Termin abgesagt ist. Gemeint sind hier nur die Absagen.
-    let zaehlt = |k: &Kopf| !jmap || k.betreff.starts_with("Cancelled");
+    let zaehlt = |k: &Kopf| art == Weg::Exchange || k.betreff.starts_with("Cancelled");
     let absagen = |s: &mut S, titel: &str| -> Result<usize, String> {
         let l = t(s.mails(&jein, 0, 60))?.mails;
         let mut n = 0;
@@ -1518,7 +1551,9 @@ fn schwierige_termine_mit(jmap: bool) {
 
     println!("\nPapierkorb");
     // Ohne Exchange kommen Termine nicht in den Papierkorb, sie sind gleich weg.
-    if !jmap && let Some(l) = b.schritt("Eigener Termin", anlegen(&mut ich, &plan)) {
+    if art == Weg::Exchange
+        && let Some(l) = b.schritt("Eigener Termin", anlegen(&mut ich, &plan))
+    {
         let papier = ordner(&mut ich, Art::Geloescht).unwrap().id;
         b.schritt("In den Papierkorb", weg(&mut ich, &l[0].id, Umfang::Dieser, false));
         let r = finden(&mut ich, &papier, &plan.titel).and_then(|k| t(ich.aendern(&k.id, Tat::Weg, "")));
@@ -1588,7 +1623,7 @@ fn schwierige_termine_mit(jmap: bool) {
 #[test]
 #[ignore = "braucht den Exchange in der Test-VM"]
 fn viele_daten() {
-    let mut ich = als("pascal", false);
+    let mut ich = als("pascal", Weg::Exchange);
     let mut b = Bericht::default();
     let ein = ordner(&mut ich, Art::Eingang).unwrap();
     assert!(ein.gesamt > 5000, "erst viele.ps1 starten, da sind nur {}", ein.gesamt);
@@ -1623,6 +1658,45 @@ fn viele_daten() {
     assert!(b.schlecht.is_empty());
 }
 
+/// Ein voller Posteingang über IMAP. Den eigenen Ordner dafür legt der Test an und löscht ihn wieder.
+#[test]
+#[ignore = "braucht den Testserver, siehe oben"]
+fn viele_mails_imap() {
+    let n = 5000;
+    let mut ich = als("tom", Weg::Imap);
+    let name = "Viele Mails";
+    if let Ok(o) = benannt(&mut ich, name) {
+        ich.ordner_loeschen(&o.id).unwrap();
+    }
+    ich.ordner_anlegen(None, None, name).unwrap();
+    testserver::fuellen("tom", name, n).unwrap();
+    let id = benannt(&mut ich, name).unwrap().id;
+    let mut b = Bericht::default();
+    let mut messen = |name: &str, grenze: u128, was: &mut dyn FnMut(&mut S) -> Result<(), String>| {
+        let uhr = std::time::Instant::now();
+        let r = was(&mut ich);
+        let ms = uhr.elapsed().as_millis();
+        b.schritt(&format!("{name}: {ms} ms"), r.and_then(|()| soll(ms < grenze, "zu langsam")));
+    };
+    let voll = |r: Erg<deskpulse_konto::Stueck>, erste: &str| {
+        t(r).and_then(|l| soll(l.mails.len() == 100 && l.mails[0].betreff == erste, (l.mails.len(), &l.mails[0].betreff)))
+    };
+    messen("Zum ersten Mal", 3000, &mut |s| voll(s.mails(&id, 0, 100), "Nummer 4999"));
+    messen("Noch einmal", 1000, &mut |s| voll(s.mails(&id, 0, 100), "Nummer 4999"));
+    messen("Ab 3000", 1000, &mut |s| voll(s.mails(&id, 3000, 100), "Nummer 1999"));
+    let sortiert = (Sortierung::Aelteste, Filter::Alle);
+    messen("Älteste zuerst", 1000, &mut |s| voll(s.mails_sortiert(&id, sortiert, 0, 100), "Nummer 0"));
+    let nach = (Sortierung::Betreff, Filter::Alle);
+    messen("Nach Betreff", 2000, &mut |s| voll(s.mails_sortiert(&id, nach, 0, 100), "Nummer 0"));
+    messen("Suchen", 2000, &mut |s| {
+        t(s.suchen("betreff:4711", std::slice::from_ref(&id), 50)).and_then(|r| soll(r.mails.len() == 1, r.mails.len()))
+    });
+    messen("Alle gelesen", 5000, &mut |s| t(s.alle_gelesen(&id)));
+    messen("Ordner weg", 10_000, &mut |s| t(s.ordner_loeschen(&id)));
+    println!("\n{} gut, {} nicht: {:?}", b.gut, b.schlecht.len(), b.schlecht);
+    assert!(b.schlecht.is_empty());
+}
+
 /// Hört über mehr als eine halbe Stunde zu, so oft macht Exchange von sich aus Schluss. Jede Mail soll sofort da sein,
 /// im eigenen und im geteilten Postfach. `WACHE_MINUTEN` macht es kürzer oder länger.
 #[test]
@@ -1633,7 +1707,7 @@ fn neue_mail_sofort() {
         time::Instant,
     };
     let minuten: u64 = std::env::var("WACHE_MINUTEN").ok().and_then(|m| m.parse().ok()).unwrap_or(2);
-    let (mut ich, mut jana) = (als("pascal", false), als("jana", false));
+    let (mut ich, mut jana) = (als("pascal", Weg::Exchange), als("jana", Weg::Exchange));
     let geteilt = an("support");
     let ordner: Vec<String> = t(ich.ordner_von(&geteilt)).unwrap().into_iter().map(|o| o.id).collect();
     let (hin, neues) = mpsc::channel();
@@ -1693,7 +1767,7 @@ fn grosse_firma() {
         panic!("ohne Server geht nichts weiter");
     };
     b.schritt("Das eigene Postfach", soll(ich.adresse == an("pascal"), &ich.adresse));
-    let (mut s, mut jana): (S, S) = (Box::new(s), als("jana", false));
+    let (mut s, mut jana): (S, S) = (Box::new(s), als("jana", Weg::Exchange));
     let m = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis().to_string();
     let ein = ordner(&mut s, Art::Eingang).unwrap().id;
 
@@ -1779,7 +1853,7 @@ fn postfach_mit_eigenem_benutzer() {
             verwerfen: std::sync::Arc::new(|_| ()),
             oeffnen: Box::new(|z| Ok(Box::new(testserver::mit_zugang(z, windows_zone)?))),
         };
-        Box::new(Mehrere::neu(als("pascal", false), fach))
+        Box::new(Mehrere::neu(als("pascal", Weg::Exchange), fach))
     };
     let mut ich = mit("ohne");
     let r = ich.ordner_von(&an("jana")).err();

@@ -3,7 +3,7 @@
 Eine Probe in Rust mit GPUI: Startseite, Mails und Kalender mit Raumbuchung. Ohne Schalter ist alles erfunden, mit `--echt` ist es das eigene Postfach auf Exchange oder auf einem anderen Mailserver. Dann sind Senden, Löschen und Verschieben echt. Mails und Kalender sind aufgebaut, wie man es aus Outlook kennt. Sie ist nur für die Arbeit: kein Zuhause, kein Smart Home, kein Strom. Ohne `--echt` geht nichts ins Netz.
 
 - `kern/`: Daten und Logik, kennt GPUI nicht.
-- `konto/`: Verbindung zu Exchange (EWS) und zu Mailservern ohne Exchange (JMAP, Aufgaben über CalDAV).
+- `konto/`: Verbindung zu Exchange (EWS) und zu Mailservern ohne Exchange (JMAP mit Aufgaben über CalDAV, sonst IMAP und SMTP).
 - `fern/`: Remotedesktop mit FreeRDP. `bruecke/` ist C, `src/draht.rs` die einzige Stelle, die damit spricht.
 - `app/`: nur die Anzeige. `build.rs` erzeugt Farben, Größen, Federn und Symbole aus `design/tokens.json`.
 
@@ -24,6 +24,7 @@ cargo run --release
 | `--echt-probe` | dasselbe von einem erfundenen Server, zum Ansehen und Prüfen |
 | `--testserver` | der Testserver auf diesem PC, siehe „Testserver“ |
 | `--testserver-jmap` | derselbe ohne Exchange, also über JMAP |
+| `--testserver-imap` | derselbe über IMAP und SMTP, also nur Mails |
 | `--neue-fassung 9.9.9` | zeigt oben den Hinweis auf eine neue Fassung, ohne jemanden zu fragen |
 | `--fern 127.0.0.1:3390` | öffnet einen RDP-Testserver mit dem Benutzer „test“, mehrere mit Komma, `ssh:127.0.0.1:2222` für SSH mit PuTTY. Das Passwort steht in der Umgebung unter `FERN_WORT` |
 | `--royal DATEI` | liest eine Datei aus Royal TS ein |
@@ -56,6 +57,7 @@ Alle brauchen Python und laufen im obersten Ordner.
 | `python werkzeug/bilder.py` | Jeder Bereich in acht Größen, mit Vergleich zum gemerkten Stand (`--merken`). Braucht Pillow |
 | `.\werkzeug\ablauf.ps1 "klick 500,240; strg R; foto x"` | Klickt Schritte am erfundenen Server durch und macht Bilder. Stört Maus und Tastatur nicht |
 | `python werkzeug/testserver.py` | Startet einen echten Mailserver mit erfundenen Leuten, nur auf diesem PC. `--neu` fängt von vorn an, `--aus` beendet ihn |
+| `python werkzeug/tlsserver.py` | Prüft an zwei winzigen Servern auf diesem PC, ob die App bei IMAP fremde und falsche Zertifikate ablehnt. Braucht `pip install cryptography` |
 | `python werkzeug/schema.py` | Prüft jede Anfrage, die unsere Tests an Exchange schicken, gegen das Schema von Microsoft. Läuft in `pruefen.py` mit |
 | `python werkzeug/angriff.py` | Schickt am Testserver eine bösartige Mail mit Fallen auf diesem PC und zählt, ob die App etwas nach draußen fragt. Edge ist die Gegenprobe. Läuft mit `--lang` mit |
 | `python werkzeug/fassung.py` | Baut die exe zum Weitergeben, ohne Pfade und Namen von diesem PC. Sie läuft ohne Installer und ohne Admin, am besten fest abgelegt, sonst findet der Autostart sie nicht mehr. Lädt nichts hoch |
@@ -77,8 +79,9 @@ Alle brauchen Python und laufen im obersten Ordner.
 `python werkzeug/testserver.py` lädt Stalwart 1.3.2 mit geprüfter Prüfsumme und legt drei Leute, zwei Räume und ein geteiltes Postfach an. Er hört nur auf `127.0.0.1`, stellt nichts nach draußen zu und braucht keinen Admin. Das Passwort ist zufällig und liegt nur in `%LOCALAPPDATA%\deskpulse-werkzeug\testserver`.
 
 - Alle Reihen ohne Exchange, je eine nach der anderen: `cargo test -q -p deskpulse-konto --test testserver NAME -- --exact --ignored --nocapture`. Stand 27.12.2026, keiner schlecht: `alltag_jmap` 98 Schritte, `ohne_exchange` 61, `schwierige_mails_jmap` 42, `schwierige_termine_jmap` 39, `alles_in_einem_skript` 20.
+- Über IMAP und SMTP, Stand 28.12.2026, keiner schlecht: `alltag_imap` 50 Schritte, `schwierige_mails_imap` 28, `viele_mails_imap` 8 mit 5000 Mails in einem Ordner. Verschlüsselt ist das nicht, das prüft `werkzeug/tlsserver.py`. An iCloud, GMX und WEB.DE selbst lief noch nichts.
 - Dasselbe über EWS: `alltag`, 93 Schritte gut. Darin: Dieselbe Mail liegt im eigenen und im geteilten Postfach, Löschen trifft nur die eine.
-- Ansehen: `cargo run --release -- --testserver-jmap` oder `--testserver`. Über EWS heißen die Ordner englisch.
+- Ansehen: `cargo run --release -- --testserver-jmap`, `--testserver-imap` oder `--testserver`. Über EWS heißen die Ordner englisch.
 - **Über EWS kann er nicht antworten und weiterleiten**, ebenso keine Windows-Anmeldung. Das geht nur an einem echten Exchange. Über JMAP geht es.
 
 ### Exchange 2019 in einer VM
@@ -197,9 +200,10 @@ Die App merkt sich Größe und Platz in `%LOCALAPPDATA%\DeskPulse-Probe`. Der Or
 
 ### Ohne Exchange
 
-Unter „Einstellungen“, „Zugänge“, „Mailserver“ stehen Server, Name und Passwort. Die App prüft sie, legt sie in die Anmeldeinformationsverwaltung von Windows und startet einmal neu. Ab dann kommt das Postfach von dort, „Trennen“ stellt Exchange wieder ein. Beim Wechsel löscht sie, was vom anderen Postfach auf dem PC lag.
+Unter „Einstellungen“, „Zugänge“, „Mailserver“ stehen Mailadresse, Passwort, der eigene Name und der Server. Bei iCloud, GMX und WEB.DE kennt die App den Server. Sonst fragt sie einmal nach JMAP, dann nach IMAP, und merkt sich, was ging (`finden.rs`). Die App prüft sie, legt sie in die Anmeldeinformationsverwaltung von Windows und startet einmal neu. Ab dann kommt das Postfach von dort, „Trennen“ stellt Exchange wieder ein. Beim Wechsel löscht sie, was vom anderen Postfach auf dem PC lag.
 
-- Geprüft ist es nur mit **Stalwart 1.3.2**. Andere Server müssen JMAP können, für Aufgaben auch CalDAV. Was einer nicht kann, sagt die App an der Stelle.
+- Geprüft ist es nur mit **Stalwart 1.3.2**. Mit JMAP gehen auch Kalender, Räume und Kontakte, für Aufgaben braucht es CalDAV. Über IMAP gibt es nur Mails. Was einer nicht kann, sagt die App an der Stelle.
+- IMAP: Die Kennung einer Mail ist Stand des Ordners, Nummer und Ordnername. Die Verbindung ist immer verschlüsselt, ohne geht es nur zum Testserver. Kann der Server Gelöschtes nur im Ganzen leeren (ohne UIDPLUS), markiert die App nur und zeigt die Mail nicht mehr.
 - Regeln, gesperrte Absender, Abwesenheit und Kategorien stehen zusammen in einem Sieve-Skript „deskpulse“ auf dem Server. Läuft dort schon ein eigenes Skript, schaltet die App es nicht ab und sagt das.
 - Fahnen mit Datum, Kategorien und geplante Mails merkt sich der Server als Schlagwörter mit `dp-`. Andere Programme zeigen sie nicht oder nur als Wort.
 - Antworten und Weiterleiten baut hier die App zusammen, nicht der Server. Gelöschte Termine sind gleich weg, einen Papierkorb für sie gibt es nicht.

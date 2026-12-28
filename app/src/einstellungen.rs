@@ -23,7 +23,7 @@ use deskpulse_kern::{
 };
 use deskpulse_kern::{sprache::Wahl as Sprache, t, tf};
 use deskpulse_konto::{
-    Erg, Fehler, Geteilt, jmap,
+    Erg, Fehler, Geteilt, finden, imap,
     lager::Zustand,
     mehrere,
     netz::{Adresse, Geheim},
@@ -109,6 +109,8 @@ struct Formular {
     /// Fehlt bei Zammad.
     name: Option<Entity<InputState>>,
     geheim: Entity<InputState>,
+    /// Nur beim Mailserver: So steht man bei anderen als Absender.
+    anzeige: Option<Entity<InputState>>,
     schritt: Schritt,
     fehler: Option<String>,
     hilfe: bool,
@@ -214,7 +216,7 @@ fn name_von(d: Dienst) -> &'static str {
 /// So heißen Adresse, Name und Geheimnis im Formular.
 fn felder_von(d: Dienst) -> [&'static str; 3] {
     match d {
-        Dienst::Mailserver => ["Server", t!("Name"), t!("Passwort")],
+        Dienst::Mailserver => [t!("Server (bei iCloud, GMX und WEB.DE leer lassen)"), t!("Mailadresse"), t!("Passwort")],
         Dienst::Zammad => [t!("Adresse"), "", "Token"],
         Dienst::Proxmox => [t!("Adresse"), t!("Name des Tokens"), t!("Geheimnis")],
         Dienst::Fern | Dienst::Postfach => [t!("Adresse"), t!("Benutzer"), t!("Passwort")],
@@ -239,12 +241,23 @@ fn pruefen(z: &Zugang, echt: bool) -> Erg<String> {
         return if z.adresse.contains("falsch") { Err(Fehler::Anmeldung) } else { Ok(t!("Pascal Beispiel").into()) };
     }
     match z.dienst {
-        Dienst::Mailserver => jmap::anmelden(z, windows_zone).map(|(_, ich)| ich.name),
+        Dienst::Mailserver => finden::pruefen(z, windows_zone).map(|ich| ich.name),
         Dienst::Zammad => zammad::pruefen(z),
         Dienst::Proxmox => proxmox::pruefen(z),
         // Haben hier keine Karte, gefragt wird beim Verbinden.
         Dienst::Fern | Dienst::Postfach => Ok(z.name.clone()),
     }
+}
+
+/// Probiert einen neuen Zugang aus. Zurück kommt, wer man ist, und der Zugang so, wie er zu speichern ist.
+fn einrichten(z: Zugang, echt: bool) -> Result<(String, Zugang), String> {
+    if !echt || z.dienst != Dienst::Mailserver {
+        return pruefen(&z, echt).map(|wer| (wer, z)).map_err(|f| f.text());
+    }
+    finden::einrichten(&z, windows_zone).map(|(ich, z)| (ich.name, z)).map_err(|f| match f {
+        Fehler::Anmeldung => format!("{} {}", f.text(), imap::hinweis(&z.adresse)).trim_end().into(),
+        f => f.text(),
+    })
 }
 
 /// Der Fingerabdruck, wenn Windows das Zertifikat des Servers nicht kennt und ihn noch niemand bestätigt
@@ -787,7 +800,9 @@ impl EinstellungsSeite {
             feld::mit_menue(&mut e, cx);
             e
         });
-        let felder = [Some(&adresse), name.as_ref(), Some(&geheim)];
+        let anzeige =
+            (dienst == Dienst::Mailserver).then(|| eingabe(t!("Dein Name, so sehen ihn andere"), "", "Jana Weber", window, cx));
+        let felder = [Some(&adresse), name.as_ref(), Some(&geheim), anzeige.as_ref()];
         let abos = felder
             .into_iter()
             .flatten()
@@ -804,9 +819,18 @@ impl EinstellungsSeite {
                 })
             })
             .collect();
-        adresse.update(cx, |e, cx| e.focus(window, cx));
-        self.karten[k].formular =
-            Some(Formular { adresse, name, geheim, schritt: Schritt::Eingeben, fehler: None, hilfe: false, _abos: abos });
+        let erstes = name.as_ref().filter(|_| dienst == Dienst::Mailserver).unwrap_or(&adresse);
+        erstes.update(cx, |e, cx| e.focus(window, cx));
+        self.karten[k].formular = Some(Formular {
+            adresse,
+            name,
+            geheim,
+            anzeige,
+            schritt: Schritt::Eingeben,
+            fehler: None,
+            hilfe: false,
+            _abos: abos,
+        });
         cx.notify();
     }
 
@@ -821,18 +845,24 @@ impl EinstellungsSeite {
         let dienst = self.karten[k].dienst;
         let f = self.karten[k].formular.as_ref().ok_or("")?;
         let text = |e: &Entity<InputState>| e.read(cx).value().trim().to_string();
-        if text(&f.adresse).is_empty() {
+        let name = f.name.as_ref().map(text).unwrap_or_default();
+        if dienst == Dienst::Mailserver && name.is_empty() {
+            return Err(t!("Trag deine Mailadresse ein.").into());
+        }
+        let mut adresse = text(&f.adresse);
+        if dienst == Dienst::Mailserver && adresse.is_empty() {
+            // Der Teil hinter dem @ führt meist zum Server.
+            adresse = name.rsplit_once('@').map_or(String::new(), |(_, d)| d.into());
+        }
+        if adresse.is_empty() {
             return Err(t!("Trag die Adresse ein.").into());
         }
-        let adresse = adresse_ordnen(&text(&f.adresse), (dienst == Dienst::Proxmox).then_some(8006));
+        let adresse = adresse.strip_prefix("imap://").or(adresse.strip_prefix("imaps://")).unwrap_or(&adresse);
+        let adresse = adresse_ordnen(adresse, (dienst == Dienst::Proxmox).then_some(8006));
         Adresse::lesen(&adresse).map_err(|e| match e {
             Fehler::Unsicher(_) => t!("Die Adresse muss mit https beginnen, sonst ginge der Zugang offen durchs Netz.").into(),
             _ => t!("Die Adresse stimmt nicht. Schreib sie so wie oben im Browser.").to_string(),
         })?;
-        let name = f.name.as_ref().map(text).unwrap_or_default();
-        if dienst == Dienst::Mailserver && name.is_empty() {
-            return Err(t!("Trag deinen Namen auf dem Server ein, meist ist das deine Mailadresse.").into());
-        }
         if dienst == Dienst::Proxmox
             && !name.split_once('@').is_some_and(|(vorn, rest)| {
                 !vorn.is_empty() && rest.split_once('!').is_some_and(|(a, b)| !a.is_empty() && !b.is_empty())
@@ -849,6 +879,8 @@ impl EinstellungsSeite {
         if geheim.leer() {
             return Err(tf!("Trag das {} ein.", felder_von(dienst)[2]));
         }
+        let anzeige = f.anzeige.as_ref().map(text).unwrap_or_default().replace(['<', '>'], "");
+        let name = if anzeige.is_empty() { name } else { format!("{anzeige} <{name}>") };
         Ok(Zugang { dienst, adresse, name, geheim })
     }
 
@@ -902,19 +934,24 @@ impl EinstellungsSeite {
 
     /// Erst prüfen, dann speichern. `abdruck` hat gerade jemand bestätigt, ohne ihn ginge das Token nicht hinaus.
     fn anmelden(&mut self, k: usize, zugang: Zugang, abdruck: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        let (echt, z) = (self.echt, zugang.clone());
+        let echt = self.echt;
         let warten = im_faden(move || {
             if let Some(a) = abdruck.filter(|_| echt) {
-                proxmox::bestaetigen(&z.adresse, &a)?;
+                proxmox::bestaetigen(&zugang.adresse, &a).map_err(|f| f.text())?;
             }
-            pruefen(&z, echt)
+            einrichten(zugang, echt)
         });
         let lauf = cx.spawn_in(window, async move |this, cx| {
             let Ok(r) = warten.await else { return };
             let _ = this.update_in(cx, |this, window, cx| {
-                match r.and_then(|wer| if this.echt { tresor::sichern(&zugang).map(|()| wer) } else { Ok(wer) }) {
-                    Ok(wer) => this.verbunden(k, zugang, wer, window, cx),
-                    Err(e) => this.formular_fehler(k, e.text(), cx),
+                match r.and_then(|(wer, z)| {
+                    if this.echt {
+                        tresor::sichern(&z).map_err(|f| f.text())?;
+                    }
+                    Ok((wer, z))
+                }) {
+                    Ok((wer, z)) => this.verbunden(k, z, wer, window, cx),
+                    Err(grund) => this.formular_fehler(k, grund, cx),
                 }
             });
         });
@@ -1030,7 +1067,9 @@ impl EinstellungsSeite {
         let (id, zweck) = match karte_.dienst {
             Dienst::Mailserver => (
                 "mailserver",
-                t!("Dein Postfach ohne Exchange, zum Beispiel auf Stalwart. Mit Kalender, Räumen, Aufgaben und Kontakten."),
+                t!(
+                    "Dein Postfach ohne Exchange: iCloud, GMX, WEB.DE oder ein eigener Server. Kann der Server JMAP, kommen Kalender, Räume, Aufgaben und Kontakte dazu, sonst nur Mails."
+                ),
             ),
             Dienst::Zammad => ("zammad", t!("Deine Tickets, hier und auf der Startseite.")),
             Dienst::Proxmox => ("proxmox", t!("Deine Server, VMs und Backups.")),
@@ -1073,7 +1112,7 @@ impl EinstellungsSeite {
 
     fn eintrag(&self, k: usize, i: usize, e: &Eintrag, s: Stil, cx: &mut Context<Self>) -> AnyElement {
         let id = |was: &'static str| (was, k * 100 + i);
-        let host = e.adresse.trim_start_matches("https://").to_string();
+        let host = e.adresse.trim_start_matches("https://").trim_start_matches(finden::IMAP).to_string();
         let (text, farbe) = match (&e.prueft, &e.stand) {
             (Some(_), _) => (t!("Ich prüfe den Zugang.").to_string(), s.soft),
             (_, None) => (t!("Zugang gespeichert.").into(), s.soft),
@@ -1198,10 +1237,10 @@ impl EinstellungsSeite {
         let prueft = matches!(f.schritt, Schritt::Prueft(_));
         let schritte: &[&str] = match dienst {
             Dienst::Mailserver => &[
-                t!("Adresse: dieselbe wie im Browser, wenn du dort deine Mails liest."),
-                t!("Name: meist deine ganze Mailadresse."),
-                t!("Fragt der Server im Browser nach einem Code, leg dort ein App-Passwort an und füg es hier ein."),
-                t!("Der Server muss JMAP können. Weißt du es nicht, frag deine IT."),
+                t!("Bei iCloud brauchst du ein App-Passwort. Du legst es auf account.apple.com an."),
+                t!("Bei GMX und WEB.DE musst du IMAP erst erlauben, in den Einstellungen deines Postfachs im Browser."),
+                t!("Bei anderen: der Server, den dein Anbieter für IMAP nennt, oft imap. und dann seine Adresse."),
+                t!("Fragt dein Anbieter im Browser nach einem Code, leg dort ein App-Passwort an und füg es hier ein."),
             ],
             Dienst::Zammad => &[
                 t!("In Zammad unten links auf dein Bild klicken, dann „Profil“ und „Token-Zugriff“."),
@@ -1222,9 +1261,12 @@ impl EinstellungsSeite {
             .flex()
             .flex_col()
             .gap(px(ABSTAND_M))
-            .child(Self::feld(adresse, &f.adresse, s, window, cx))
+            .when(dienst != Dienst::Mailserver, |d| d.child(Self::feld(adresse, &f.adresse, s, window, cx)))
             .children(f.name.as_ref().map(|n| Self::feld(name, n, s, window, cx)))
             .child(Self::feld(geheim, &f.geheim, s, window, cx))
+            // Wer Adresse und Passwort hat, braucht den Rest oft nicht.
+            .children(f.anzeige.as_ref().map(|n| Self::feld(t!("Dein Name, so sehen ihn andere"), n, s, window, cx)))
+            .when(dienst == Dienst::Mailserver, |d| d.child(Self::feld(adresse, &f.adresse, s, window, cx)))
             .child(satz(
                 "zugang-wohin",
                 if self.echt {

@@ -212,7 +212,7 @@ fn abhaken(ics: &str, fertig: bool, jetzt: Zeit, zone: Zone) -> Erg<String> {
 }
 
 /// Text in einer Kopfzeile. Umlaute darf eine Mail dort nur verpackt tragen.
-fn kopftext(t: &str) -> String {
+pub(crate) fn kopftext(t: &str) -> String {
     let t: String = t.chars().filter(|c| !c.is_control()).collect();
     if t.is_ascii() && t.len() < 900 {
         return t;
@@ -227,7 +227,7 @@ fn kopftext(t: &str) -> String {
     stuecke.iter().map(|s| format!("=?utf-8?B?{}?=", BASE64_STANDARD.encode(s))).collect::<Vec<_>>().join("\r\n ")
 }
 
-fn verpackt(t: &str) -> String {
+pub(crate) fn verpackt(t: &str) -> String {
     let b = BASE64_STANDARD.encode(t);
     b.as_bytes().chunks(76).map(|z| String::from_utf8_lossy(z) + "\r\n").collect()
 }

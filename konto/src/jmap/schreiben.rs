@@ -24,7 +24,7 @@ pub(super) fn um_lesen(t: &str, zone: Zone) -> Option<Zeit> {
 }
 
 /// Die Art einer Datei nach ihrer Endung. Manche Programme öffnen sie nur damit richtig.
-fn dateiart(name: &str) -> &'static str {
+pub(crate) fn dateiart(name: &str) -> &'static str {
     let endung = name.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_lowercase());
     match endung.as_str() {
         "png" => "image/png",
@@ -50,14 +50,14 @@ fn dateiart(name: &str) -> &'static str {
 }
 
 /// Setzt den neuen Text oben in die alte Mail. So bleibt deren Gestaltung, wie sie ist.
-fn darueber(neu: &str, alt: &str) -> String {
+pub(crate) fn darueber(neu: &str, alt: &str) -> String {
     let i = alt.to_ascii_lowercase().find("<body").and_then(|i| Some(i + alt[i..].find('>')? + 1));
     let i = i.unwrap_or(0);
     format!("{}{neu}{}", &alt[..i], &alt[i..])
 }
 
 /// Was über der alten Mail steht, wie in Outlook.
-fn vorspann(m: &Value, zone: Zone) -> String {
+pub(crate) fn vorspann(m: &Value, zone: Zone) -> String {
     let wer = |v: &Value| -> String {
         let je = |w: Wer| if w.name.is_empty() { w.adresse } else { format!("{} <{}>", w.name, w.adresse) };
         leute(v).into_iter().map(je).collect::<Vec<_>>().join("; ")
@@ -80,6 +80,7 @@ fn vorspann(m: &Value, zone: Zone) -> String {
 /// Die Mail, auf die geantwortet wird.
 #[derive(Default)]
 struct Alte {
+    vorspann: String,
     html: String,
     /// Bilder im Text und beim Weiterleiten auch die Dateien.
     teile: Vec<Value>,
@@ -170,7 +171,7 @@ impl Jmap {
                 faden.insert("inReplyTo".into(), json!([nr]));
             }
         }
-        Ok(Alte { html: vorspann(m, self.zone) + &text_, teile, faden })
+        Ok(Alte { vorspann: vorspann(m, self.zone), html: text_, teile, faden })
     }
 
     pub(super) fn hinaus(&mut self, a: &Ausgang, senden: bool) -> Erg<()> {
@@ -198,7 +199,7 @@ impl Jmap {
             });
         }
         teile.extend(alte.teile);
-        let ganz = if alte.html.is_empty() { neu } else { darueber(&neu, &alte.html) };
+        let ganz = darueber(&(neu + &alte.vorspann), &alte.html);
         let spaeter = a.spaeter.filter(|z| *z > jetzt(self.zone));
         let entwuerfe = self.rolle(&konto, "drafts")?;
         let von = match &a.absender {

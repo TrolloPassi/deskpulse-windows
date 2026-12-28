@@ -2,11 +2,11 @@
 //! Der Teil für Kalender ist noch ein Entwurf und kann sich bis zum Ende ändern.
 //! Regeln und Abwesenheit laufen als Sieve auf dem Server, Aufgaben liegen über CalDAV im Kalender.
 
-mod dav;
+pub(crate) mod dav;
 mod kalender;
 mod regeln;
 mod sachen;
-mod schreiben;
+pub(crate) mod schreiben;
 
 use crate::{
     Abwesend, Aufgabe, AufgabeTat, Ausgang, Brief, Eintrag, Erg, Fehler, Geteilt, Kontakt, KontaktTat, Kopf, Meldung, Ordner,
@@ -146,21 +146,21 @@ fn hier(ziel: &Adresse, url: &str) -> Erg<String> {
 
 /// Kategorien, Tage und Zeiten stehen als Schlagwort an der Mail. Andere Programme lassen sie in Ruhe.
 const KATEGORIE: &str = "dp-kat-";
-const BIS: &str = "dp-bis-";
-const ERLEDIGT: &str = "dp-erledigt";
+pub(crate) const BIS: &str = "dp-bis-";
+pub(crate) const ERLEDIGT: &str = "dp-erledigt";
 /// Der Server hält sie bis zur gewählten Zeit fest.
 const GEPLANT: &str = "dp-geplant";
 const UM: &str = "dp-um-";
 
 /// Schlagwörter dürfen nur einfache Zeichen haben, und groß und klein ist dort dasselbe.
-fn als_wort(name: &str) -> String {
+pub(crate) fn als_wort(name: &str) -> String {
     let je = |b: u8| {
         if b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' { (b as char).to_string() } else { format!("_{b:02x}") }
     };
     KATEGORIE.to_string() + &name.bytes().map(je).collect::<String>()
 }
 
-fn aus_wort(wort: &str) -> Option<String> {
+pub(crate) fn aus_wort(wort: &str) -> Option<String> {
     let mut rest = wort.strip_prefix(KATEGORIE)?.as_bytes();
     let mut aus = vec![];
     while let Some((b, r)) = rest.split_first() {

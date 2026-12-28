@@ -1,9 +1,11 @@
 //! Findet Postfach und Server von selbst (Autodiscover), wie Outlook im Firmennetz.
 
 use crate::{
-    Erg, Fehler, Geteilt,
+    Erg, Fehler, Geteilt, Server,
     ews::Ews,
+    imap, jmap,
     netz::{Adresse, Anmeldung, Frage, Leitung, WinHttp},
+    tresor::Zugang,
     verzeichnis::{Ich, Verzeichnis},
     xml::{Knoten, sicher},
     zeit::Zone,
@@ -37,6 +39,64 @@ pub fn exchange(zone: Zone) -> Erg<(Ews, Ich)> {
         }
     }
     Err(grund)
+}
+
+/// So steht in der Adresse eines Zugangs, dass er über IMAP geht. Ohne geht er über JMAP.
+pub const IMAP: &str = "imap://";
+
+/// Das Postfach zu einem gespeicherten Zugang. Hier wird nichts mehr geraten: Mit der anderen Sprache hätte jede Mail
+/// eine andere Kennung.
+pub fn postfach(z: &Zugang, zone: Zone) -> Erg<(Box<dyn Server>, Ich)> {
+    if z.adresse.starts_with(IMAP) {
+        let (s, ich) = imap::anmelden(z, zone)?;
+        return Ok((Box::new(s), ich));
+    }
+    let (s, ich) = jmap::anmelden(&fuer_jmap(z), zone)?;
+    Ok((Box::new(s), ich))
+}
+
+fn fuer_jmap(z: &Zugang) -> Zugang {
+    Zugang { name: imap::name_und_anmeldung(&z.name).1.into(), ..z.clone() }
+}
+
+/// Geht der gespeicherte Zugang noch, auch zum Senden?
+pub fn pruefen(z: &Zugang, zone: Zone) -> Erg<Ich> {
+    if z.adresse.starts_with(IMAP) { imap::pruefen(z, zone) } else { jmap::anmelden(&fuer_jmap(z), zone).map(|(_, ich)| ich) }
+}
+
+/// Probiert einen neuen Zugang aus. Zurück kommt er so, wie er zu speichern ist.
+pub fn einrichten(z: &Zugang, zone: Zone) -> Erg<(Ich, Zugang)> {
+    einrichten_mit(z, |z| pruefen(z, zone))
+}
+
+fn einrichten_mit(z: &Zugang, mut versuch: impl FnMut(&Zugang) -> Erg<Ich>) -> Erg<(Ich, Zugang)> {
+    let host = z.adresse.trim_start_matches("https://").trim_start_matches(IMAP).trim_end_matches('/');
+    let mut mit = |adresse: String| {
+        let z = Zugang { adresse, ..z.clone() };
+        versuch(&z).map(|ich| (ich, z))
+    };
+    // Bei großen Anbietern ist der Weg bekannt. Dort muss das Passwort nirgends sonst hin.
+    if imap::meint_imap(host) {
+        let host = imap::anbieter(host).map_or(host.into(), |w| w.hin.host);
+        return mit(format!("{IMAP}{host}"));
+    }
+    let weiter = |f: &Fehler| !matches!(f, Fehler::Anmeldung | Fehler::Unsicher(_));
+    let erster = match mit(z.adresse.clone()) {
+        Err(f) if weiter(&f) => f,
+        r => return r,
+    };
+    // Steht nur der Teil hinter dem @ da, heißt der Mailserver meist etwas anders.
+    let domaene = imap::name_und_anmeldung(&z.name).1.rsplit_once('@').is_some_and(|(_, d)| d.eq_ignore_ascii_case(host));
+    let namen = if domaene { vec![format!("imap.{host}"), format!("mail.{host}"), host.into()] } else { vec![host.into()] };
+    let mut grund = None;
+    for n in namen {
+        match mit(format!("{IMAP}{n}")) {
+            Err(f @ Fehler::Netz(_)) => grund = grund.or(Some(f)),
+            r => return r,
+        }
+    }
+    // War der Server über JMAP da, sagt dessen Antwort nichts über IMAP. Dann zählt der letzte Grund.
+    Err(grund.unwrap_or(erster))
 }
 
 /// Der erste Weg, der hineinführt. Sonst der Grund vom ersten.
@@ -95,6 +155,38 @@ fn fragen(l: &mut dyn Leitung, pfad: &str, adresse: &str) -> Erg<(String, Vec<Ge
 mod tests {
     use super::*;
     use crate::netz::probe::Band;
+
+    #[test]
+    fn neuer_zugang() {
+        let z = |adresse: &str| Zugang {
+            dienst: crate::tresor::Dienst::Mailserver,
+            adresse: adresse.into(),
+            name: "Jana Weber <jana@firma.example>".into(),
+            geheim: crate::netz::Geheim::neu(vec![]),
+        };
+        let lauf = |adresse: &str, antwort: &dyn Fn(&str) -> Option<Fehler>| {
+            let mut gefragt = vec![];
+            let r = einrichten_mit(&z(adresse), |z| {
+                gefragt.push(z.adresse.clone());
+                antwort(&z.adresse).map_or(Ok(Ich { name: String::new(), adresse: String::new() }), Err)
+            });
+            (r.map(|(_, z)| z.adresse), gefragt)
+        };
+        let netz = || Some(Fehler::Netz("weg".into()));
+        // Bekannte Anbieter bekommen das Passwort nur an ihren Mailserver.
+        assert_eq!(lauf("https://gmx.de", &|_| None), (Ok("imap://imap.gmx.net".into()), vec!["imap://imap.gmx.net".into()]));
+        assert_eq!(lauf("https://imap.a.example:993", &|_| None).0, Ok("imap://imap.a.example:993".into()));
+        assert_eq!(lauf("https://post.a.example", &|_| None).0, Ok("https://post.a.example".into()));
+        let ohne_jmap = |a: &str| if a.starts_with("https") { Some(Fehler::Fehlt("kein JMAP".into())) } else { None };
+        assert_eq!(lauf("https://post.a.example", &ohne_jmap).0, Ok("imap://post.a.example".into()));
+        // Nur bei der eigenen Domäne rät die App weiter.
+        let nur_mail = |a: &str| if a == "imap://mail.firma.example" { None } else { netz() };
+        assert_eq!(lauf("https://firma.example", &nur_mail).0, Ok("imap://mail.firma.example".into()));
+        assert_eq!(lauf("https://a.example", &nur_mail).1.len(), 2);
+        // Ein falsches Passwort probiert sie nicht zweimal, sonst sperrt der Server noch das Konto.
+        let (r, gefragt) = lauf("https://firma.example", &|_| Some(Fehler::Anmeldung));
+        assert_eq!((r, gefragt.len()), (Err(Fehler::Anmeldung), 1));
+    }
 
     #[test]
     fn zweiter_weg_nur_wenn_noetig() {
