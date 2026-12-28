@@ -557,6 +557,11 @@ fn einrichten(
                     COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE,
                 ];
                 if weg.contains(&art) {
+                    let (mut grund, mut code) = (COREWEBVIEW2_PROCESS_FAILED_REASON::default(), 0);
+                    if let Ok(a) = a.cast::<ICoreWebView2ProcessFailedEventArgs2>() {
+                        let _ = a.Reason(&mut grund).and_then(|()| a.ExitCode(&mut code));
+                    }
+                    crate::mess::zeile(format!("WebView2 weg: Art {}, Grund {}, Code {code:#x}", art.0, grund.0));
                     let _ = m.unbounded_send(Meldung::Weg);
                 }
                 Ok(())

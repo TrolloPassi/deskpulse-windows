@@ -1519,6 +1519,42 @@ impl KalenderSeite {
         self.tun_senden(tun, cx);
     }
 
+    /// Was der virtuelle Nutzer hier gezielt tut. Nur, wofür gerade auch ein Knopf dasteht.
+    pub fn griff(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let gewaehlt = [Umfang::Dieser, Umfang::Alle][n % 2];
+        if self.formular.is_some() {
+            return if n.is_multiple_of(3) { self.aendern(gewaehlt, cx) } else { self.sichern(cx) };
+        }
+        let Some((o, d)) = self.offen.as_ref().and_then(|o| Some((o, o.details.as_ref()?.as_ref().ok()?))) else {
+            let heute = self.heute();
+            let eigene: Vec<usize> = (-7..14).flat_map(|d| self.buch.eigene(heute + d)).map(|t| t.id).collect();
+            return match eigene.get(n % eigene.len().max(1)) {
+                Some(id) => self.oeffnen(*id, [Gleich::Ansehen, Gleich::Bearbeiten, Gleich::Loeschen][n / 7 % 3], window, cx),
+                None => self.gehe_zu(heute, cx),
+            };
+        };
+        let fremd = self.buch.nur_ansehen(&o.termin);
+        if o.laeuft || fremd {
+            self.schliessen(window, cx);
+        } else if let Some(f) = o.frage.clone() {
+            self.geklaert(f, if d.in_serie { gewaehlt } else { Umfang::Dieser }, cx);
+        } else if o.weiter.is_some() {
+            self.weiter_senden(cx);
+        } else if !d.ich_leite && !d.abgesagt {
+            match n % 5 {
+                3 => self.vorschlagen(window, cx),
+                4 => self.weiterleiten(window, cx),
+                n => self.antworten([Zusage::Ja, Zusage::Vorbehalt, Zusage::Nein][n], cx),
+            }
+        } else if n.is_multiple_of(4) && !d.abgesagt {
+            self.weiterleiten(window, cx);
+        } else if d.ich_leite && d.darf_aendern {
+            self.bearbeiten(window, cx);
+        } else if d.darf_loeschen {
+            self.nachfragen(Nachfrage::Loeschen, cx);
+        }
+    }
+
     fn nachfrage(&self, n: &Nachfrage, e: &Details, s: Stil, cx: &mut Context<Self>) -> Stateful<Div> {
         let p = &e.plan;
         let post = !p.gaeste.is_empty();

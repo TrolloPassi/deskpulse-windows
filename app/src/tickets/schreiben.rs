@@ -960,6 +960,51 @@ impl TicketSeite {
         cx.notify();
     }
 
+    /// Was der virtuelle Nutzer hier gezielt tut. Nur, wofür gerade auch ein Knopf dasteht.
+    pub fn griff(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(f) = &self.formular {
+            if !f.fragt && !f.sendet {
+                let (suche, titel, text) = (f.suche.clone(), f.titel.clone(), f.text.clone());
+                suche.update(cx, |e, cx| e.set_value("jana@firma.example", window, cx));
+                titel.update(cx, |e, cx| e.set_value("Drucker druckt nicht", window, cx));
+                text.update(cx, |e, cx| e.set_value("Seit heute früh.", window, cx));
+            }
+            return self.anlegen(f.fragt, window, cx);
+        }
+        if let Some(x) = &self.schreiben {
+            if !x.fragt && !x.sendet {
+                x.text.clone().update(cx, |e, cx| e.set_value("Danke, schau ich mir an.", window, cx));
+            }
+            return self.abschicken(x.fragt, window, cx);
+        }
+        let Some(o) = &self.offen else {
+            return match self.liste.get(n % self.liste.len().max(1)).map(|t| t.id) {
+                Some(id) => self.oeffnen(id, window, cx),
+                None => self.machen(Machen::Neu, window, cx),
+            };
+        };
+        if matches!(o.blatt, Some(ticket::Blatt::Titel(_) | ticket::Blatt::Zeit(..) | ticket::Blatt::Warten { .. })) {
+            return self.blatt_fertig(window, cx);
+        }
+        let datei = o.erste_datei();
+        let m = match (n % 14, datei) {
+            (i @ 0..=3, _) => Machen::Schreiben(Weg::ALLE[i]),
+            (4 | 5, Some((a, d))) => Machen::DateiOeffnen(a, d),
+            (4..=6, _) => Machen::Neu,
+            (7, _) => Machen::Titel,
+            (8, _) => Machen::Zeit,
+            (9, _) => Machen::Zusammen,
+            (10, _) => Machen::Verknuepfen,
+            (11, _) => Machen::Verlauf,
+            (12, _) => Machen::Kunde,
+            _ => match self.tisch.status.get(n % self.tisch.status.len().max(1)) {
+                Some(s) => Machen::Status(o.ticket.id, s.id),
+                None => return,
+            },
+        };
+        self.machen(m, window, cx);
+    }
+
     fn anlegen(&mut self, bestaetigt: bool, window: &mut Window, cx: &mut Context<Self>) {
         let liest = self.formular.as_ref().is_some_and(|f| self.liest.contains(&Ziel::Formular(f.text.entity_id())));
         let Some(f) = self.formular.as_mut().filter(|f| !f.sendet) else { return };

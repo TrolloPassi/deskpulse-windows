@@ -96,6 +96,10 @@ pub(super) struct Offen {
 }
 
 impl Offen {
+    pub(super) fn erste_datei(&self) -> Option<(u64, zammad::Datei)> {
+        self.artikel.iter().flatten().find_map(|k| Some((k.a.id, k.a.dateien.first()?.clone())))
+    }
+
     /// Was gerade gewählt wurde, aber noch unterwegs ist.
     fn wunsch<T>(&self, f: impl Fn(&Tat) -> Option<T>) -> Option<T> {
         self.laeuft.iter().rev().find_map(|(t, _)| f(t))
@@ -361,7 +365,7 @@ impl TicketSeite {
         self.blatt_setzen(Blatt::Warten { status, tag, uhrzeit, fehler: None });
     }
 
-    fn blatt_fertig(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn blatt_fertig(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.offen_id() else { return };
         let lesen = |e: &Entity<InputState>| e.read(cx).value().trim().to_string();
         let tat = match self.offen.as_mut().and_then(|o| o.blatt.as_mut()) {

@@ -192,7 +192,7 @@ pub fn starten(start: u64, schritte: usize, fenster: Entity<Fenster>, window: &m
                         geplant = n.vorhaben(window);
                         geplant.pop().unwrap_or(Tat::Taste("escape".into()))
                     });
-                    n.tun(i, tat, window, cx);
+                    n.tun(i, tat, &fenster, window, cx);
                     fenster.read(cx).stimmt(cx)
                 });
                 match ging {
@@ -241,6 +241,9 @@ enum Tat {
     Rollen(Point<Pixels>, f32),
     Fenster(f32, f32),
     Datei(Point<Pixels>),
+    /// Gezielt etwas, das mit blindem Klicken fast nie gelingt.
+    Griff(usize),
+    Warten,
 }
 
 struct Nutzer {
@@ -306,7 +309,19 @@ impl Nutzer {
             }
             64..=70 => vec![Tat::Rollen(self.ort(window), self.z.bis(2000) as f32 - 1000.)],
             71..=72 => vec![Tat::Datei(self.ort(window))],
-            73..=77 => self.tippen(self.z.clone().eins(&WORTE)),
+            73..=74 => self.tippen(self.z.clone().eins(&WORTE)),
+            75..=77 => {
+                // Dazwischen antwortet der Server.
+                let mut l = vec![];
+                for _ in 0..3 + self.z.bis(5) {
+                    l.push(Tat::Griff(self.z.bis(1000)));
+                    if self.z.prozent(40) {
+                        l.extend([Tat::Taste("down".into()), Tat::Taste("enter".into())]);
+                    }
+                    l.extend((0..self.z.bis(30)).map(|_| Tat::Warten));
+                }
+                l
+            }
             78 => {
                 let (b, h) = *self.z.eins(&[(480., 420.), (800., 600.), (1000., 700.), (1366., 728.), (1920., 1040.)]);
                 vec![Tat::Fenster(b, h)]
@@ -334,7 +349,7 @@ impl Nutzer {
         l
     }
 
-    fn tun(&mut self, i: usize, tat: Tat, window: &mut Window, cx: &mut App) {
+    fn tun(&mut self, i: usize, tat: Tat, fenster: &Entity<Fenster>, window: &mut Window, cx: &mut App) {
         let was = format!("{i} {tat:?}");
         mess::zeile(was.clone());
         merken(was.clone());
@@ -393,6 +408,8 @@ impl Nutzer {
                     window.dispatch_event(PlatformInput::FileDrop(tat), cx);
                 }
             }
+            Tat::Griff(n) => fenster.update(cx, |f, cx| f.griff(n, window, cx)),
+            Tat::Warten => {}
             Tat::Fenster(b, h) => window.resize(size(px(b), px(h))),
         }
         let dauer = beginn.elapsed();

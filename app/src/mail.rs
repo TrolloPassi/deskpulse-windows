@@ -4083,6 +4083,25 @@ impl MailSeite {
         self.draht.is_some() && self.postfach.ordner(i).is_some_and(|o| o.art == Ablage::Eigen)
     }
 
+    /// Was der virtuelle Nutzer hier gezielt tut. Nur, wofür gerade auch ein Knopf dasteht.
+    pub fn griff(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let eigen: Vec<usize> = (0..self.postfach.alle_ordner().len()).filter(|i| self.ordner_eigen(*i)).collect();
+        let ordner = eigen.get(n / 8 % eigen.len().max(1)).copied();
+        let (anhaenge, einladung) = self.postfach.offene().map_or((0, false), |m| (m.anhaenge.len(), m.einladung.is_some()));
+        let tun = match (n % 8, ordner) {
+            (0, Some(i)) => Tun::OrdnerUmbenennen(Ast::Ordner(i)),
+            (1, Some(i)) => Tun::OrdnerLoeschen(i),
+            (2, Some(i)) => Tun::OrdnerLeeren(i),
+            (3 | 4, _) if anhaenge > 0 => Tun::AnhangOeffnen(n / 8 % anhaenge),
+            (5, _) if anhaenge > 0 => Tun::AnhangSpeichern(n / 8 % anhaenge),
+            (_, _) if einladung => Tun::Zusagen([Zusage::Ja, Zusage::Vorbehalt, Zusage::Nein][n / 8 % 3]),
+            (6, _) => Tun::KategorieWahl,
+            _ if self.schreiben.is_some() => [Tun::Senden, Tun::SendeWahl][n / 8 % 2],
+            _ => return,
+        };
+        self.tun(tun, window, cx);
+    }
+
     /// Wo das Menü aufgeht, wenn es über die Tastatur kommt.
     fn neben_ordner(&self) -> Point<Pixels> {
         let rand = self.baum_rollen.bounds();

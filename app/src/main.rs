@@ -1031,6 +1031,16 @@ impl Fenster {
     }
 
     /// Was immer stimmen muss. Für den virtuellen Nutzer.
+    /// Der virtuelle Nutzer tut, was er mit blindem Klicken fast nie erreicht.
+    fn griff(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        match self.bereich {
+            1 => self.mail.update(cx, |s, cx| s.griff(n, window, cx)),
+            2 => self.kalender.update(cx, |s, cx| s.griff(n, window, cx)),
+            3 => self.tickets.update(cx, |s, cx| s.griff(n, window, cx)),
+            _ => {}
+        }
+    }
+
     fn stimmt(&self, cx: &App) -> Result<(), String> {
         self.mail.read(cx).postfach.stimmt()
     }
