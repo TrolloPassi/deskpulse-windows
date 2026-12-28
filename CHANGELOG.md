@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Mailboxes with their own user.** If a shared mailbox needs a different user name and password, Windows now asks for them, as it does with Outlook. The mailbox then works like any other: read, reply, search, new mail right away
+- If you like, Windows remembers the password, encrypted. A wrong one is only tried once, so the account doesn't get locked
+
+Known limit: mail can't be moved between two mailboxes that have different users.
+
 ## 1.2.1
 
 Only fixes, most of them for large companies.

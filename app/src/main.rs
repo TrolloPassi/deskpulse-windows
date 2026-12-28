@@ -4,6 +4,7 @@
 
 mod abwesend;
 mod angefangen;
+mod anmelden;
 mod aufgaben;
 mod datei;
 mod draussen;
@@ -47,11 +48,12 @@ use deskpulse_kern::{
 };
 use deskpulse_kern::{t, tf};
 use deskpulse_konto::{
-    Abwesend, Meldung,
+    Abwesend, Meldung, mehrere,
     termin::{self, Ergebnis},
+    tresor::Dienst,
     zeit,
 };
-use echt::{Auftrag, Draht, Nachricht, Quelle};
+use echt::{Auftrag, Draht, Fehlend, Nachricht, Quelle};
 use einstellungen::{AlsMail, EinstellungsSeite, Geaendert, NeuStarten, NeuVerbinden, Post, ZugaengeNeu};
 use feld::{Feld, FeldTun, Stelle};
 use futures::{StreamExt as _, channel::mpsc};
@@ -59,11 +61,17 @@ use gpui_kit::{base::Button, prelude::*, *};
 use kalender::{DruckAn, KalenderSeite, Kollegen, MailAn};
 use mail::{Ansicht, Bausteine, Dichte, MailSeite, Sortiert, Spalten, Stand, Tun, Unterhaltungen, ZumKalender};
 use start::{Gehe, Lage, Start};
-use std::{borrow::Cow, path::PathBuf, time::Duration};
+use std::{
+    borrow::Cow,
+    collections::{HashSet, VecDeque},
+    path::PathBuf,
+    time::Duration,
+};
 use stil::*;
 use systeme::SystemSeite;
 use teile::*;
 use tickets::TicketSeite;
+use windows::Win32::Foundation::HWND;
 
 /// Wechselt den Bereich, Strg+1 bis Strg+6.
 #[derive(Clone, PartialEq, Debug, Action)]
@@ -235,6 +243,19 @@ impl Schalter {
 /// Vergeht zwischen zwei Blicken auf die Uhr so viel Zeit, war der PC zugeklappt.
 const SCHLAF: Duration = Duration::from_secs(90);
 
+/// Postfächer, die einen eigenen Benutzer brauchen. Gefragt wird nacheinander, und wer abbricht, hat bis zum nächsten
+/// Start Ruhe.
+#[derive(Default)]
+struct Anmelden {
+    /// Fehlt, wo nichts echt ist. Dort fragt niemand.
+    fenster: Option<HWND>,
+    offen: bool,
+    warten: VecDeque<Fehlend>,
+    abgebrochen: HashSet<String>,
+    /// Es gibt einen neuen Zugang, danach verbindet sich die App neu.
+    neu: bool,
+}
+
 struct Fenster {
     bereich: usize,
     start: Entity<Start>,
@@ -266,6 +287,7 @@ struct Fenster {
     hinweise: Option<hinweis::Hinweise>,
     /// Fehlt in der Demo und wenn die Taskleiste keine Zahlen kennt.
     symbolzahl: Option<symbolzahl::Symbolzahl>,
+    anmelden: Anmelden,
     _abos: Vec<Subscription>,
     _hoeren: Task<()>,
     _echt: Option<[Task<()>; 3]>,
@@ -497,10 +519,17 @@ impl Fenster {
             }),
             cx.subscribe(&einstellungen, |this, _, ZugaengeNeu(dienst), cx| match dienst {
                 // Gilt ab dem Neustart, den bietet die Karte an.
-                deskpulse_konto::tresor::Dienst::Mailserver | deskpulse_konto::tresor::Dienst::Fern => {}
-                deskpulse_konto::tresor::Dienst::Zammad => this.tickets.update(cx, |t, cx| t.verbinden(cx)),
+                Dienst::Mailserver | Dienst::Fern | Dienst::Postfach => {}
+                Dienst::Zammad => this.tickets.update(cx, |t, cx| t.verbinden(cx)),
                 // Neu verbinden vergisst, was dort gerade läuft. Darum nur, wenn es auch darum geht.
-                deskpulse_konto::tresor::Dienst::Proxmox => this.systeme.update(cx, |s, cx| s.verbinden(cx)),
+                Dienst::Proxmox => this.systeme.update(cx, |s, cx| s.verbinden(cx)),
+            }),
+            cx.subscribe(&mail, |this, _, mail::Anmelden(a), cx| this.selbst_anmelden(a, cx)),
+            cx.subscribe(&einstellungen, |this, _, einstellungen::Anmelden(a), cx| this.selbst_anmelden(a, cx)),
+            cx.observe_window_activation(window, |this, window, cx| {
+                if window.is_window_active() {
+                    this.naechste_anmeldung(false, cx);
+                }
             }),
             cx.observe(&mail, |this, _, cx| this.symbolzahl_zeigen(cx)),
             cx.observe_window_appearance(window, |this, window, cx| this.windows_folgen(window, cx)),
@@ -548,6 +577,7 @@ impl Fenster {
             erinnert: vec![],
             hinweise,
             symbolzahl,
+            anmelden: Anmelden { fenster: system::fenster(window).filter(|_| netz), ..Anmelden::default() },
             feldmenue: None,
             feld: None,
             _abos: abos,
@@ -663,6 +693,68 @@ impl Fenster {
         }
     }
 
+    /// Jemand hat selbst auf „Anmelden“ geklickt.
+    fn selbst_anmelden(&mut self, adresse: &str, cx: &mut Context<Self>) {
+        let f = self.einstellungen.read(cx).fehlen.iter().find(|f| f.adresse.eq_ignore_ascii_case(adresse)).cloned();
+        self.anmelden.warten.retain(|w| !w.adresse.eq_ignore_ascii_case(adresse));
+        self.anmelden.warten.extend(f);
+        self.naechste_anmeldung(true, cx);
+    }
+
+    /// Fragt nach dem nächsten Postfach. Von selbst nur, wenn gerade jemand in der App ist, sonst platzt das Fenster in
+    /// eine andere Arbeit.
+    fn naechste_anmeldung(&mut self, gewollt: bool, cx: &mut Context<Self>) {
+        let a = &mut self.anmelden;
+        let Some(fenster) = a.fenster.filter(|f| !a.offen && (gewollt || system::vorne(*f))) else { return };
+        let Some((f, grund)) = a.warten.pop_front().and_then(|f| f.frage.clone().map(|g| (f, g))) else {
+            if std::mem::take(&mut a.neu) {
+                self.mail.update(cx, |m, cx| m.verbinden(cx));
+                self.start_auffrischen(cx);
+            }
+            return;
+        };
+        a.offen = true;
+        let antwort = anmelden::fragen(fenster, f.adresse.clone(), grund);
+        cx.spawn(async move |this, cx| {
+            let e = antwort.await.ok().flatten();
+            let _ = this.update(cx, |this, cx| {
+                let a = &mut this.anmelden;
+                a.offen = false;
+                match e {
+                    Some(e) => {
+                        a.abgebrochen.remove(&f.adresse);
+                        a.neu = true;
+                        // Will Windows es nicht speichern, gilt es wenigstens, bis die App zugeht.
+                        if mehrere::merken(&f.adresse, &e.name, e.geheim.clone(), e.merken).is_err() {
+                            let _ = mehrere::merken(&f.adresse, &e.name, e.geheim, false);
+                        }
+                    }
+                    None => {
+                        a.abgebrochen.insert(f.adresse);
+                    }
+                }
+                this.naechste_anmeldung(true, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Diese Postfächer gehen nicht auf. Wo ein anderer Benutzer hilft, fragt die App danach.
+    fn postfaecher_fehlen(&mut self, fehlen: Vec<Fehlend>, cx: &mut Context<Self>) {
+        let mit = fehlen.iter().filter(|f| f.frage.is_some());
+        self.anmelden.warten = mit.clone().filter(|f| !self.anmelden.abgebrochen.contains(&f.adresse)).cloned().collect();
+        let zeigen = mit.map(|f| f.adresse.clone()).collect();
+        self.mail.update(cx, |m, cx| {
+            m.zum_anmelden = zeigen;
+            cx.notify();
+        });
+        self.einstellungen.update(cx, |e, cx| {
+            e.fehlen = fehlen;
+            cx.notify();
+        });
+        self.naechste_anmeldung(false, cx);
+    }
+
     /// Etwas kam vom Server.
     fn nachricht(&mut self, n: Nachricht, cx: &mut Context<Self>) {
         n.protokollieren();
@@ -698,8 +790,7 @@ impl Fenster {
                     d.holen(Auftrag::Aufgaben(None));
                     d.holen(Auftrag::Kontakte(None));
                 }
-                self.einstellungen
-                    .update(cx, |e, _| (e.wer, e.geteilt, e.fehlen) = (Some((wer, server)), geteilt.clone(), fehlen));
+                self.einstellungen.update(cx, |e, _| (e.wer, e.geteilt) = (Some((wer, server)), geteilt.clone()));
                 mess::notiz("ordner", ordner.len());
                 mess::notiz("raeume", raeume.len());
                 let karte = self.einstellungen.read(cx).kategorien.clone();
@@ -737,6 +828,13 @@ impl Fenster {
                     k.eigene = eigene;
                     k.verbunden(buch, alle_raeume, cx);
                 });
+                self.postfaecher_fehlen(fehlen, cx);
+            }
+            Nachricht::Abgelehnt(f) => {
+                let mut alle = self.einstellungen.read(cx).fehlen.clone();
+                alle.retain(|a| a.adresse != f.adresse);
+                alle.push(f);
+                self.postfaecher_fehlen(alle, cx);
             }
             Nachricht::Getrennt(f) => {
                 self.mail.update(cx, |m, cx| m.getrennt(&f, cx));

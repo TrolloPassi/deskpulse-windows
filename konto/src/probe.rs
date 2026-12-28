@@ -30,6 +30,8 @@ use std::{
 pub static RAEUME: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 pub struct Probe {
+    /// Statt des eigenen Postfachs das mit dieser Adresse, für einen anderen Benutzer.
+    als: Option<&'static str>,
     heute: Datum,
     /// Nach einer Weile kommen eine Mail und ein Termin dazu.
     neu: Arc<AtomicBool>,
@@ -98,6 +100,7 @@ impl Probe {
         support.dazu(einfach("Bereitschaft Mia", "", z(0, 480), z(0, 720)));
         support.dazu(einfach("Bereitschaft Tom", "", z(0, 780), z(0, 1020)));
         Self {
+            als: None,
             heute,
             neu: Arc::default(),
             kalender,
@@ -131,6 +134,11 @@ impl Probe {
                 handy: String::new(),
             }],
         }
+    }
+
+    /// Als läge hier das Postfach eines anderen Benutzers.
+    pub fn als_eigenes(self, adresse: &'static str) -> Self {
+        Self { als: Some(adresse), ..self }
     }
 
     fn dazu(&self) -> usize {
@@ -424,6 +432,9 @@ impl Server for Probe {
 
     fn ordner_von(&mut self, adresse: &str) -> Erg<Vec<Ordner>> {
         warten();
+        if self.als == Some(adresse) {
+            return self.ordner();
+        }
         if adresse != "support@firma.example" {
             return Err(Fehler::Fehlt("Dieses Postfach gibt es nicht, oder es ist nicht für dich freigegeben.".into()));
         }

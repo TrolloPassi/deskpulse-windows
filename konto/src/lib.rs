@@ -11,6 +11,7 @@ pub mod finden;
 pub mod jmap;
 pub mod lager;
 pub mod launisch;
+pub mod mehrere;
 pub mod netz;
 pub mod neues;
 pub mod probe;
@@ -335,6 +336,14 @@ pub trait Server {
     fn ordner(&mut self) -> Erg<Vec<Ordner>>;
     /// Geteilte Postfächer, die der Server von sich aus nennt.
     fn geteilte(&mut self) -> Vec<Geteilt> {
+        vec![]
+    }
+    /// Ging dieses Postfach zuletzt nicht auf, und könnte ein anderer Benutzer das ändern?
+    fn anmeldung_fehlt(&self, _adresse: &str) -> Option<mehrere::Grund> {
+        None
+    }
+    /// Postfächer, deren Anmeldung der Server mittendrin nicht mehr nimmt. Jedes kommt nur einmal.
+    fn neu_abgelehnt(&mut self) -> Vec<(String, mehrere::Grund)> {
         vec![]
     }
     /// Die Ordner eines geteilten Postfachs. Ihre Mails gehen danach wie die eigenen.

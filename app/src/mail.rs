@@ -621,6 +621,8 @@ pub struct MailSeite {
     pub spalten: [Option<u32>; 2],
     /// Geteilte Postfächer aus den Einstellungen, für das nächste Verbinden.
     pub postfaecher: Vec<String>,
+    /// Diese brauchen einen eigenen Benutzer, den die App noch nicht kennt.
+    pub zum_anmelden: Vec<String>,
     /// Je Ordner, wie viel schon da ist.
     geladen: HashMap<usize, Geladen>,
     pub stand: Stand,
@@ -680,6 +682,11 @@ const ALS_ANHANG: usize = 20;
 pub struct Spalten(pub [Option<u32>; 2]);
 
 impl EventEmitter<Spalten> for MailSeite {}
+
+/// Jemand will Benutzer und Passwort für dieses Postfach eingeben.
+pub struct Anmelden(pub String);
+
+impl EventEmitter<Anmelden> for MailSeite {}
 
 /// Die Kante rechts neben Ordnerbaum (0) oder Liste (1), an der gerade jemand zieht.
 #[derive(Clone, Copy)]
@@ -806,6 +813,7 @@ impl MailSeite {
             nachgerueckt: None,
             spalten: [None; 2],
             postfaecher: vec![],
+            zum_anmelden: vec![],
             geladen: HashMap::new(),
             _abos: abos,
         };
@@ -4443,6 +4451,36 @@ impl MailSeite {
             .child(suche.w(px(if eng { 180. } else { 280. })))
     }
 
+    /// Über dem Baum, damit es auch bei hundert Ordnern niemand übersieht.
+    fn anmeldezeilen(&self, s: Stil, cx: &mut Context<Self>) -> Div {
+        div().flex().flex_col().flex_none().children(self.zum_anmelden.iter().enumerate().map(|(i, adresse)| {
+            let a = adresse.clone();
+            div()
+                .id(("zum-anmelden", i))
+                .role(Role::Button)
+                .aria_label(tf!("Bei {adresse} anmelden"; adresse))
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(6.))
+                .mb(px(ABSTAND_S))
+                .bg(s.surface)
+                .when(s.kontrast, |d| d.border_1().border_color(s.ink))
+                .p(px(ABSTAND_S))
+                .rounded(px(9.))
+                .drueber(s, |d| d.bg(s.hauch(0.10)))
+                .child(kleinzeichen(zeichen::SCHLOSS, 15.).text_color(s.alert))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().schrift(Schrift { staerke: 600., ..SCHRIFT_SECONDARY }).truncate().child(adresse.clone()))
+                        .child(div().schrift(SCHRIFT_SMALL).text_color(s.soft).child(t!("Hier klicken und anmelden"))),
+                )
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(Anmelden(a.clone()))))
+        }))
+    }
+
     fn ordnerbaum(&self, s: Stil, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let offener = self.postfach.offener();
         let im_baum = self.baum_fokus.is_focused(window);
@@ -6675,7 +6713,10 @@ impl Render for MailSeite {
                         .flex_none()
                         .pl(px(ABSTAND_M))
                         .pb(px(ABSTAND_M))
-                        .child(self.ordnerbaum(s, window, cx).w_full())
+                        .flex()
+                        .flex_col()
+                        .child(self.anmeldezeilen(s, cx))
+                        .child(self.ordnerbaum(s, window, cx).w_full().min_h_0().flex_1())
                         .when(dreispaltig, |d| d.child(self.kante(0, s, cx))),
                 )
             })

@@ -65,6 +65,12 @@ impl<S: Server> Server for Launisch<S> {
     fn geteilte(&mut self) -> Vec<Geteilt> {
         self.innen.geteilte()
     }
+    fn anmeldung_fehlt(&self, adresse: &str) -> Option<crate::mehrere::Grund> {
+        self.innen.anmeldung_fehlt(adresse)
+    }
+    fn neu_abgelehnt(&mut self) -> Vec<(String, crate::mehrere::Grund)> {
+        self.innen.neu_abgelehnt()
+    }
     fn ordner_von(&mut self, adresse: &str) -> Erg<Vec<Ordner>> {
         self.laune()?;
         self.innen.ordner_von(adresse)

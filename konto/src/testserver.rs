@@ -56,6 +56,12 @@ pub fn zugang_wie_eingegeben(name: &str, falsch: bool) -> Erg<Zugang> {
     Ok(Zugang { dienst: Dienst::Mailserver, adresse, name: ich.adresse, geheim })
 }
 
+/// Mit einem Zugang, wie ihn jemand für ein weiteres Postfach eingibt.
+pub fn mit_zugang(z: &Zugang, zone: Zone) -> Erg<Ews> {
+    let (ziel, ..) = anmelden("pascal")?;
+    Ews::mit_anmeldung(&ziel, &z.name, Anmeldung::Name(z.name.clone(), z.geheim.clone()), zone)
+}
+
 /// Legt eine fertige Mail in den Posteingang, als käme sie von draußen.
 pub fn einwerfen(name: &str, mime: &str, zone: Zone) -> Erg<()> {
     als_jmap(name, zone)?.0.einlegen(mime)

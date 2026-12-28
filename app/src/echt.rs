@@ -17,6 +17,8 @@ use deskpulse_konto::{
     finden, jmap,
     lager::{Abgleich, Lager, Zustand},
     launisch::Launisch,
+    mehrere::{self, Grund, Mehrere},
+    netz::Geheim,
     probe::Probe,
     ruhe, termin, testserver,
     tresor::{self, Dienst},
@@ -278,6 +280,15 @@ pub struct Auskunft {
     pub zeiten: Result<Vec<Zeitraum>, String>,
 }
 
+/// Ein geteiltes Postfach, das nicht aufgeht.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fehlend {
+    pub adresse: String,
+    pub warum: String,
+    /// Mit einem anderen Benutzer ginge es vielleicht.
+    pub frage: Option<Grund>,
+}
+
 pub enum Nachricht {
     /// Auf dem Server hat sich etwas getan.
     Neues(Meldung),
@@ -289,12 +300,14 @@ pub enum Nachricht {
         zahlen: Vec<(usize, usize)>,
         raeume: Vec<Raum>,
         geteilt: Vec<Geteilt>,
-        /// Geteilte Postfächer, die nicht aufgingen, mit dem Grund.
-        fehlen: Vec<(String, String)>,
+        /// Geteilte Postfächer, die nicht aufgingen.
+        fehlen: Vec<Fehlend>,
         /// Die Kategorien aus Outlook mit der Nummer ihrer Farbe.
         kategorien: Vec<(String, i32)>,
     },
     Getrennt(Fehler),
+    /// Ein Postfach mit eigenem Benutzer nimmt dessen Passwort nicht mehr.
+    Abgelehnt(Fehlend),
     /// Ab jetzt kommt alles von diesem PC: von wann es ist und warum.
     OhneNetz(Option<zeit::Zeit>, String),
     /// Beim Start: Es kommt erst einmal alles von diesem PC, die Verbindung entsteht gerade.
@@ -676,7 +689,7 @@ fn auskunft(v: &mut Verbindung, adresse: &str) -> Auskunft {
 }
 
 /// Alle Ordner, erst die eigenen, dann die geteilten Postfächer, die aufgehen. Dahinter die anderen mit dem Grund.
-type Alles = (Vec<(usize, deskpulse_konto::Ordner)>, Vec<Geteilt>, Vec<(String, String)>);
+type Alles = (Vec<(usize, deskpulse_konto::Ordner)>, Vec<Geteilt>, Vec<Fehlend>);
 
 fn alle_ordner(server: &mut dyn Server, ich: &str, von_hand: &[String]) -> Result<Alles, Fehler> {
     let mut ordner: Vec<_> = server.ordner()?.into_iter().map(|o| (0, o)).collect();
@@ -685,7 +698,7 @@ fn alle_ordner(server: &mut dyn Server, ich: &str, von_hand: &[String]) -> Resul
     let (mut da, mut fehlen): (Vec<Geteilt>, Vec<_>) = (vec![], vec![]);
     for g in wunsch {
         let schon = |a: &str| a.eq_ignore_ascii_case(&g.adresse);
-        if schon(ich) || da.iter().any(|d| schon(&d.adresse)) || fehlen.iter().any(|(a, _): &(String, String)| schon(a)) {
+        if schon(ich) || da.iter().any(|d| schon(&d.adresse)) || fehlen.iter().any(|f: &Fehlend| schon(&f.adresse)) {
             continue;
         }
         // Eins, das nicht aufgeht, darf die anderen nicht aufhalten.
@@ -696,12 +709,34 @@ fn alle_ordner(server: &mut dyn Server, ich: &str, von_hand: &[String]) -> Resul
             }
             Err(f) => {
                 protokoll::fehler(t!("Postfach"), t!("Geteiltes Postfach"), &f);
-                fehlen.push((g.adresse, f.text()));
+                let frage = server.anmeldung_fehlt(&g.adresse);
+                fehlen.push(Fehlend { adresse: g.adresse, warum: f.text(), frage });
             }
         }
     }
     Ok((ordner, da, fehlen))
 }
+
+/// Zum erfundenen Server mit Launen gehört ein zweites Postfach mit eigenem Benutzer. So laufen die virtuellen Nutzer
+/// auch über dessen Leitung, und mal nimmt sie das Passwort nicht.
+fn mit_eigenem_benutzer(probe: Probe, start: u64) -> Mehrere {
+    let zugang = |a: &str| {
+        let geheim = Geheim::neu("erfunden".encode_utf16().collect());
+        let name = r"FIRMA\lager".into();
+        (a == EIGENER_BENUTZER).then(|| tresor::Zugang { dienst: Dienst::Postfach, adresse: a.into(), name, geheim })
+    };
+    let fach = mehrere::Fach {
+        finden: Box::new(zugang),
+        verwerfen: Arc::new(|_| ()),
+        oeffnen: Box::new(move |_| {
+            let probe = Probe::neu(zeit::heute(zeit::windows_zone)).als_eigenes(EIGENER_BENUTZER);
+            Ok(Box::new(Launisch::neu(probe, start.wrapping_add(1))))
+        }),
+    };
+    Mehrere::neu(Box::new(Launisch::neu(probe, start)), fach)
+}
+
+const EIGENER_BENUTZER: &str = "lager@firma.example";
 
 fn verbinden(quelle: Quelle, von_hand: &[String]) -> Result<(Verbindung, Nachricht), Fehler> {
     let (server, ich): (Box<dyn Server>, Ich) = match quelle {
@@ -713,7 +748,7 @@ fn verbinden(quelle: Quelle, von_hand: &[String]) -> Result<(Verbindung, Nachric
         Quelle::Erfunden(launen) => {
             let probe = Probe::neu(zeit::heute(zeit::windows_zone));
             match launen {
-                Some(start) => (Box::new(Launisch::neu(probe, start)), Probe::ich()),
+                Some(start) => (Box::new(mit_eigenem_benutzer(probe, start)), Probe::ich()),
                 None => (Box::new(probe), Probe::ich()),
             }
         }
@@ -732,10 +767,15 @@ fn verbinden(quelle: Quelle, von_hand: &[String]) -> Result<(Verbindung, Nachric
         }
         Quelle::Exchange => {
             let (s, ich) = finden::exchange(zeit::windows_zone)?;
-            (Box::new(s.mit_raumliste(crate::system::ordner().map(|o| o.join("raeume")))), ich)
+            let s = s.mit_raumliste(crate::system::ordner().map(|o| o.join("raeume")));
+            (Box::new(Mehrere::exchange(s)), ich)
         }
     };
-    aufstellen(server, ich, von_hand, false)
+    let mut von_hand = von_hand.to_vec();
+    if matches!(quelle, Quelle::Erfunden(Some(_))) {
+        von_hand.push(EIGENER_BENUTZER.into());
+    }
+    aufstellen(server, ich, &von_hand, false)
 }
 
 fn aufstellen(
@@ -1593,6 +1633,12 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
         if !da {
             return;
         }
+        for (adresse, frage) in v.server.neu_abgelehnt() {
+            let warum = t!("Benutzer oder Passwort stimmen nicht.").into();
+            if !sagen(Nachricht::Abgelehnt(Fehlend { adresse, warum, frage: Some(frage) })) {
+                return;
+            }
+        }
         // Vielleicht hakt es nur kurz. Erst wenn auch ein neuer Versuch scheitert, kommt alles von hier.
         // Bittet der Server um Ruhe, wäre das nur noch mehr Arbeit für ihn.
         if netz_weg.get() && klopft.is_none() && ruhe::rest().is_zero() && hier.lager.as_ref().is_some_and(|l| l.ich().is_some())
@@ -1785,7 +1831,7 @@ mod tests {
         let Nachricht::Verbunden { ordner, geteilt, fehlen, .. } = n else { panic!() };
         // Zweimal genannt ist einmal da, das eigene kommt nicht noch einmal.
         assert_eq!(geteilt.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["Support"]);
-        assert_eq!(fehlen.iter().map(|(a, _)| a.as_str()).collect::<Vec<_>>(), ["gibtsnicht@firma.example"]);
+        assert_eq!(fehlen.iter().map(|f| f.adresse.as_str()).collect::<Vec<_>>(), ["gibtsnicht@firma.example"]);
         assert_eq!(ordner.iter().filter(|o| o.konto == 1).count(), 4);
         assert_eq!((v.konto_von.first(), v.konto_von.last(), v.zahlen.len()), (Some(&0), Some(&1), ordner.len()));
         let mut v = v;

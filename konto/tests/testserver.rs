@@ -12,6 +12,7 @@ use deskpulse_kern::{
 };
 use deskpulse_konto::{
     Abwesend, AufgabeTat, Ausgang, Aussen, Erg, Fehler, Kontakt, KontaktTat, Kopf, Meldung, Ordner, Server,
+    mehrere::{Fach, Grund, Mehrere},
     termin::{Gast, Planung, Rolle, Tun, Umfang, Zusage},
     testserver,
     zeit::{Zeit, heute, windows_zone},
@@ -1759,6 +1760,86 @@ fn grosse_firma() {
     let einzeln = [t(s.zeiten(&an("jana"), tag, tag + 14)), t(s.zeiten(&an("tom"), tag, tag + 14))];
     let gleich = z.first().cloned().map(t) == Some(einzeln[0].clone()) && z.last().cloned().map(t) == Some(einzeln[1].clone());
     b.schritt("Dieselben Zeiten wie einzeln gefragt", soll(gleich, &einzeln));
+    println!("\n{} gut, {} nicht: {:?}", b.gut, b.schlecht.len(), b.schlecht);
+    assert!(b.schlecht.is_empty());
+}
+
+/// Janas Postfach mit Janas Passwort, mitten in Pascals App. Pascal selbst darf dort nicht hinein.
+#[test]
+#[ignore = "braucht den Testserver, siehe oben"]
+fn postfach_mit_eigenem_benutzer() {
+    let mut b = Bericht::default();
+    let m = format!("{}", std::process::id());
+    let mit = |art: &'static str| -> S {
+        let fach = Fach {
+            finden: Box::new(move |a| {
+                let z = testserver::zugang_wie_eingegeben("jana", art == "falsch").ok()?;
+                (art != "ohne" && a == an("jana")).then_some(z)
+            }),
+            verwerfen: std::sync::Arc::new(|_| ()),
+            oeffnen: Box::new(|z| Ok(Box::new(testserver::mit_zugang(z, windows_zone)?))),
+        };
+        Box::new(Mehrere::neu(als("pascal", false), fach))
+    };
+    let mut ich = mit("ohne");
+    let r = ich.ordner_von(&an("jana")).err();
+    b.schritt("Ohne Passwort zu", soll(matches!(r, Some(Fehler::Fehlt(_))), r));
+    b.schritt("Die App soll fragen", soll(ich.anmeldung_fehlt(&an("jana")) == Some(Grund::Neu), ()));
+    let mut ich = mit("falsch");
+    let r = ich.ordner_von(&an("jana")).err();
+    b.schritt("Mit falschem Passwort zu", soll(matches!(r, Some(Fehler::Fehlt(_))), r));
+    let g = ich.anmeldung_fehlt(&an("jana"));
+    b.schritt("Und das steht da", soll(matches!(g, Some(Grund::Falsch(_))), g));
+    b.schritt("Das eigene läuft weiter", t(ich.ordner()));
+
+    let mut ich = mit("richtig");
+    let dort = b.schritt("Mit Passwort offen", t(ich.ordner_von(&an("jana")))).unwrap_or_default();
+    let hier = b.schritt("Eigene Ordner", t(ich.ordner())).unwrap_or_default();
+    let von = |l: &[Ordner], art| l.iter().find(|o| o.art == art).map_or(String::new(), |o| o.id.clone());
+    let (de, dp, dg) = (von(&dort, Art::Eingang), von(&dort, Art::Geloescht), von(&dort, Art::Gesendet));
+    let he = von(&hier, Art::Eingang);
+    let post = Ausgang { dateien: vec![("liste.txt".into(), b"eins".to_vec())], ..mail(an("jana"), &format!("Lager {m}")) };
+    let k = t(ich.senden(&post)).and_then(|()| warten(|| finden(&mut ich, &de, &post.betreff)));
+    if let Some(k) = b.schritt("Post kommt dort an", k) {
+        let brief = b.schritt("Lesen", t(ich.mail(&k.id)));
+        let anhang = brief.and_then(|x| x.anhaenge.first().map(|a| a.id.clone())).unwrap_or_default();
+        b.schritt("Anhang", t(ich.anhang(&anhang)).and_then(|d| soll(d == b"eins", d.len())));
+        b.schritt("Als gelesen", t(ich.aendern(&k.id, Tat::Gelesen(true), "")));
+        let r = finden(&mut ich, &de, &post.betreff).and_then(|k| soll(k.gelesen, k.id));
+        b.schritt("Bleibt gelesen", r);
+        b.schritt("Suchen", t(ich.suchen(&m, &[de.clone()], 10)).and_then(|x| soll(!x.mails.is_empty(), x)));
+        let antwort = Ausgang {
+            auf: Some((k.id.clone(), Antwort::Absender)),
+            postfach: Some(an("jana")),
+            ..mail(an("pascal"), &format!("Zurück {m}"))
+        };
+        if b.schritt("Antworten von dort", t(ich.senden(&antwort))).is_some() {
+            let da = b.schritt("Kommt bei mir an", warten(|| finden(&mut ich, &he, &antwort.betreff)));
+            let brief = da.and_then(|k| ich.mail(&k.id).ok());
+            b.schritt(
+                "Und kommt von Jana",
+                soll(brief.as_ref().is_some_and(|x| x.adresse == an("jana")), brief.map(|x| x.adresse)),
+            );
+            b.schritt("Kopie liegt dort", warten(|| finden(&mut ich, &dg, &antwort.betreff)));
+        }
+        b.schritt("Nicht zu mir verschieben", soll(ich.aendern(&k.id, Tat::Nach(0), &he).is_err(), ()));
+        let neu = b.schritt("In den Papierkorb", t(ich.aendern(&k.id, Tat::Nach(0), &dp)));
+        let id = neu.flatten().unwrap_or(k.id);
+        b.schritt("Endgültig weg", t(ich.aendern(&id, Tat::Weg, "")));
+    }
+    b.schritt("Kalender dort", t(ich.termine_von(&an("jana"), heute(windows_zone), heute(windows_zone) + 7)));
+    // Neue Mails melden sich auch dort von selbst, sobald die eigene Leitung steht.
+    let (hin, her) = std::sync::mpsc::channel();
+    let eigene = ich.wache().expect("Wache");
+    std::thread::spawn(move || eigene(&mut |_| true));
+    let ordner = std::sync::Arc::new(std::sync::Mutex::new(vec![de.clone()]));
+    let dort = ich.wache_geteilt(&an("jana"), ordner).expect("Wache dort");
+    std::thread::spawn(move || dort(&mut |x| hin.send(x).is_ok()));
+    let steht = her.recv_timeout(Duration::from_secs(60)).ok();
+    b.schritt("Leitung dort steht", soll(steht == Some(Meldung::Steht), steht));
+    let r = t(ich.senden(&mail(an("jana"), &format!("Sofort {m}"))));
+    b.schritt("Neue Mail meldet sich", r.and_then(|()| her.recv_timeout(Duration::from_secs(60)).map_err(|e| e.to_string())));
+
     println!("\n{} gut, {} nicht: {:?}", b.gut, b.schlecht.len(), b.schlecht);
     assert!(b.schlecht.is_empty());
 }

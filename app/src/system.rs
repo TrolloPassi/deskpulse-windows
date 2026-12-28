@@ -99,6 +99,12 @@ pub fn aktiv_nachmelden(hwnd: HWND) {
     }
 }
 
+/// Arbeitet gerade jemand in diesem Fenster?
+pub fn vorne(hwnd: HWND) -> bool {
+    // SAFETY: Fragt nur.
+    unsafe { GetForegroundWindow() == hwnd }
+}
+
 pub fn fernsitzung() -> bool {
     unsafe { GetSystemMetrics(SM_REMOTESESSION) != 0 }
 }

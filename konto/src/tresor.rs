@@ -16,6 +16,8 @@ pub enum Dienst {
     Proxmox,
     /// Ein anderer PC.
     Fern,
+    /// Ein weiteres Postfach auf Exchange, das einen eigenen Benutzer hat.
+    Postfach,
 }
 
 impl Dienst {
@@ -25,6 +27,7 @@ impl Dienst {
             Self::Zammad => "zammad",
             Self::Proxmox => "proxmox",
             Self::Fern => "fern",
+            Self::Postfach => "postfach",
         }
     }
 }

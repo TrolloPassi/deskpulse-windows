@@ -1935,3 +1935,16 @@ Such unter „Räume gerade“ die Räume, die du brauchst. Dann stehen sie hier
 DeskPulse ging zu, bevor diese Mail fertig war. Hattest du sie schon abgeschickt, sieh erst unter „Gesendete Elemente“ nach.	DeskPulse closed before this mail was finished. If you had already sent it, check “Sent Items” first.
 Anhang	Attachment
 Das legt deine Firma fest.	Your company sets this.
+Benutzer oder Passwort für {adresse} stimmen nicht. Melde dich dort neu an.	The user name or password for {adresse} is wrong. Sign in there again.
+Diese beiden Postfächer haben verschiedene Benutzer. Dazwischen kann DeskPulse nichts verschieben.	These two mailboxes have different users. DeskPulse can't move anything between them.
+{a} ist gerade nicht verbunden.	{a} isn't connected right now.
+deinem eigenen Postfach	your own mailbox
+Auf diese Mail kannst du nur aus {wer} antworten. Stell „Von“ um.	You can only reply to this mail from {wer}. Change “From”.
+Der Benutzer {name} darf nicht in das Postfach {adresse}.	The user {name} isn't allowed into the mailbox {adresse}.
+Für das Postfach {adresse} brauchst du einen eigenen Benutzer.	The mailbox {adresse} needs its own user.
+Benutzer oder Passwort für das Postfach {adresse} stimmen nicht.	The user name or password for the mailbox {adresse} is wrong.
+Der Benutzer {name} darf nicht in das Postfach {adresse}. Nimm einen anderen.	The user {name} isn't allowed into the mailbox {adresse}. Use a different one.
+Postfach anmelden	Sign in to mailbox
+Bei {adresse} anmelden	Sign in to {adresse}
+Hier klicken und anmelden	Click here to sign in
+Anmelden	Sign in

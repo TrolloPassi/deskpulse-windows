@@ -6,7 +6,9 @@
 use crate::stil::px;
 use crate::{
     abwesend::AbwesendKarte,
-    draussen, feld, protokoll,
+    draussen,
+    echt::Fehlend,
+    feld, protokoll,
     stil::*,
     system::{self, Vorgabe},
     teile::*,
@@ -22,6 +24,7 @@ use deskpulse_kern::{sprache::Wahl as Sprache, t, tf};
 use deskpulse_konto::{
     Erg, Fehler, Geteilt, jmap,
     lager::Zustand,
+    mehrere,
     netz::{Adresse, Geheim},
     proxmox::{self, Vertrauen},
     tresor::{self, Dienst, Zugang},
@@ -49,6 +52,11 @@ pub struct ZugaengeNeu(pub Dienst);
 pub struct Geaendert;
 /// Das Postfach soll sich neu verbinden.
 pub struct NeuVerbinden;
+
+/// Jemand will Benutzer und Passwort für dieses Postfach eingeben.
+pub struct Anmelden(pub String);
+
+impl EventEmitter<Anmelden> for EinstellungsSeite {}
 /// Die App soll zugehen und gleich wieder auf.
 pub struct NeuStarten;
 /// Diese Fehlermeldung soll als neue Mail aufgehen.
@@ -132,8 +140,8 @@ pub struct EinstellungsSeite {
     /// Name und Adresse, dahinter der Server.
     pub wer: Option<(String, String)>,
     pub geteilt: Vec<Geteilt>,
-    /// Geteilte Postfächer, die nicht aufgingen, mit dem Grund.
-    pub fehlen: Vec<(String, String)>,
+    /// Geteilte Postfächer, die nicht aufgingen.
+    pub fehlen: Vec<Fehlend>,
     neues_postfach: Entity<InputState>,
     postfach_fehler: Option<String>,
     pub abwesend: Entity<AbwesendKarte>,
@@ -198,6 +206,7 @@ fn name_von(d: Dienst) -> &'static str {
         Dienst::Zammad => "Zammad",
         Dienst::Proxmox => "Proxmox",
         Dienst::Fern => t!("Fernzugriff"),
+        Dienst::Postfach => t!("Postfach"),
     }
 }
 
@@ -207,7 +216,7 @@ fn felder_von(d: Dienst) -> [&'static str; 3] {
         Dienst::Mailserver => ["Server", t!("Name"), t!("Passwort")],
         Dienst::Zammad => [t!("Adresse"), "", "Token"],
         Dienst::Proxmox => [t!("Adresse"), t!("Name des Tokens"), t!("Geheimnis")],
-        Dienst::Fern => [t!("Adresse"), t!("Benutzer"), t!("Passwort")],
+        Dienst::Fern | Dienst::Postfach => [t!("Adresse"), t!("Benutzer"), t!("Passwort")],
     }
 }
 
@@ -232,8 +241,8 @@ fn pruefen(z: &Zugang, echt: bool) -> Erg<String> {
         Dienst::Mailserver => jmap::anmelden(z, windows_zone).map(|(_, ich)| ich.name),
         Dienst::Zammad => zammad::pruefen(z),
         Dienst::Proxmox => proxmox::pruefen(z),
-        // Hat hier keine Karte, gefragt wird beim Verbinden unter „Systeme“.
-        Dienst::Fern => Ok(z.name.clone()),
+        // Haben hier keine Karte, gefragt wird beim Verbinden.
+        Dienst::Fern | Dienst::Postfach => Ok(z.name.clone()),
     }
 }
 
@@ -457,19 +466,33 @@ impl EinstellungsSeite {
     /// Geteilte Postfächer: was da ist, was nicht aufging, und ein Feld für ein neues.
     fn geteilte(&self, s: Stil, window: &Window, cx: &mut Context<Self>) -> Div {
         let von_hand = |a: &str| self.wahl.postfaecher.iter().any(|p| p.eq_ignore_ascii_case(a));
-        let da = self.geteilt.iter().map(|g| (g.adresse.clone(), None));
-        let zeilen: Vec<_> = da.chain(self.fehlen.iter().map(|(a, f)| (a.clone(), Some(f.clone())))).collect();
+        // Was mittendrin abgelehnt wurde, steht auch noch bei den offenen.
+        let fehlt = |a: &str| self.fehlen.iter().any(|f| f.adresse.eq_ignore_ascii_case(a));
+        let da = self.geteilt.iter().filter(|g| !fehlt(&g.adresse)).map(|g| (g.adresse.clone(), None, false));
+        let nicht = self.fehlen.iter().map(|f| (f.adresse.clone(), Some(f.warum.clone()), f.frage.is_some()));
+        let zeilen: Vec<_> = da.chain(nicht).collect();
         div()
             .flex()
             .flex_col()
             .gap(px(ABSTAND_S))
             .child(satz("geteilt", t!("Geteilte Postfächer"), SCHRIFT_SECONDARY, s.soft))
-            .children(zeilen.into_iter().enumerate().map(|(i, (adresse, fehler))| {
+            .children(zeilen.into_iter().enumerate().map(|(i, (adresse, fehler, anmelden))| {
+                let anmelden = anmelden.then(|| {
+                    let a = adresse.clone();
+                    knopf(("postfach-anmelden", i), t!("Anmelden"), Art::Voll, cx)
+                        .tasten_bleiben()
+                        .h(px(32.))
+                        .px(px(12.))
+                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(Anmelden(a.clone()))))
+                });
                 let weg = von_hand(&adresse).then(|| {
                     let a = adresse.clone();
                     knopf(("postfach-weg", i), t!("Entfernen"), Art::Ruhig, cx).tasten_bleiben().h(px(32.)).px(px(12.)).on_click(
                         cx.listener(move |this, _, _, cx| {
                             this.aendern(|w| w.postfaecher.retain(|p| !p.eq_ignore_ascii_case(&a)), cx);
+                            if this.echt {
+                                let _ = mehrere::vergessen(&a);
+                            }
                             cx.emit(NeuVerbinden);
                         }),
                     )
@@ -485,6 +508,7 @@ impl EinstellungsSeite {
                             .child(div().schrift(SCHRIFT_BODY).truncate().child(adresse))
                             .children(fehler.map(|f| satz(("postfach-fehlt", i), f, SCHRIFT_SMALL, s.alert))),
                     )
+                    .children(anmelden)
                     .children(weg)
             }))
             .child(
@@ -750,7 +774,7 @@ impl EinstellungsSeite {
             Dienst::Mailserver => ("mail.firma.example", Some("name@firma.example")),
             Dienst::Zammad => ("tickets.firma.example", None),
             Dienst::Proxmox => ("proxmox.firma.example:8006", Some("name@pam!deskpulse")),
-            Dienst::Fern => ("pc.firma.example", Some("FIRMA\\name")),
+            Dienst::Fern | Dienst::Postfach => ("pc.firma.example", Some("FIRMA\\name")),
         };
         let [_, name_heisst, was] = felder_von(dienst);
         let adresse = eingabe(t!("Adresse"), "", beispiel, window, cx);
@@ -1009,7 +1033,7 @@ impl EinstellungsSeite {
             ),
             Dienst::Zammad => ("zammad", t!("Deine Tickets, hier und auf der Startseite.")),
             Dienst::Proxmox => ("proxmox", t!("Deine Server, VMs und Backups.")),
-            Dienst::Fern => ("fern", ""),
+            Dienst::Fern | Dienst::Postfach => ("fern", ""),
         };
         let neustart = self.neustart && karte_.dienst == Dienst::Mailserver && karte_.formular.is_none();
         karte(id, name_von(karte_.dienst), cx)
@@ -1190,7 +1214,7 @@ impl EinstellungsSeite {
                 t!("Der Name hier ist die ganze Token-ID, etwa name@pam!deskpulse. Das Geheimnis zeigt Proxmox nur einmal."),
                 t!("Unter „Berechtigungen“ braucht das Token eine Rolle. Zum Ansehen reicht PVEAuditor."),
             ],
-            Dienst::Fern => &[],
+            Dienst::Fern | Dienst::Postfach => &[],
         };
         let [adresse, name, geheim] = felder_von(dienst);
         div()

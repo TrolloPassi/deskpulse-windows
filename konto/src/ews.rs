@@ -547,6 +547,11 @@ impl Ews {
         Ok(Self { lauschen: Some((a.clone(), wer)), postfach: Some(postfach.into()), ..Self::neu(Box::new(w), &a.pfad, zone) })
     }
 
+    /// Wo dieser Server steht. Nichts, wenn die Leitung von jemand anderem kommt.
+    pub(crate) fn wo(&self) -> Option<(Adresse, Zone)> {
+        self.lauschen.as_ref().map(|(a, _)| (a.clone(), self.zone))
+    }
+
     pub fn mit_verzeichnis(self, v: Verzeichnis) -> Self {
         Self { verzeichnis: Some(v), ..self }
     }
@@ -946,7 +951,8 @@ impl Server for Ews {
                 std::thread::sleep(std::time::Duration::from_secs(1));
             }
             let e = Ews::mit_anmeldung(&a, &wer, mit.clone(), zone)?;
-            let ordner = ordner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+            let ordner = ordner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let ordner = ordner.iter().map(|o| crate::mehrere::ohne(o).to_string()).collect();
             Ok(Geteiltes::neu(e, &adresse, ordner))
         };
         Some(Box::new(move |melden| wachen(false, verbinden, warten, melden)))
