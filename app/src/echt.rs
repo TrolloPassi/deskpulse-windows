@@ -6,13 +6,15 @@ use deskpulse_kern::{
     datum::Datum,
     frei::{self, Zeitraum},
     kalender::Termin,
-    mail::{Antwort, Mail, Ordner, Reihe, Schritt, Tat, dateiname},
+    mail::{Antwort, Art, Inhalt, Mail, Ordner, Reihe, Schritt, Tat, dateiname},
     text::zeigbar,
 };
 use deskpulse_kern::{t, tf};
 use deskpulse_konto::{
     Abwesend, Aufgabe, AufgabeTat, Ausgang, Brief, Ende, Fehler, Geteilt, Kontakt, KontaktTat, Meldung, Person, Raum, Regel,
-    Server, Treffer, anzeige, finden, jmap,
+    Server, Treffer, anzeige,
+    ews::GeteilteOrdner,
+    finden, jmap,
     lager::{Abgleich, Lager, Zustand},
     launisch::Launisch,
     probe::Probe,
@@ -28,7 +30,7 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
     path::PathBuf,
     sync::{
-        Arc, OnceLock,
+        Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
         mpsc::{Receiver, RecvTimeoutError, Sender, channel},
     },
@@ -41,8 +43,13 @@ const SUCHE_ORDNER: usize = 1;
 const SUCHE_JE: usize = 50;
 /// So viele Mails ändert eine Anfrage höchstens. Dazwischen kommt anderes an die Reihe.
 const AUF_EINMAL: usize = 50;
-/// So oft schaut die App in den geteilten Postfächern nach, wenn sonst nichts los ist.
+/// So oft schaut die App in den geteilten Postfächern nach, wenn sonst nichts los ist. Neue Mails meldet Exchange
+/// sofort, aber nicht, was andere dort lesen und markieren.
 const GETEILT_ALLE: Duration = Duration::from_secs(120);
+/// Für so viele geteilte Postfächer bleibt eine eigene Leitung offen. Exchange erlaubt je Nutzer nur wenige.
+const GETEILT_SOFORT: usize = 5;
+/// Kommt in geteilten Postfächern viel auf einmal, holt die App es höchstens so oft.
+const GETEILT_ABSTAND: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Auftrag {
@@ -52,6 +59,10 @@ pub enum Auftrag {
     Verbinden(Vec<String>),
     /// Eine geöffnete Mail.
     Mail(String),
+    /// Eine neue Mail, die gleich jemand öffnen wird. Das stellt sich der Faden selbst.
+    Vorrat(String),
+    /// Die Oberfläche hat eine neue Verbindung übernommen und nennt Ordner ab jetzt nach deren Nummern.
+    Gesehen,
     /// Ordner und ab der wievielten Mail.
     Mails(usize, usize),
     /// Dasselbe in einer anderen Reihenfolge oder mit Filter.
@@ -156,6 +167,7 @@ impl Auftrag {
             Self::Ordner | Self::Abwesend(None) | Self::Regeln(None) | Self::Aufgaben(None) | Self::Kontakte(None) => 4,
             // Eine Suche geht durch alle Ordner, solange soll niemand auf den Kalender warten.
             Self::Belegt(..) | Self::Fremd(..) | Self::Suche(..) => 5,
+            Self::Vorrat(_) | Self::Gesehen => 6,
         }
     }
 
@@ -188,7 +200,12 @@ impl Auftrag {
             Self::Kontakte(Some(KontaktTat::Neu(_))) => "Kontakt anlegen",
             Self::Kontakte(Some(KontaktTat::Aendern { .. })) => "Kontakt ändern",
             Self::Kontakte(Some(KontaktTat::Weg(_))) => "Kontakt löschen",
-            Self::Abwesend(None) | Self::Regeln(None) | Self::Aufgaben(None) | Self::Kontakte(None) => return None,
+            Self::Abwesend(None)
+            | Self::Regeln(None)
+            | Self::Aufgaben(None)
+            | Self::Kontakte(None)
+            | Self::Vorrat(_)
+            | Self::Gesehen => return None,
             Self::Termin(_)
             | Self::Lokal(_)
             | Self::Suche(..)
@@ -280,6 +297,8 @@ pub enum Nachricht {
     Getrennt(Fehler),
     /// Ab jetzt kommt alles von diesem PC: von wann es ist und warum.
     OhneNetz(Option<zeit::Zeit>, String),
+    /// Beim Start: Es kommt erst einmal alles von diesem PC, die Verbindung entsteht gerade.
+    ErstVonHier(Option<zeit::Zeit>),
     /// Was auf diesem PC liegt, und ob es dabei klemmt.
     Lokal(Zustand, Option<String>),
     Zahlen(Vec<(usize, usize)>),
@@ -505,6 +524,8 @@ struct Verbindung {
     ich: Ich,
     server: Box<dyn Server>,
     ordner: Vec<String>,
+    /// Der eigene Posteingang.
+    eingang: Option<String>,
     /// Zu welchem Postfach der Ordner gehört, 0 ist das eigene.
     konto_von: Vec<usize>,
     geteilt: Vec<Geteilt>,
@@ -731,6 +752,7 @@ fn aufstellen(
     let kategorien = kategorien.into_iter().map(|(n, f)| (zeigbar(&n), f)).filter(|(n, _)| !n.is_empty()).collect();
     let zahlen: Vec<_> = ordner.iter().map(|(_, o)| (o.gesamt, o.ungelesen)).collect();
     let ids = ordner.iter().map(|(_, o)| o.id.clone()).collect();
+    let eingang = ordner.iter().find(|(k, o)| *k == 0 && o.art == Art::Eingang).map(|(_, o)| o.id.clone());
     let konto_von = ordner.iter().map(|(k, _)| *k).collect();
     // Unterordner sind am Anfang zu, wie in Outlook. Der Baum ist sonst oft länger als der Bildschirm.
     let tiefen: Vec<usize> = ordner.iter().map(|(_, o)| o.tiefe).collect();
@@ -758,6 +780,7 @@ fn aufstellen(
             ich,
             server,
             ordner: ids,
+            eingang,
             konto_von,
             geteilt,
             zahlen,
@@ -876,6 +899,91 @@ impl Wieder {
     }
 }
 
+/// Fasst viele Meldungen zusammen: Die erste geht sofort hinaus, was kurz danach kommt, zusammen als eine.
+struct Buendel {
+    abstand: Duration,
+    /// Ab wann wieder eine sofort hinausgeht, und ob schon eine darauf wartet.
+    stand: Mutex<(Instant, bool)>,
+}
+
+impl Buendel {
+    fn neu(abstand: Duration) -> Arc<Self> {
+        Arc::new(Self { abstand, stand: Mutex::new((Instant::now(), false)) })
+    }
+
+    fn melden(self: &Arc<Self>, sagen: impl FnOnce() + Send + 'static) {
+        let mut s = self.stand.lock().unwrap_or_else(PoisonError::into_inner);
+        let rest = s.0.saturating_duration_since(Instant::now());
+        if s.1 {
+            return;
+        }
+        if rest.is_zero() {
+            s.0 = Instant::now() + self.abstand;
+            return sagen();
+        }
+        s.1 = true;
+        let ich = self.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(rest);
+            *ich.stand.lock().unwrap_or_else(PoisonError::into_inner) = (Instant::now() + ich.abstand, false);
+            sagen();
+        });
+    }
+}
+
+/// Hört in einem geteilten Postfach zu.
+struct Mithoerer {
+    adresse: String,
+    ordner: GeteilteOrdner,
+    /// Niemand will es mehr wissen. Der Faden merkt das bei der nächsten Meldung.
+    weg: Arc<AtomicBool>,
+    faden: Option<std::thread::JoinHandle<Ende>>,
+    wieder: Wieder,
+}
+
+/// Bringt die Leitungen zu den geteilten Postfächern auf den Stand dieser Verbindung. Läuft eine schon, bleibt sie.
+fn mithoeren(da: &mut Vec<Mithoerer>, v: &Verbindung, melden: &UnboundedSender<Nachricht>, buendel: &Arc<Buendel>) {
+    let gilt = |m: &Mithoerer| v.geteilt.iter().take(GETEILT_SOFORT).any(|g| g.adresse.eq_ignore_ascii_case(&m.adresse));
+    da.retain(|m| {
+        m.weg.store(!gilt(m), Relaxed);
+        gilt(m)
+    });
+    for (i, g) in v.geteilt.iter().enumerate().take(GETEILT_SOFORT) {
+        let ordner = v.ordner.iter().zip(&v.konto_von).filter(|(_, k)| **k == i + 1).map(|(o, _)| o.clone()).collect();
+        let stelle = da.iter().position(|m| m.adresse.eq_ignore_ascii_case(&g.adresse)).unwrap_or_else(|| {
+            let m = Mithoerer {
+                adresse: g.adresse.clone(),
+                ordner: Default::default(),
+                weg: Default::default(),
+                faden: None,
+                wieder: Wieder { abgelehnt: false, ab: Some(Instant::now()) },
+            };
+            da.push(m);
+            da.len() - 1
+        });
+        *da[stelle].ordner.lock().unwrap_or_else(PoisonError::into_inner) = ordner;
+    }
+    for m in da {
+        if let Some(f) = m.faden.take_if(|f| f.is_finished()) {
+            m.wieder.geendet(f.join().unwrap_or(Ende::Zu), Instant::now());
+        }
+        if m.faden.is_some() || m.wieder.ab.is_none_or(|ab| ab > Instant::now()) {
+            continue;
+        }
+        m.wieder.ab = None;
+        let (melden, buendel, weg) = (melden.clone(), buendel.clone(), m.weg.clone());
+        m.faden = v.server.wache_geteilt(&m.adresse, m.ordner.clone()).map(|w| {
+            std::thread::spawn(move || {
+                w(&mut |_| {
+                    let melden = melden.clone();
+                    buendel.melden(move || _ = melden.unbounded_send(Nachricht::Neues(Meldung::Mails)));
+                    !weg.load(Relaxed)
+                })
+            })
+        });
+    }
+}
+
 /// Nach einem Abgleich ist so lange Ruhe, nach einem Fehler kürzer.
 const ABGLEICH_ALLE: Duration = Duration::from_secs(900);
 const ABGLEICH_NOCHMAL: Duration = Duration::from_secs(300);
@@ -989,10 +1097,23 @@ impl Hier {
     }
 }
 
-/// Fragt nebenher, ob der Server wieder da ist. Solange liest man ungestört weiter.
-fn klopfen(quelle: Quelle, von_hand: Vec<String>) -> std::thread::JoinHandle<Result<Vec<String>, Fehler>> {
-    std::thread::spawn(move || verbinden(quelle, &von_hand).map(|_| von_hand))
+/// Eine fertige Verbindung auf dem Weg in einen anderen Faden.
+struct Umzug(Verbindung, Nachricht);
+
+// SAFETY: Sie zieht als Ganzes um, der alte Faden behält nichts davon. Die Griffe von WinHTTP und dem Verzeichnis
+// darf jeder Faden benutzen, solange es immer nur einer zugleich tut.
+unsafe impl Send for Umzug {}
+
+type Klopft = std::thread::JoinHandle<Result<Umzug, Fehler>>;
+
+/// Verbindet nebenher. Solange liest man ungestört weiter.
+fn klopfen(quelle: Quelle, von_hand: Vec<String>) -> Klopft {
+    std::thread::spawn(move || verbinden(quelle, &von_hand).map(|(v, n)| Umzug(v, n)))
 }
+
+/// So viele neue Mails holt die App im Voraus, und so viele hebt sie auf.
+const VORRAT_NEU: usize = 5;
+const VORRAT: usize = 10;
 
 fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, quelle: Quelle, mut hier: Hier) {
     // Nimmt der Server die Anmeldung nicht mehr an, sperrt jeder weitere Versuch womöglich das Konto.
@@ -1005,6 +1126,8 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
     let mut verbindung: Option<Verbindung> = None;
     let mut wache: Option<std::thread::JoinHandle<Ende>> = None;
     let mut wieder = Wieder::default();
+    let (mut mithoerer, buendel): (Vec<Mithoerer>, _) = (vec![], Buendel::neu(GETEILT_ABSTAND));
+    let mut geweckt = ruhe::geweckt();
     let wachen = |v: &Verbindung| {
         v.server.wache().map(|w| {
             let melden = melden.clone();
@@ -1014,21 +1137,41 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
     // Was verschoben wurde, heißt auch nach neuem Verbinden anders.
     let mut namen = HashMap::new();
     let mut geteilt_ab = Instant::now() + GETEILT_ALLE;
-    let mut klopft: Option<std::thread::JoinHandle<Result<Vec<String>, Fehler>>> = None;
-    let mut von_hand_zuletzt = vec![];
+    let mut klopft: Option<Klopft> = None;
+    let mut von_hand_zuletzt: Vec<String> = vec![];
     // Es hat geklopft und jemand war da.
-    let mut offen_da = false;
+    let mut offen_da: Option<Umzug> = None;
+    // Beim Start: Was nur der Server weiß, wartet hier auf ihn, statt für einen Moment als Fehler dazustehen.
+    let mut warten_auf_server: Option<Vec<Auftrag>> = None;
+    // Die Oberfläche kennt noch die Ordner von diesem PC. Ihre Nummern bedeuten am Server etwas anderes.
+    let mut alte_nummern = false;
+    let ungesehen = Cell::new(0usize);
+    let sagen = |n: Nachricht| {
+        ungesehen.set(ungesehen.get() + usize::from(matches!(n, Nachricht::Verbunden { .. })));
+        sagen(n)
+    };
+    // Neue Mails, schon geholt, bevor jemand darauf klickt. Ohne Text: geholt, aber zu groß oder nicht zu lesen.
+    let mut vorrat: std::collections::VecDeque<(String, Option<Brief>)> = Default::default();
     loop {
         if let Some(k) = klopft.take_if(|k| k.is_finished()) {
             let nur_hier = verbindung.as_ref().is_some_and(|v| v.nur_hier);
             match k.join().unwrap_or_else(|_| Err(Fehler::Fehlt(t!(GESTOLPERT).into()))) {
-                Ok(von_hand) if nur_hier => {
-                    offen_da = true;
-                    offen.push(Auftrag::Verbinden(von_hand));
+                Ok(neu) if nur_hier => {
+                    offen_da = Some(neu);
+                    offen.push(Auftrag::Verbinden(von_hand_zuletzt.clone()));
                 }
                 Ok(_) => {}
+                // Beim Start hat noch niemand davon erfahren.
+                Err(Fehler::Anmeldung) if warten_auf_server.take().is_some() => {
+                    namen = verbindung.take().map_or(namen, |v| v.neue_namen);
+                    if !sagen(Nachricht::Getrennt(Fehler::Anmeldung)) {
+                        return;
+                    }
+                    raus.set(false);
+                }
                 Err(Fehler::Anmeldung) => raus.set(true),
                 Err(f) if nur_hier => {
+                    offen.extend(warten_auf_server.take().unwrap_or_default());
                     let zeit = verbindung.as_ref().and_then(|v| v.zeit);
                     if !sagen(Nachricht::OhneNetz(zeit, f.text())) {
                         return;
@@ -1046,12 +1189,20 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
                 }
             }
         }
+        // Nach dem Aufwachen hängen die alten Leitungen noch minutenlang in der Luft. Neue warten nicht darauf.
+        if std::mem::replace(&mut geweckt, ruhe::geweckt()) != ruhe::geweckt() && wache.take().is_some() {
+            wieder.ab = Some(Instant::now());
+            mithoerer.clear();
+        }
         if let Some(w) = wache.take_if(|w| w.is_finished()) {
             wieder.geendet(w.join().unwrap_or(Ende::Zu), Instant::now());
         }
         if let Some(v) = verbindung.as_ref().filter(|_| wache.is_none() && wieder.ab.is_some_and(|ab| ab <= Instant::now())) {
             wieder.ab = None;
             wache = wachen(v);
+        }
+        if let Some(v) = verbindung.as_ref().filter(|v| !v.nur_hier) {
+            mithoeren(&mut mithoerer, v, melden, &buendel);
         }
         if offen.is_empty() {
             let online = verbindung.as_ref().is_some_and(|v| !v.nur_hier) && !raus.get();
@@ -1086,7 +1237,20 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
                 Err(RecvTimeoutError::Disconnected) => return,
             }
         }
-        for a in auftraege.try_iter() {
+        // Auch der erste zählt, auf den es eben gewartet hat.
+        let schon = std::mem::take(&mut offen);
+        for a in schon.into_iter().chain(auftraege.try_iter()) {
+            if a == Auftrag::Gesehen {
+                ungesehen.set(ungesehen.get().saturating_sub(1));
+                alte_nummern &= ungesehen.get() > 0;
+                continue;
+            }
+            if alte_nummern && a.aendert() {
+                if absage(a, t!("Jetzt geht nur Lesen.")).is_some_and(|n| !sagen(n)) {
+                    return;
+                }
+                continue;
+            }
             // Wer schnell durch Mails blättert, wartet nur auf die letzte.
             if matches!(a, Auftrag::Mail(_)) {
                 offen.retain(|b| !matches!(b, Auftrag::Mail(_)));
@@ -1120,7 +1284,21 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
         }
         if let Auftrag::Verbinden(von_hand) = &a {
             von_hand_zuletzt.clone_from(von_hand);
-            if verbindung.as_ref().is_some_and(|v| v.nur_hier) && !std::mem::take(&mut offen_da) {
+            // Beim Start steht gleich da, was auf dem PC liegt.
+            if verbindung.is_none()
+                && offen_da.is_none()
+                && let Some((mut v, [n, _])) = hier.als_server(&ohne_antwort())
+            {
+                let zeit = v.zeit;
+                v.neue_namen = std::mem::take(&mut namen);
+                verbindung = Some(v);
+                warten_auf_server = Some(vec![]);
+                raus.set(false);
+                if !sagen(n) || !sagen(Nachricht::ErstVonHier(zeit)) {
+                    return;
+                }
+            }
+            if verbindung.as_ref().is_some_and(|v| v.nur_hier) && offen_da.is_none() {
                 if klopft.is_none() {
                     klopft = Some(klopfen(quelle, von_hand.clone()));
                 }
@@ -1129,8 +1307,11 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
             raus.set(false);
             // Eine Suche von vorher zählt die Ordner noch anders. Die Oberfläche fängt sie neu an.
             offen.retain(|b| !matches!(b, Auftrag::Suche(..)));
-            let n = match verbinden(quelle, von_hand) {
+            let fertig = offen_da.take().map(|Umzug(v, n)| (v, n));
+            let n = match fertig.map_or_else(|| verbinden(quelle, von_hand), Ok) {
                 Ok((mut v, n)) => {
+                    alte_nummern = verbindung.as_ref().is_some_and(|v| v.nur_hier);
+                    warten_auf_server = None;
                     v.neue_namen = verbindung.take().map_or(std::mem::take(&mut namen), |v| v.neue_namen);
                     // Eine genügt, auch nach „Nochmal versuchen".
                     if wache.as_ref().is_none_or(|w| w.is_finished()) {
@@ -1178,6 +1359,13 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
             }
             continue;
         };
+        if let Some(w) = warten_auf_server.as_mut().filter(|_| {
+            use Auftrag::*;
+            matches!(a, Monat(_) | Fremd(..) | Belegt(..) | Abwesend(None) | Aufgaben(None) | Kontakte(None) | Regeln(None))
+        }) {
+            w.push(a);
+            continue;
+        }
         if v.nur_hier
             && (a.aendert() || matches!(a, Auftrag::Termin(_) | Auftrag::Anhang(_) | Auftrag::AlsAnhang(_) | Auftrag::Regeln(_)))
         {
@@ -1194,6 +1382,11 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
             Auftrag::Verbinden(_) | Auftrag::Lokal(_) => true,
             Auftrag::Mail(id) => {
                 let name = v.name(&id);
+                let da = vorrat.iter_mut().find(|(i, _)| *i == name).and_then(|(_, b)| b.take());
+                // Was hier genauso liegt wie auf dem Server, steht sofort da.
+                if let Some(b) = da.or_else(|| hier.lager.as_ref()?.unveraendert(&name)) {
+                    return sagen(Nachricht::Mail(id, Ok(b)));
+                }
                 let r = match v.server.mail(&name) {
                     // Liegt sie hier, muss niemand auf das Netz warten.
                     Err(f @ Fehler::Netz(_)) => {
@@ -1203,6 +1396,17 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
                     r => r,
                 };
                 sagen(Nachricht::Mail(id, r))
+            }
+            Auftrag::Gesehen => true,
+            Auftrag::Vorrat(id) => {
+                let b = v.server.mail(&id).ok().filter(|b| {
+                    let (Inhalt::Html(t) | Inhalt::Text(t)) = &b.inhalt else { return false };
+                    // Eine Einladung kann jemand inzwischen woanders beantworten.
+                    t.len() < 2 << 20 && b.einladung.is_none()
+                });
+                vorrat.truncate(VORRAT - 1);
+                vorrat.push_front((id, b));
+                true
             }
             Auftrag::Schritt(_) => v.schritte(alle).into_iter().all(|(s, r)| sagen(Nachricht::Schritt(s, r))),
             Auftrag::Anhang(h) => {
@@ -1313,6 +1517,14 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
                 let Some(id) = v.ordner.get(ordner) else { return true };
                 let erg = v.server.mails(id, ab, deskpulse_kern::blaettern::SEITE);
                 netz_weg.set(matches!(erg, Err(Fehler::Netz(_))));
+                // Neue Mails öffnet gleich jemand. Ihr Text kommt mit, sobald sonst nichts zu tun ist.
+                if let (0, false, Some(_), Ok(s)) = (ab, v.nur_hier, v.eingang.as_ref().filter(|e| *e == id), &erg) {
+                    let da =
+                        |id: &String| vorrat.iter().any(|(i, _)| i == id) || hier.lager.as_ref().is_some_and(|l| l.liegt_da(id));
+                    let neu = s.mails.iter().take(VORRAT_NEU).filter(|k| !k.gelesen && !da(&k.id));
+                    let neu: Vec<_> = neu.map(|k| Auftrag::Vorrat(k.id.clone())).filter(|a| !offen.contains(a)).collect();
+                    offen.extend(neu);
+                }
                 let erg = erg.map(|s| (s.mails.into_iter().map(|k| anzeige::mail(k, ordner)).collect(), s.ende));
                 sagen(Nachricht::Mails { ordner, ab, erg })
             }
@@ -1454,6 +1666,8 @@ mod tests {
         WEG.store(true, Relaxed);
         d.holen(Auftrag::Mail("0".into()));
         assert!(bis(&mut her, |n| if let Nachricht::Mail(_, r) = n { Some(r.is_ok()) } else { None }));
+        // Dafür brauchte es ihn gar nicht. Erst die nächste Liste merkt, dass er fehlt.
+        d.holen(Auftrag::Mails(0, 0));
         assert!(bis(&mut her, ordner).iter().all(|o| o.konto == 0));
         bis(&mut her, |n| matches!(n, Nachricht::OhneNetz(Some(_), _)).then_some(()));
         // Und wieder da: Ein Versuch genügt, auch die geteilten Postfächer sind zurück.
@@ -1463,7 +1677,35 @@ mod tests {
         drop((d, her));
         std::thread::sleep(Duration::from_millis(400));
 
-        // Nach einem Neustart ohne Server steht die Liste auch da, geändert wird nichts.
+        // Nach einem Neustart steht gleich da, was hier liegt, und kurz darauf alles vom Server.
+        let (d, mut her) = Draht::mit_lager(Quelle::Weg(&WEG), Some(ort.clone()));
+        d.holen(Auftrag::Lokal(true));
+        d.holen(Auftrag::Verbinden(vec![]));
+        d.holen(Auftrag::Monat(zeit::heute(zeit::windows_zone)));
+        assert!(bis(&mut her, ordner).iter().all(|o| o.konto == 0));
+        bis(&mut her, |n| matches!(n, Nachricht::ErstVonHier(Some(_))).then_some(()));
+        let da = bis(&mut her, |n| match n {
+            Nachricht::Verbunden { ordner, .. } => Some(ordner),
+            Nachricht::Termine(..) | Nachricht::OhneNetz(..) => panic!("nichts davon, solange der Server gleich da ist"),
+            _ => None,
+        });
+        assert!(da.iter().any(|o| o.konto == 1));
+        // Die Oberfläche kennt noch die alten Nummern der Ordner: Verschoben wird erst, wenn sie die neuen hat.
+        let nach = || Schritt { id: "0".into(), tat: Tat::Nach(2), davor: Tat::Nach(0) };
+        let ging = |her: &mut _| bis(her, |n| if let Nachricht::Schritt(_, r) = n { Some(r.is_ok()) } else { None });
+        d.holen(Auftrag::Schritt(nach()));
+        assert!(!ging(&mut her));
+        // Einmal für die Liste von hier, einmal für die vom Server.
+        d.holen(Auftrag::Gesehen);
+        d.holen(Auftrag::Schritt(nach()));
+        assert!(!ging(&mut her));
+        d.holen(Auftrag::Gesehen);
+        d.holen(Auftrag::Schritt(nach()));
+        assert!(ging(&mut her));
+        drop((d, her));
+        std::thread::sleep(Duration::from_millis(400));
+
+        // Ohne Server steht die Liste auch da, geändert wird nichts.
         WEG.store(true, Relaxed);
         let (d, mut her) = Draht::mit_lager(Quelle::Weg(&WEG), Some(ort.clone()));
         d.holen(Auftrag::Lokal(true));
@@ -1502,6 +1744,38 @@ mod tests {
         assert!(darf(Ende::Anmeldung { lief: false }) && !darf(Ende::Anmeldung { lief: false }));
         assert!(darf(Ende::Anmeldung { lief: true }) && !darf(Ende::Anmeldung { lief: false }));
         assert!(darf(Ende::Nein) && darf(Ende::Nein) && !darf(Ende::Zu));
+    }
+
+    /// Auch wenn in einem Postfach für viele dauernd etwas ankommt, fragt nicht jeder PC pausenlos nach.
+    #[test]
+    fn viele_meldungen_werden_eine() {
+        let (b, zahl) = (Buendel::neu(Duration::from_millis(300)), Arc::new(AtomicUsize::new(0)));
+        let melden = || {
+            let zahl = zahl.clone();
+            b.melden(move || _ = zahl.fetch_add(1, Relaxed));
+        };
+        melden();
+        assert_eq!(zahl.load(Relaxed), 1, "die erste geht sofort");
+        (0..50).for_each(|_| melden());
+        assert_eq!(zahl.load(Relaxed), 1);
+        std::thread::sleep(Duration::from_millis(500));
+        assert_eq!(zahl.load(Relaxed), 2, "die letzte geht nicht verloren");
+    }
+
+    #[test]
+    fn geteilte_postfaecher_melden_sich() {
+        let (d, mut her) = Draht::neu(Quelle::Erfunden(None));
+        d.holen(Auftrag::Verbinden(vec![]));
+        let beginn = Instant::now();
+        // Von selbst sagt der erfundene Server erst nach zwanzig Sekunden etwas über das eigene Postfach.
+        bis(&mut her, |n| matches!(n, Nachricht::Neues(Meldung::Mails)).then_some(()));
+        assert!(beginn.elapsed() < Duration::from_secs(15));
+        // Nach dem Aufwachen fängt auch diese Leitung neu an.
+        ruhe::aufgewacht();
+        d.holen(Auftrag::Ordner);
+        bis(&mut her, |n| matches!(n, Nachricht::Neues(Meldung::Steht)).then_some(()));
+        bis(&mut her, |n| matches!(n, Nachricht::Neues(Meldung::Mails)).then_some(()));
+        assert!(beginn.elapsed() < Duration::from_secs(18));
     }
 
     #[test]

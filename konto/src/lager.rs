@@ -487,6 +487,18 @@ impl Lager {
         Ok(())
     }
 
+    /// Eine Mail, die hier genauso steht wie auf dem Server. Entwürfe und Einladungen ändern sich noch, die fehlen dabei.
+    pub fn unveraendert(&self, id: &str) -> Option<Brief> {
+        let ordner = &self.stand.mails.get(id)?.ordner;
+        let entwurf = self.stand.ordner.iter().any(|o| o.id == *ordner && o.art == Art::Entwuerfe);
+        self.holen(id).filter(|b| !entwurf && b.einladung.is_none())
+    }
+
+    /// Ob der Text dieser Mail hier liegt.
+    pub fn liegt_da(&self, id: &str) -> bool {
+        self.stand.mails.get(id).is_some_and(|p| p.datei.is_some())
+    }
+
     fn holen(&self, id: &str) -> Option<Brief> {
         let (n, _) = self.stand.mails.get(id)?.datei?;
         // Eine vertauschte Datei darf nie unter einer anderen Mail stehen.

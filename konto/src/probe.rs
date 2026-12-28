@@ -671,6 +671,13 @@ impl Server for Probe {
         }))
     }
 
+    fn wache_geteilt(&self, _adresse: &str, _ordner: crate::ews::GeteilteOrdner) -> Option<Wache> {
+        Some(Box::new(|melden| {
+            let _ = melden(Meldung::Steht);
+            Ende::Zu
+        }))
+    }
+
     fn raeume(&mut self) -> Erg<Vec<Raum>> {
         let r = |n: &str, info: &str| Raum {
             id: n.into(),

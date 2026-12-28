@@ -119,6 +119,8 @@ pub struct Ews {
     postfach: Option<String>,
     /// Es sind auch Ordner aus anderen Postfächern im Spiel.
     fremde: bool,
+    /// Zusätzliche Kopfzeilen, etwa zu welchem Postfach die Frage soll.
+    kopf: String,
     raumliste: Option<std::path::PathBuf>,
     /// Was Autodiscover an geteilten Postfächern nennt.
     geteilt: Vec<Geteilt>,
@@ -364,6 +366,7 @@ impl Ews {
             postfach: None,
             geteilt: vec![],
             fremde: false,
+            kopf: String::new(),
         }
     }
 
@@ -575,17 +578,15 @@ impl Ews {
 
     fn fragen_mit(&mut self, kopf: &str, was: Befehl, attribute: &str, innen: &str) -> Erg<Knoten> {
         let text = Self::frage_mit(kopf, was, attribute, innen);
-        let a = self.leitung.senden(&Frage { pfad: &self.pfad, inhalt: Some((TYP, &text)), ..Frage::default() })?;
+        let a =
+            self.leitung.senden(&Frage { pfad: &self.pfad, inhalt: Some((TYP, &text)), kopf: &self.kopf, ..Frage::default() })?;
         let (version, k) = auspacken(a.status, &a.text)?;
         self.version = version.unwrap_or(std::mem::take(&mut self.version));
         Ok(k)
     }
 
-    fn bestellen(&mut self, attribute: &str, ordner: &str) -> Erg<String> {
-        let arten: String = ["NewMail", "Created", "Deleted", "Modified", "Moved", "Copied"]
-            .iter()
-            .map(|a| format!("<t:EventType>{a}Event</t:EventType>"))
-            .collect();
+    fn bestellen(&mut self, attribute: &str, ordner: &str, arten: &[&str]) -> Erg<String> {
+        let arten: String = arten.iter().map(|a| format!("<t:EventType>{a}Event</t:EventType>")).collect();
         let innen = format!(
             "<m:StreamingSubscriptionRequest{attribute}>{ordner}<t:EventTypes>{arten}</t:EventTypes></m:StreamingSubscriptionRequest>"
         );
@@ -596,21 +597,69 @@ impl Ews {
     }
 }
 
+/// Alles, was sich an einer Mail oder einem Termin ändern kann.
+const EREIGNISSE: [&str; 6] = ["NewMail", "Created", "Deleted", "Moved", "Modified", "Copied"];
+/// In einem Postfach für viele liest und markiert ständig jemand. Das meldet der Server nicht jedem sofort.
+const EREIGNISSE_GETEILT: usize = 4;
+/// So viele Ordner eines geteilten Postfachs meldet der Server sofort. Die bekannten stehen vorne.
+const ORDNER_GETEILT: usize = 300;
+
+/// Die Ordner eines geteilten Postfachs. Nach neuem Verbinden können es andere sein.
+pub type GeteilteOrdner = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
+/// Hört in einem geteilten Postfach zu.
+struct Geteiltes {
+    ews: Ews,
+    adresse: String,
+    ordner: Vec<String>,
+}
+
+impl Geteiltes {
+    fn neu(ews: Ews, adresse: &str, ordner: Vec<String>) -> Self {
+        // Liegt das Postfach auf einem anderen Server als das eigene, kommt die Frage so gleich dort an.
+        let sauber = adresse.bytes().all(|b| b.is_ascii_graphic());
+        let kopf = if sauber { format!("X-AnchorMailbox: {adresse}\r\nX-PreferServerAffinity: true\r\n") } else { String::new() };
+        Self { ews: Ews { kopf, ..ews }, adresse: adresse.into(), ordner }
+    }
+}
+
+impl Horcht for Geteiltes {
+    fn horchen(&mut self, melden: &mut dyn FnMut(Meldung) -> bool) -> Erg<()> {
+        // „Alle Ordner“ gibt es nur im eigenen Postfach, hier muss jeder einzeln dastehen.
+        let arten = &EREIGNISSE[..EREIGNISSE_GETEILT];
+        let mut bestellen = |ids: String| self.ews.bestellen("", &format!("<t:FolderIds>{ids}</t:FolderIds>"), arten);
+        let alle = self.ordner.iter().take(ORDNER_GETEILT).map(|i| format!(r#"<t:FolderId Id="{}"/>"#, sicher(i))).collect();
+        // Fehlt inzwischen einer, lehnt der Server alle ab. Der Posteingang ist das Wichtigste.
+        let nummer = match bestellen(alle) {
+            Err(Fehler::Abgelehnt(..)) => bestellen(stamm_in(Some(&self.adresse), "inbox")),
+            r => r,
+        }?;
+        self.ews.zuhoeren(&[(nummer, Meldung::Mails)], melden)
+    }
+}
+
 impl Horcht for Ews {
-    /// Höchstens eine halbe Stunde, danach macht der Server Schluss.
     fn horchen(&mut self, melden: &mut dyn FnMut(Meldung) -> bool) -> Erg<()> {
         // Zwei Bestellungen: So sagt schon die Nummer, ob es der Kalender war.
-        let alles = self.bestellen(r#" SubscribeToAllFolders="true""#, "")?;
-        let kalender = self.bestellen("", &format!("<t:FolderIds>{}</t:FolderIds>", self.stamm("calendar")))?;
+        let alles = self.bestellen(r#" SubscribeToAllFolders="true""#, "", &EREIGNISSE)?;
+        let kalender = format!("<t:FolderIds>{}</t:FolderIds>", self.stamm("calendar"));
+        let kalender = self.bestellen("", &kalender, &EREIGNISSE)?;
+        self.zuhoeren(&[(alles, Meldung::Mails), (kalender, Meldung::Kalender)], melden)
+    }
+}
+
+impl Ews {
+    /// Höchstens eine halbe Stunde, danach macht der Server Schluss.
+    fn zuhoeren(&mut self, bestellt: &[(String, Meldung)], melden: &mut dyn FnMut(Meldung) -> bool) -> Erg<()> {
         let nummern: String =
-            [&alles, &kalender].iter().map(|i| format!("<t:SubscriptionId>{}</t:SubscriptionId>", sicher(i))).collect();
+            bestellt.iter().map(|(i, _)| format!("<t:SubscriptionId>{}</t:SubscriptionId>", sicher(i))).collect();
         let text = Self::frage(
             Befehl::GetStreamingEvents,
             "",
             &format!("<m:SubscriptionIds>{nummern}</m:SubscriptionIds><m:ConnectionTimeout>29</m:ConnectionTimeout>"),
         );
         let (mut steht, mut erg) = (false, Ok(()));
-        let frage = Frage { pfad: &self.pfad, inhalt: Some((TYP, &text)), ..Frage::default() };
+        let frage = Frage { pfad: &self.pfad, inhalt: Some((TYP, &text)), kopf: &self.kopf, ..Frage::default() };
         self.leitung.strom(&frage, Schnitt::Umschlag, &mut |status, u| {
             let k = auspacken(status, u)
                 .and_then(|(_, k)| k.alle("GetStreamingEventsResponseMessage").into_iter().try_for_each(pruefen).map(|()| k));
@@ -631,7 +680,7 @@ impl Horcht for Ews {
                         && n.kinder.iter().any(|e| e.name.ends_with("Event") && e.name != "StatusEvent")
                 })
             };
-            (!von(&alles) || melden(Meldung::Mails)) && (!von(&kalender) || melden(Meldung::Kalender))
+            bestellt.iter().all(|(id, was)| !von(id) || melden(*was))
         })?;
         match erg {
             Ok(()) if !steht => Err(Fehler::Antwort(t!("keine Meldungen").into())),
@@ -665,28 +714,35 @@ pub(crate) trait Horcht {
 const LANG: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Hört zu und fängt nach jeder Unterbrechung von vorn an, mit immer längeren Pausen. Nach einem Nein hört sie auf:
-/// Wann es weitergeht, entscheidet, wer auch ein neues Passwort kennt.
+/// Wann es weitergeht, entscheidet, wer auch ein neues Passwort kennt. `eigen`: Es geht um das eigene Postfach.
 pub(crate) fn wachen<S: Horcht>(
+    eigen: bool,
     verbinden: impl Fn() -> Erg<S>,
     warten: impl Fn(u64),
     melden: &mut dyn FnMut(Meldung) -> bool,
 ) -> Ende {
     let (mut pause, mut lief) = (5, false);
+    let geweckt = crate::ruhe::geweckt();
     loop {
         let beginn = std::time::Instant::now();
         let (mut stand, mut weiter) = (false, true);
         let r = verbinden().and_then(|mut e| {
             e.horchen(&mut |m| {
-                crate::ruhe::meldet_jetzt(true);
+                if eigen && !stand {
+                    crate::ruhe::meldet_jetzt(true, geweckt);
+                }
                 stand = true;
-                weiter = melden(m);
+                weiter = geweckt == crate::ruhe::geweckt() && melden(m);
                 weiter
             })
         });
-        crate::ruhe::meldet_jetzt(false);
+        if eigen && stand {
+            crate::ruhe::meldet_jetzt(false, geweckt);
+        }
         lief |= stand;
         match r {
-            _ if !weiter => return Ende::Zu,
+            // Nach dem Aufwachen hört längst eine neue zu.
+            _ if !weiter || geweckt != crate::ruhe::geweckt() => return Ende::Zu,
             Err(Fehler::Anmeldung) => return Ende::Anmeldung { lief },
             Err(Fehler::Fehlt(_) | Fehler::Unsicher(_)) => return Ende::Nein,
             // Der Server macht regelmäßig Schluss, das ist kein Fehler. Gleich weiter, sonst käme eine Mail in der Pause später.
@@ -872,7 +928,28 @@ impl Server for Ews {
     fn wache(&self) -> Option<Wache> {
         let ((a, mit), wer, zone) = (self.lauschen.clone()?, self.postfach.clone()?, self.zone);
         let warten = |s| std::thread::sleep(crate::ruhe::vor_neuem_versuch(s));
-        Some(Box::new(move |melden| wachen(|| Ews::mit_anmeldung(&a, &wer, mit.clone(), zone), warten, melden)))
+        Some(Box::new(move |melden| wachen(true, || Ews::mit_anmeldung(&a, &wer, mit.clone(), zone), warten, melden)))
+    }
+
+    fn wache_geteilt(&self, adresse: &str, ordner: GeteilteOrdner) -> Option<Wache> {
+        let ((a, mit), wer, zone, adresse) = (self.lauschen.clone()?, self.postfach.clone()?, self.zone, adresse.to_string());
+        let warten = |s| std::thread::sleep(crate::ruhe::vor_neuem_versuch(s));
+        let verbinden = move || {
+            // Erst muss die Leitung zum eigenen Postfach stehen. Stimmt das Passwort nicht mehr, probiert es so nur sie,
+            // sonst gingen für jedes geteilte Postfach falsche Versuche hinaus und das Konto wäre gesperrt.
+            let geweckt = crate::ruhe::geweckt();
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            while !crate::ruhe::meldet() {
+                if geweckt != crate::ruhe::geweckt() {
+                    return Err(Fehler::Netz(String::new()));
+                }
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+            let e = Ews::mit_anmeldung(&a, &wer, mit.clone(), zone)?;
+            let ordner = ordner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+            Ok(Geteiltes::neu(e, &adresse, ordner))
+        };
+        Some(Box::new(move |melden| wachen(false, verbinden, warten, melden)))
     }
 
     fn ordner(&mut self) -> Erg<Vec<Ordner>> {
@@ -2037,6 +2114,41 @@ mod tests {
         assert!(g.borrow()[2].contains("<t:SubscriptionId>alles</t:SubscriptionId><t:SubscriptionId>kal</t:SubscriptionId>"));
     }
 
+    /// Ein geteiltes Postfach: jeder Ordner einzeln, und wenn einer davon weg ist, wenigstens der Posteingang.
+    #[test]
+    fn meldungen_aus_geteiltem_postfach() {
+        let nein = huelle(
+            r#"<m:SubscribeResponse><m:ResponseMessages><m:SubscribeResponseMessage ResponseClass="Error"><m:MessageText>x</m:MessageText><m:ResponseCode>ErrorItemNotFound</m:ResponseCode></m:SubscribeResponseMessage></m:ResponseMessages></m:SubscribeResponse>"#,
+        );
+        let strom = meldung("<m:ConnectionStatus>OK</m:ConnectionStatus>")
+            + &meldung(
+                "<m:Notifications><m:Notification><t:SubscriptionId>s</t:SubscriptionId><t:NewMailEvent><t:TimeStamp>2026-12-23T09:00:00Z</t:TimeStamp></t:NewMailEvent></m:Notification></m:Notifications>",
+            );
+        let lauf = |antworten: &[&str]| {
+            let (e, g) = roh(antworten);
+            let mut e = Geteiltes::neu(e, "support@firma.example", vec!["AAA=".into(), "BBB=".into()]);
+            assert!(e.ews.kopf.contains("X-AnchorMailbox: support@firma.example\r\n"));
+            let mut da = vec![];
+            let r = e.horchen(&mut |m| {
+                da.push(m);
+                true
+            });
+            let g = g.borrow().clone();
+            (r, da, g)
+        };
+        let (r, da, g) = lauf(&[&bestellt("s"), &strom]);
+        assert_eq!((r, da), (Ok(()), vec![Meldung::Steht, Meldung::Mails]));
+        assert!(g[0].contains(r#"<t:FolderId Id="AAA="/><t:FolderId Id="BBB="/>"#) && !g[0].contains("ModifiedEvent"));
+        let (r, da, g) = lauf(&[&nein, &bestellt("s"), &strom]);
+        assert_eq!((r, da.len(), g.len()), (Ok(()), 2, 3));
+        assert!(g[1].contains(r#"Id="inbox""#) && g[1].contains("support@firma.example"));
+        // Darf man dort gar nicht hinein, ist nach dem zweiten Nein Schluss.
+        let (r, da, _) = lauf(&[&nein, &nein]);
+        assert!(r.is_err() && da.is_empty());
+        // Eine Adresse mit Zeilenumbruch schreibt keine eigenen Kopfzeilen.
+        assert_eq!(Geteiltes::neu(roh(&[]).0, "a@b\r\nX: 1", vec![]).ews.kopf, "");
+    }
+
     #[test]
     fn wache_gibt_nicht_auf_und_hoert_bei_falscher_anmeldung_auf() {
         let nein = huelle(
@@ -2057,7 +2169,7 @@ mod tests {
         };
         let mut da = 0;
         let mut wache = || {
-            wachen(verbinden, |s| pausen.borrow_mut().push(s), &mut |_| {
+            wachen(true, verbinden, |s| pausen.borrow_mut().push(s), &mut |_| {
                 da += 1;
                 true
             })
@@ -2065,6 +2177,21 @@ mod tests {
         assert_eq!([wache(), wache(), wache()], [Ende::Anmeldung { lief: true }, Ende::Nein, Ende::Anmeldung { lief: false }]);
         assert_eq!((da, runde.get()), (1, 7));
         assert_eq!(*pausen.borrow(), [10, 20, 40, 5]);
+        // Hat der PC geschlafen, fragt die alte Leitung nicht noch einmal nach, und zählt auch nicht mehr mit.
+        let mal = std::cell::Cell::new(0);
+        let tot = || {
+            mal.set(mal.get() + 1);
+            crate::ruhe::aufgewacht();
+            Err::<Ews, _>(Fehler::Netz(String::new()))
+        };
+        assert_eq!((wachen(true, tot, |_| (), &mut |_| true), mal.get()), (Ende::Zu, 1));
+        let steht = || Ok(roh(&[&bestellt("a"), &bestellt("k"), &gut]).0);
+        let mut noch = false;
+        let ende = wachen(true, steht, |_| crate::ruhe::aufgewacht(), &mut |_| {
+            noch = crate::ruhe::meldet();
+            true
+        });
+        assert_eq!((ende, noch, crate::ruhe::meldet()), (Ende::Zu, true, false));
     }
 
     #[test]

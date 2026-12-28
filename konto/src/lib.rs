@@ -485,6 +485,11 @@ pub trait Server {
     fn wache(&self) -> Option<Wache> {
         None
     }
+
+    /// Dasselbe für ein geteiltes Postfach. Meldet die eigene Wache auch das, gibt es hier nichts.
+    fn wache_geteilt(&self, _adresse: &str, _ordner: ews::GeteilteOrdner) -> Option<Wache> {
+        None
+    }
 }
 
 /// Eine flache Liste mit Eltern wird zum Baum: Unterordner hinter ihren Ordner, mit Tiefe.

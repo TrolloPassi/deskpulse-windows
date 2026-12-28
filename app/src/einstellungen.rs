@@ -1267,6 +1267,7 @@ impl EinstellungsSeite {
             Post::Demo => (t!("Die Demo läuft. Alle Mails und Termine sind erfunden.").to_string(), s.soft),
             Post::Verbindet => (t!("Ich suche dein Postfach.").into(), s.soft),
             Post::Da => match &self.ohne {
+                Some((stand, grund)) if grund.is_empty() => (format!("{stand}."), s.soft),
                 Some((stand, grund)) => (format!("{stand}. {}", grund.trim_start_matches(t!("Keine Verbindung: "))), s.alert),
                 None => (t!("Verbunden").into(), s.good),
             },

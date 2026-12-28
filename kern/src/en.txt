@@ -445,6 +445,7 @@ Mails suchen	Search mail
 , Stand {uhr} Uhr	, as of {uhr}
 , Stand {}, {uhr} Uhr	, as of {}, {uhr}
 Ohne Verbindung{}	Not connected{}
+Ich hole gerade das Neueste	Getting the latest
 Der Entwurf ließ sich nicht holen. Vielleicht ist er schon verschickt.	The draft couldn't be fetched. It may already have been sent.
 Das ging nicht, es ist wieder wie vorher. {}	That didn't work, everything is as before. {}
 In der Demo gibt es keine echten Dateien.	There are no real files in the demo.

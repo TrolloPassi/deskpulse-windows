@@ -219,4 +219,7 @@ impl<S: Server> Server for Launisch<S> {
     fn wache(&self) -> Option<Wache> {
         self.innen.wache()
     }
+    fn wache_geteilt(&self, adresse: &str, ordner: crate::ews::GeteilteOrdner) -> Option<Wache> {
+        self.innen.wache_geteilt(adresse, ordner)
+    }
 }

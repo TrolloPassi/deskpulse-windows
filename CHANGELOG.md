@@ -5,6 +5,9 @@
 Only fixes, most of them for large companies.
 
 - **A mail you are writing survives a crash or power failure.** It opens again at the next start
+- **Your mail is there the moment the app opens.** It comes from this PC first, the server joins a moment later
+- New mail in shared mailboxes shows up right away instead of every two minutes, for up to five of them
+- The newest unread mail is already loaded when you click it
 - New mail shows up without a gap when Exchange closes the connection, which it does every half hour, and right after the PC wakes up
 - Offline mail: once the 3 GB are full, new mail replaces the oldest instead of being left out. Lost files are fetched again
 - Stays small when it runs for weeks: the text of opened mails no longer piles up in memory

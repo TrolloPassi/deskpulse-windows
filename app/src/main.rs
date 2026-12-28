@@ -341,6 +341,9 @@ impl Fenster {
                     cx.background_executor().timer(Duration::from_secs(20)).await;
                     // Der PC hat geschlafen. Die offene Leitung zum Server ist tot, das merkt sie erst nach Minuten.
                     let geschlafen = vorher.elapsed().is_ok_and(|d| d > SCHLAF);
+                    if geschlafen {
+                        deskpulse_konto::ruhe::aufgewacht();
+                    }
                     let da = this.update(cx, |this, cx| {
                         this.start_auffrischen(cx);
                         this.mail.update(cx, |m, cx| m.angefangenes_sichern(cx));
@@ -690,6 +693,7 @@ impl Fenster {
             Nachricht::Verbunden { ich, server, ordner, zahlen, raeume, geteilt, fehlen, kategorien } => {
                 let wer = format!("{}, {}", ich.name, ich.adresse);
                 if let Some(d) = &self.draht {
+                    d.holen(Auftrag::Gesehen);
                     d.holen(Auftrag::Abwesend(None));
                     d.holen(Auftrag::Aufgaben(None));
                     d.holen(Auftrag::Kontakte(None));
@@ -737,6 +741,10 @@ impl Fenster {
             Nachricht::Getrennt(f) => {
                 self.mail.update(cx, |m, cx| m.getrennt(&f, cx));
                 self.kalender.update(cx, |k, cx| k.getrennt(f.text(), cx));
+            }
+            Nachricht::ErstVonHier(zeit) => {
+                self.mail.update(cx, |m, cx| m.erst_von_hier(zeit, cx));
+                self.start_auffrischen(cx);
             }
             Nachricht::OhneNetz(zeit, grund) => {
                 self.mail.update(cx, |m, cx| m.ohne_netz(zeit, grund, cx));
@@ -861,7 +869,8 @@ impl Fenster {
         if let Post::Getrennt(grund) = &post {
             sachen.push(brauche::getrennt(grund));
         }
-        if let Some((_, grund)) = &mail.ohne {
+        // Ohne Grund: Die Verbindung entsteht gerade, das ist keine Störung.
+        if let Some((_, grund)) = mail.ohne.as_ref().filter(|(_, g)| !g.is_empty()) {
             sachen.push(brauche::getrennt(grund));
         }
         let ohne = mail.ohne.clone();

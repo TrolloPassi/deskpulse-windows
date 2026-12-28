@@ -5,7 +5,7 @@ use std::{
     hash::{BuildHasher, RandomState},
     sync::{
         Mutex, PoisonError,
-        atomic::{AtomicBool, Ordering::Relaxed},
+        atomic::{AtomicUsize, Ordering::Relaxed},
     },
     time::{Duration, Instant},
 };
@@ -47,15 +47,32 @@ pub fn gestreut(d: Duration) -> Duration {
     d + irgendwann(d)
 }
 
-static MELDET: AtomicBool = AtomicBool::new(false);
+/// Seit dem wievielten Aufwachen die Leitung zum eigenen Postfach steht, um eins mehr. Null: Sie steht nicht.
+static MELDET: AtomicUsize = AtomicUsize::new(0);
+static GEWECKT: AtomicUsize = AtomicUsize::new(0);
 
 /// Der Server sagt gerade von selbst, wenn sich im Postfach etwas tut. Dann muss niemand ständig nachfragen.
 pub fn meldet() -> bool {
-    MELDET.load(Relaxed)
+    MELDET.load(Relaxed) == geweckt() + 1
 }
 
-pub(crate) fn meldet_jetzt(an: bool) {
-    MELDET.store(an, Relaxed);
+/// `geweckt`: Von wann die Leitung ist. Endet eine alte, gilt die neue weiter.
+pub(crate) fn meldet_jetzt(an: bool, geweckt: usize) {
+    if an {
+        MELDET.store(geweckt + 1, Relaxed);
+    } else {
+        let _ = MELDET.compare_exchange(geweckt + 1, 0, Relaxed, Relaxed);
+    }
+}
+
+/// Der PC hat geschlafen. Alle Leitungen von vorher gelten als tot, auch wenn sie es selbst noch nicht gemerkt haben.
+pub fn aufgewacht() {
+    GEWECKT.fetch_add(1, Relaxed);
+}
+
+/// Wie oft der PC schon aufgewacht ist. Ändert sich die Zahl, fängt jede Leitung neu an.
+pub fn geweckt() -> usize {
+    GEWECKT.load(Relaxed)
 }
 
 /// Die Pause vor einem neuen Versuch, um den niemand gebeten hat.

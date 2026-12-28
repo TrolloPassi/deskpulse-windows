@@ -854,6 +854,12 @@ impl MailSeite {
         cx.notify();
     }
 
+    /// Beim Start: Was auf dem PC liegt, steht schon da. Gleich kommt der Server dazu.
+    pub fn erst_von_hier(&mut self, zeit: Option<Zeit>, cx: &mut Context<Self>) {
+        self.ohne_netz(zeit, String::new(), cx);
+        self.ohne = Some((t!("Ich hole gerade das Neueste").into(), String::new()));
+    }
+
     pub fn getrennt(&mut self, f: &Fehler, cx: &mut Context<Self>) {
         self.wieder = !matches!(f, Fehler::Anmeldung);
         self.stand = Stand::Getrennt(f.text());
@@ -6424,14 +6430,15 @@ impl MailSeite {
                 }
                 _ => None,
             })
-            .children(self.ohne.as_ref().map(|(text, _)| {
+            .children(self.ohne.as_ref().map(|(text, grund)| {
                 let knopf = rueck("wieder-da", t!("Nochmal versuchen"));
                 let zeile = div().flex().min_w_0().items_center().gap(px(ABSTAND_S));
                 let text = satz("ohne-netz", text.clone(), SCHRIFT_SMALL, s.ink).truncate();
-                zeile.child(text).child(knopf.flex_none().on_click(cx.listener(|this, _, _, cx| {
+                let nochmal = knopf.flex_none().on_click(cx.listener(|this, _, _, cx| {
                     this.verbinden_leise();
                     this.melden(t!("Ich sehe nach, ob der Server wieder da ist."), false, cx);
-                })))
+                }));
+                zeile.child(text).children((!grund.is_empty()).then_some(nochmal))
             }))
             .children(self.meldung.clone().map(|(text, zurueck)| {
                 let knopf = rueck("rueck", t!("Rückgängig"));

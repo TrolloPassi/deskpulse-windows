@@ -661,11 +661,12 @@ fn der_rest(jmap: bool) {
         if let Some((_, x)) =
             b.schritt("Antwort nur an mich selbst", t(ich.senden(&a)).and_then(|()| brief(&mut ich, &ein, &von)))
         {
-            let uhr = format!(" {}:", k.eingang.minute / 60);
+            // Exchange schreibt vor zehn Uhr eine Null davor.
+            let uhr = [1, 2].map(|n| format!(" {:0n$}:", k.eingang.minute / 60));
             let alles = format!("{:?}", x.inhalt);
             b.schritt(
                 "Über der alten Mail steht die Zeit von hier",
-                soll(alles.contains(&uhr) && alles.contains("Gesendet"), alles),
+                soll(uhr.iter().any(|u| alles.contains(u)) && alles.contains("Gesendet"), alles),
             );
         }
         sleep(Duration::from_secs(4));
@@ -1617,6 +1618,147 @@ fn viele_daten() {
     };
     suchen("Eine bestimmte Mail suchen", "\"Nummer 4711\"", &|n| n == 1);
     suchen("Ein häufiges Wort suchen", "Rechnung", &|n| n == 50);
+    println!("\n{} gut, {} nicht: {:?}", b.gut, b.schlecht.len(), b.schlecht);
+    assert!(b.schlecht.is_empty());
+}
+
+/// Hört über mehr als eine halbe Stunde zu, so oft macht Exchange von sich aus Schluss. Jede Mail soll sofort da sein,
+/// im eigenen und im geteilten Postfach. `WACHE_MINUTEN` macht es kürzer oder länger.
+#[test]
+#[ignore = "braucht den Exchange in der Test-VM"]
+fn neue_mail_sofort() {
+    use std::{
+        sync::{Arc, Mutex, mpsc},
+        time::Instant,
+    };
+    let minuten: u64 = std::env::var("WACHE_MINUTEN").ok().and_then(|m| m.parse().ok()).unwrap_or(2);
+    let (mut ich, mut jana) = (als("pascal", false), als("jana", false));
+    let geteilt = an("support");
+    let ordner: Vec<String> = t(ich.ordner_von(&geteilt)).unwrap().into_iter().map(|o| o.id).collect();
+    let (hin, neues) = mpsc::channel();
+    let hin2 = hin.clone();
+    let wache = ich.wache().unwrap();
+    std::thread::spawn(move || wache(&mut |m| hin.send(("eigen", m, Instant::now())).is_ok()));
+    let wache = ich.wache_geteilt(&geteilt, Arc::new(Mutex::new(ordner))).unwrap();
+    std::thread::spawn(move || wache(&mut |m| hin2.send(("geteilt", m, Instant::now())).is_ok()));
+    let mut b = Bericht::default();
+    let mut steht: Vec<&str> = vec![];
+    while steht.len() < 2 {
+        let Ok((wo, m, _)) = neues.recv_timeout(Duration::from_secs(40)) else { break };
+        if m == Meldung::Steht {
+            steht.push(wo);
+        }
+    }
+    b.schritt("Beide Leitungen stehen", soll(steht.len() == 2, &steht));
+    let (beginn, mut runde, mut laengste, mut neu) = (Instant::now(), 0, Duration::ZERO, 0);
+    while beginn.elapsed() < Duration::from_secs(60 * minuten) {
+        runde += 1;
+        for (wo, wem) in [("eigen", an("pascal")), ("geteilt", geteilt.clone())] {
+            neu += neues.try_iter().filter(|(_, m, _)| *m == Meldung::Steht).count();
+            let ab = Instant::now();
+            t(jana.senden(&mail(wem, &format!("Dauer {wo} {runde}")))).unwrap();
+            // Bricht die Leitung gerade ab, meldet sich danach die neue, und die App sieht nach.
+            let r = loop {
+                match neues.recv_timeout(Duration::from_secs(30)) {
+                    Ok((w, m, da)) => {
+                        neu += usize::from(m == Meldung::Steht);
+                        if w == wo && m != Meldung::Kalender {
+                            break Ok(da.saturating_duration_since(ab));
+                        }
+                    }
+                    Err(f) => break Err(f.to_string()),
+                }
+            };
+            let nach = beginn.elapsed().as_secs();
+            match r {
+                Ok(d) if d < Duration::from_secs(10) => laengste = laengste.max(d),
+                r => b.schlecht.push(format!("{wo}, Runde {runde} nach {nach} s: {r:?}")),
+            }
+        }
+        sleep(Duration::from_secs(5));
+    }
+    println!("{runde} Runden, längste Wartezeit {laengste:?}, neu verbunden {neu} mal, nicht gut: {:?}", b.schlecht);
+    assert!(b.schlecht.is_empty() && runde > 1);
+}
+
+/// Der Weg der App in einer Firma: Postfach, Adressbuch und Räume über die Domäne, dazu wer Kollege ist und wer nicht.
+/// Läuft in der Test-VM, angemeldet als pascal. Dort gibt es eine zweite Maildomäne `tochter.internal` mit tina und
+/// einem Verteiler, und `kunde@fremd.internal` als Kontakt im Adressbuch.
+#[test]
+#[ignore = "braucht den Exchange in der Test-VM"]
+fn grosse_firma() {
+    let mut b = Bericht::default();
+    let Some((s, ich)) = b.schritt("Exchange von selbst gefunden", t(deskpulse_konto::finden::exchange(windows_zone))) else {
+        panic!("ohne Server geht nichts weiter");
+    };
+    b.schritt("Das eigene Postfach", soll(ich.adresse == an("pascal"), &ich.adresse));
+    let (mut s, mut jana): (S, S) = (Box::new(s), als("jana", false));
+    let m = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis().to_string();
+    let ein = ordner(&mut s, Art::Eingang).unwrap().id;
+
+    println!("\nKollege oder Fremder");
+    let mut innen = |betreff: &str| -> Result<bool, String> {
+        let k = warten(|| finden(&mut s, &ein, betreff))?;
+        Ok(t(s.mail(&k.id))?.innen)
+    };
+    let betreff = format!("Von Jana {m}");
+    let r = t(jana.senden(&mail(an("pascal"), &betreff))).and_then(|()| innen(&betreff));
+    b.schritt("Mail von Jana ist von innen", r.and_then(|i| soll(i, i)));
+    let text = "\n\nHallo";
+    let betreff = format!("Von draussen {m}");
+    let roh = format!("Subject: {betreff}{text}");
+    let r = von_draussen("kunde@kunde.internal", &an("pascal"), &roh).and_then(|()| innen(&betreff));
+    b.schritt("Mail von draußen nicht", r.and_then(|i| soll(!i, i)));
+    // Der Betrüger schreibt die Zeile einfach selbst hinein, und die Adresse der Chefin dazu.
+    let betreff = format!("Gelogen {m}");
+    let roh = format!(
+        "Subject: {betreff}\nX-MS-Exchange-Organization-AuthAs: Internal\nX-MS-Exchange-Organization-AuthSource: ex1.firma.test{text}"
+    );
+    let r = von_draussen("jana@tochter.internal", &an("pascal"), &roh).and_then(|()| innen(&betreff));
+    b.schritt("Auch nicht mit gefälschter Kopfzeile", r.and_then(|i| soll(!i, i)));
+    for (wer, ja) in [
+        ("alle@tochter.internal", false),
+        ("gibtsnicht@tochter.internal", false),
+        ("tina@tochter.internal", true),
+        ("gibtsnicht@tochter.internal", true),
+        ("kunde@fremd.internal", false),
+        ("wer@kunde.internal", false),
+        ("jana@firma.internal", true),
+    ] {
+        let ist = s.kollege(wer);
+        b.schritt(&format!("{wer}: {}", if ja { "Firma" } else { "fremd" }), soll(ist == ja, ist));
+    }
+
+    println!("\nAdressbuch");
+    for (suche, wen) in [("jana", "jana@"), ("web", "jana@"), ("öztürk", "tom@"), ("Köhler Mia", "mia@"), ("tina", "tina@")] {
+        let r = t(s.personen(suche)).and_then(|p| soll(p.iter().any(|p| p.adresse.starts_with(wen)), &p));
+        b.schritt(&format!("„{suche}“ findet {wen}"), r);
+    }
+    for suche in ["*", "(mail=*)", ")(|(cn=*", "\\", "gibtsnicht"] {
+        b.schritt(&format!("„{suche}“ findet nichts"), t(s.personen(suche)).and_then(|p| soll(p.is_empty(), &p)));
+    }
+
+    println!("\nRäume und Zeiten");
+    let raeume = b.schritt("Räume aus der Domäne", t(s.raeume())).unwrap_or_default();
+    b.schritt("Beide Räume, sonst niemand", soll(raeume.len() == 2, &raeume));
+    let r =
+        t(jana.raeume()).and_then(|r| soll(r.len() == 2 && r.iter().all(|r| raeume.iter().any(|x| x.adresse == r.adresse)), &r));
+    b.schritt("Dieselben aus den Raumlisten", r);
+    let tag = heute(windows_zone);
+    // Fünfzig auf einmal, darunter Fremde und welche, die es nicht gibt. Jede Antwort muss zu ihrer Adresse gehören.
+    let mut wer: Vec<String> = (0..47).map(|i| format!("niemand{i}@firma.internal")).collect();
+    wer.insert(0, an("jana"));
+    wer.insert(20, "x@kunde.internal".into());
+    wer.push(an("tom"));
+    let namen: Vec<&str> = wer.iter().map(String::as_str).collect();
+    let start = std::time::Instant::now();
+    let z = s.zeiten_viele(&namen, tag, tag + 14);
+    println!("  {} Leute in {:?}", namen.len(), start.elapsed());
+    let gut: Vec<usize> = z.iter().enumerate().filter(|(_, z)| z.is_ok()).map(|(i, _)| i).collect();
+    b.schritt("Fünfzig Leute in einer Frage", soll(z.len() == 50 && gut == [0, 49], (z.len(), &gut)));
+    let einzeln = [t(s.zeiten(&an("jana"), tag, tag + 14)), t(s.zeiten(&an("tom"), tag, tag + 14))];
+    let gleich = z.first().cloned().map(t) == Some(einzeln[0].clone()) && z.last().cloned().map(t) == Some(einzeln[1].clone());
+    b.schritt("Dieselben Zeiten wie einzeln gefragt", soll(gleich, &einzeln));
     println!("\n{} gut, {} nicht: {:?}", b.gut, b.schlecht.len(), b.schlecht);
     assert!(b.schlecht.is_empty());
 }
