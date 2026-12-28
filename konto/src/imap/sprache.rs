@@ -70,6 +70,8 @@ pub(super) struct Sprache {
     leitung: Leitung,
     nr: u32,
     pub kann: Vec<String>,
+    /// Der Wortlaut vom letzten Nein.
+    nein: String,
 }
 
 /// `[COPYUID 1 2 3] Fertig` in Code und Satz.
@@ -207,7 +209,7 @@ pub(super) fn plain(name: &str, geheim: &Geheim) -> String {
 impl Sprache {
     /// Verbindet und schützt die Leitung, meldet aber noch niemanden an.
     pub fn neu(z: &Ziel) -> Erg<Self> {
-        let mut s = Self { leitung: Leitung::neu(z)?, nr: 0, kann: vec![] };
+        let mut s = Self { leitung: Leitung::neu(z)?, nr: 0, kann: vec![], nein: String::new() };
         s.gruss()?;
         if z.schutz == Schutz::Danach {
             if !s.hat("STARTTLS") {
@@ -224,7 +226,7 @@ impl Sprache {
 
     #[cfg(test)]
     pub fn probe(l: Leitung) -> Self {
-        Self { leitung: l, nr: 0, kann: vec![] }
+        Self { leitung: l, nr: 0, kann: vec![], nein: String::new() }
     }
 
     fn gruss(&mut self) -> Erg<()> {
@@ -281,7 +283,11 @@ impl Sprache {
                 self.leitung.schreiben(b"\r\n")?;
             }
         }
-        self.lesen(&marke).map_err(|f| if matches!(f, Fehler::Abgelehnt(..)) { Fehler::Anmeldung } else { f })?;
+        // Der Wortlaut soll mit, sonst weiß niemand, ob das Konto falsch ist oder IMAP aus.
+        self.lesen(&marke).map_err(|f| match f {
+            Fehler::Abgelehnt(..) | Fehler::Anmeldung => Fehler::Abgelehnt("NO".into(), std::mem::take(&mut self.nein)),
+            f => f,
+        })?;
         self.kann.clear();
         self.koennen()
     }
@@ -347,7 +353,10 @@ impl Sprache {
                         self.merken(&mut a, code(rest).0);
                         Ok(a)
                     }
-                    "NO" => Err(nein(rest)),
+                    "NO" => {
+                        self.nein = satz(rest);
+                        Err(nein(rest))
+                    }
                     _ => Err(Fehler::Antwort(tf!("Der Server versteht einen Befehl nicht. {}", satz(rest)))),
                 };
             }
@@ -606,7 +615,7 @@ pub(super) mod tests {
         assert!(s.hat("IDLE"));
         assert!(String::from_utf8_lossy(&g.borrow()).starts_with("a1 AUTHENTICATE XOAUTH2\r\nYWJj\r\n"));
         let (mut s, g) = band("+ \r\n+ eyJzdGF0dXMiOiI0MDAifQ==\r\na1 NO nein\r\n");
-        assert_eq!(s.vorzeigen("YWJj").unwrap_err(), Fehler::Anmeldung);
+        assert_eq!(s.vorzeigen("YWJj").unwrap_err(), Fehler::Abgelehnt("NO".into(), "nein".into()));
         assert!(String::from_utf8_lossy(&g.borrow()).ends_with("YWJj\r\n\r\n"));
     }
 

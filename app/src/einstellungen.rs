@@ -282,7 +282,10 @@ pub fn einrichten(z: Zugang, echt: bool) -> Result<Eingerichtet, String> {
         return pruefen(&z, echt).map(fertig).map_err(|f| f.text());
     }
     finden::einrichten(&z, windows_zone).map_err(|f| match f {
-        Fehler::Anmeldung => format!("{} {}", f.text(), imap::hinweis(&z.adresse)).trim_end().into(),
+        Fehler::Anmeldung => {
+            let absage = imap::absage().map_or(String::new(), |a| format!(" ({a})"));
+            format!("{} {}{absage}", f.text(), imap::hinweis(&z.adresse)).trim_end().into()
+        }
         f => f.text(),
     })
 }

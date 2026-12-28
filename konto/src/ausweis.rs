@@ -207,6 +207,8 @@ impl Anfrage {
             ("state", &marke),
             ("code_challenge_method", "S256"),
             ("login_hint", mail),
+            // Sonst nimmt der Browser still das Konto, das dort schon angemeldet ist, auch wenn es ein anderes ist.
+            ("prompt", "select_account"),
         ];
         let probe = abdruck(&beweis)?;
         f.push(("code_challenge", &probe));
@@ -414,6 +416,7 @@ mod tests {
             assert_eq!(feld(&a.seite, "login_hint"), "jana+x@firma.example");
             assert_eq!(feld(&a.seite, "code_challenge"), abdruck(&a.beweis).unwrap());
             assert_eq!(feld(&a.seite, "redirect_uri"), a.zurueck);
+            assert_eq!(feld(&a.seite, "prompt"), "select_account");
             assert!(!a.seite.contains(&a.beweis), "der Beweis bleibt hier");
             assert!(a.beweis.len() >= 43 && a.marke != a.beweis);
         }

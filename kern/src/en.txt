@@ -2048,10 +2048,11 @@ Im Browser fehlte die Erlaubnis für deine Mails. Setz dort alle Haken.	Permissi
 kein Ausweis	no refresh token
 kein Zugriff	no access token
 {} braucht die Anmeldung im Browser. Nimm „Anderes Postfach einrichten“.	{} needs you to sign in in the browser. Use "Set up another mailbox".
-Nimm im Browser dasselbe Konto wie hier. In einer Firma muss die IT IMAP und das Senden darüber erlauben.	Use the same account in the browser as here. At a company, IT must allow IMAP and SMTP sending.
+Nimm im Browser dasselbe Konto wie hier. Bei Outlook.com muss IMAP in den Einstellungen erlaubt sein. In einer Firma muss die IT IMAP und das Senden darüber erlauben.	Use the same account in the browser as here. On Outlook.com, IMAP must be allowed in the settings. At a company, IT must allow IMAP and SMTP sending.
 Microsoft nimmt hier kein Passwort. Nimm „Anderes Postfach einrichten“, dort meldest du dich im Browser an.	Microsoft doesn't accept a password here. Use "Set up another mailbox" to sign in in the browser.
 Mit Google anmelden	Sign in with Google
 Mit Microsoft anmelden	Sign in with Microsoft
-Dein Postfach liegt bei {n}. Du meldest dich im Browser an, DeskPulse sieht dein Passwort nicht.	Your mailbox is with {n}. You sign in in the browser, DeskPulse never sees your password.
+{mail} liegt bei {n}. Du meldest dich im Browser an, DeskPulse sieht dein Passwort nicht.	{mail} is with {n}. You sign in in the browser, DeskPulse never sees your password.
 Melde dich im Browser an. Hier geht es dann von allein weiter.	Sign in in the browser. It continues here on its own.
 Lieber mit App-Passwort	Use an app password instead
+Microsoft kennt dich, öffnet das Postfach aber gerade nicht. Erlaube IMAP in den Einstellungen von Outlook.com. Ist es schon an, versuch es später noch einmal.	Microsoft knows you but isn't opening the mailbox right now. Allow IMAP in the Outlook.com settings. If it is already on, try again later.

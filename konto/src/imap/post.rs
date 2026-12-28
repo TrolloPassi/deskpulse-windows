@@ -105,7 +105,7 @@ impl Post {
         }
         match a {
             (235, _) => Ok(()),
-            (530..=538, _) => Err(Fehler::Anmeldung),
+            (nr @ 530..=538, text) => Err(Fehler::Abgelehnt(nr.to_string(), satz(&text))),
             a => Err(nein(&a)),
         }
     }
@@ -206,7 +206,7 @@ mod tests {
     fn vorzeigen() {
         let (mut p, g) = post("235 ok\r\n334 eyJ9\r\n535 nein\r\n");
         p.vorzeigen("YWJj").unwrap();
-        assert_eq!(p.vorzeigen("YWJj"), Err(Fehler::Anmeldung));
+        assert_eq!(p.vorzeigen("YWJj"), Err(Fehler::Abgelehnt("535".into(), "nein".into())));
         assert_eq!(gefragt(&g), "AUTH XOAUTH2 YWJj\r\nAUTH XOAUTH2 YWJj\r\n\r\n");
     }
 

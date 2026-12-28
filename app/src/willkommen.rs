@@ -637,7 +637,8 @@ impl Willkommen {
             Bei::Microsoft => t!("Mit Microsoft anmelden"),
         };
         let n = bei.name();
-        let text = tf!("Dein Postfach liegt bei {n}. Du meldest dich im Browser an, DeskPulse sieht dein Passwort nicht."; n);
+        let mail = self.adresse.read(cx).value().trim().to_string();
+        let text = tf!("{mail} liegt bei {n}. Du meldest dich im Browser an, DeskPulse sieht dein Passwort nicht."; mail, n);
         self.blatt(titel, text, s)
             .child(grosses_feld(t!("Dein Name, so sehen ihn andere"), &self.name, s, window, cx))
             .when(!self.netz, |d| {
