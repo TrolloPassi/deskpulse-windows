@@ -1,2 +1,5 @@
 target/
 __pycache__/
+
+# Merkt sich Kontonummer und Zwischenstände von Cloudflare.
+.wrangler/

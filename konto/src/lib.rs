@@ -13,6 +13,7 @@ pub mod jmap;
 pub mod lager;
 pub mod launisch;
 pub mod mehrere;
+pub mod meldung;
 pub mod netz;
 pub mod neues;
 pub mod probe;
@@ -28,6 +29,7 @@ pub mod testserver;
 pub mod ticketprobe;
 pub mod tresor;
 pub mod verzeichnis;
+pub mod wegweiser;
 mod xml;
 pub mod zammad;
 pub mod zeit;
@@ -327,6 +329,9 @@ pub struct Regeln {
     pub von_outlook: bool,
 }
 
+/// Öffnet eine weitere Leitung zum selben Postfach. Dauert, also in einem eigenen Faden aufrufen.
+pub type Zweite = Box<dyn FnOnce() -> Erg<Box<dyn Server>> + Send>;
+
 pub trait Server {
     /// Name und Version, wie der Server sie nennt.
     fn version(&self) -> String;
@@ -402,6 +407,16 @@ pub trait Server {
         Err(Fehler::Fehlt(t!("Dieser Server kann nicht suchen.").into()))
     }
     fn mail(&mut self, id: &str) -> Erg<Brief>;
+    /// Mehrere auf einmal, in derselben Reihenfolge. Wo jede Frage einzeln dauert, spart das fast die ganze Zeit.
+    fn mehrere(&mut self, ids: &[String]) -> Vec<Erg<Brief>> {
+        ids.iter().map(|id| self.mail(id)).collect()
+    }
+    /// Hält die Leitung offen, wenn länger niemand etwas wollte. Sonst wartet der nächste Klick auf eine neue Anmeldung.
+    fn wachhalten(&mut self) {}
+    /// Für alles im Hintergrund, damit niemand darauf wartet. Nichts, wo die eine genügt.
+    fn zweite(&self) -> Option<Zweite> {
+        None
+    }
     /// Der eigene Kalender, `bis` gehört nicht mehr dazu. Serien kommen als einzelne Termine.
     fn termine(&mut self, von: Datum, bis: Datum) -> Erg<Vec<Eintrag>>;
     /// Der Kalender eines anderen, nur zum Ansehen. Ohne Freigabe bleiben die Zeiten, wann er beschäftigt ist.

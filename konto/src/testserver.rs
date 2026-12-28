@@ -54,14 +54,16 @@ pub fn als_imap(name: &str, zone: Zone) -> Erg<(Imap, Ich)> {
     let Anmeldung::Name(name, geheim) = mit else { return Err(Fehler::Anmeldung) };
     let z = zugang().unwrap_or_default();
     let port = |was: &str| z[was].as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(0);
-    let zu = |was: &str| Ziel::neu(&ziel.host, port(was), Schutz::Keiner);
+    // Davor kann etwas sitzen, das jede Antwort aufhält, wie ein Server weit weg.
+    let umweg = std::env::var("DESKPULSE_IMAP_UMWEG").ok().and_then(|p| p.parse().ok());
+    let zu = |was: &str| Ziel::neu(&ziel.host, umweg.filter(|_| was == "imap").unwrap_or(port(was)), Schutz::Keiner);
     // So wie jemand seinen Namen in den Einstellungen einträgt.
     let anzeige = match name.split('@').next().unwrap_or_default() {
         "pascal" => "Pascal Beispiel",
         "jana" => "Jana Weber",
         _ => "Tom Öztürk",
     };
-    let (i, ich) = Imap::neu(Wege { hin: zu("imap"), hinaus: vec![zu("smtp")] }, &name, &geheim, zone)?;
+    let (i, ich) = Imap::neu(Wege { hin: zu("imap"), hinaus: vec![zu("smtp")], kurz: false }, &name, &geheim, zone)?;
     Ok(i.mit_namen(ich, anzeige))
 }
 

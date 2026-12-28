@@ -117,7 +117,7 @@ pub fn satz(id: impl Into<ElementId>, text: impl Into<SharedString>, art: Schrif
     div().id(id).role(Role::Label).aria_value(text.clone()).schrift(art).text_color(farbe).child(text)
 }
 
-fn strich(breite: f32) -> PathBuilder {
+pub fn strich(breite: f32) -> PathBuilder {
     PathBuilder::stroke(px(0.)).with_style(PathStyle::Stroke(StrokeOptions {
         line_width: breite,
         line_cap: LineCap::Round,
@@ -126,7 +126,7 @@ fn strich(breite: f32) -> PathBuilder {
     }))
 }
 
-fn malen(pfad: PathBuilder, farbe: Hsla, window: &mut Window) {
+pub fn malen(pfad: PathBuilder, farbe: Hsla, window: &mut Window) {
     if let Ok(pfad) = pfad.build() {
         window.paint_path(pfad, farbe);
     }
@@ -441,6 +441,17 @@ pub fn eingabe<V: 'static>(
         let mut e = InputState::new(window, cx).placeholder(platzhalter).default_value(wert);
         crate::feld::mit_menue(&mut e, cx);
         e.set_accessibility(InputAccessibility::new(Some(Role::TextInput)).with_label(Some(name.into())));
+        e
+    })
+}
+
+/// Ein Feld für etwas Geheimes. Was darin steht, sieht auch der Vorleser nicht.
+pub fn geheimfeld<V: 'static>(name: &'static str, window: &mut Window, cx: &mut Context<V>) -> Entity<InputState> {
+    cx.new(|cx| {
+        let mut e = InputState::new(window, cx).masked(true);
+        let zugaenglich = InputAccessibility::new(Some(Role::PasswordInput)).with_label(Some(name.into()));
+        e.set_accessibility(zugaenglich.with_value_exposed(false));
+        crate::feld::mit_menue(&mut e, cx);
         e
     })
 }

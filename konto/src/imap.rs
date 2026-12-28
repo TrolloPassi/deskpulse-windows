@@ -11,7 +11,7 @@ pub use leitung::{Schutz, Ziel};
 
 use crate::{
     Ausgang, Brief, Eintrag, Ende, Erg, Fehler, Kopf, Meldung, Ordner, Person, Raum, Server, Spanne, Stueck, Treffer, Wache,
-    baum,
+    Zweite, baum,
     ews::{Horcht, wachen},
     jmap::{BIS, ERLEDIGT, als_wort, aus_wort},
     netz::Geheim,
@@ -45,16 +45,44 @@ pub struct Wege {
     pub hin: Ziel,
     /// Der erste, der antwortet, gilt.
     pub hinaus: Vec<Ziel>,
+    /// Der Server will nur den Teil vor dem @ als Namen.
+    pub kurz: bool,
 }
 
 /// Anbieter, deren Server nicht so heißen wie ihre Adressen, nach deren eigener Hilfe.
-const BEKANNT: [(&[&str], &str, &str, u16); 5] = [
+const BEKANNT: [(&[&str], &str, &str, u16); 11] = [
     (&["icloud.com", "me.com", "mac.com"], "imap.mail.me.com", "smtp.mail.me.com", 587),
     (&["gmx.de", "gmx.net", "gmx.at", "gmx.ch"], "imap.gmx.net", "mail.gmx.net", 465),
     (&["web.de"], "imap.web.de", "smtp.web.de", 587),
     (&["t-online.de", "magenta.de"], "secureimap.t-online.de", "securesmtp.t-online.de", 465),
     (&["posteo.de", "posteo.net"], "posteo.de", "posteo.de", 465),
+    (&["gmail.com", "googlemail.com"], GMAIL, "smtp.gmail.com", 465),
+    (&["yahoo.com", "yahoo.de", "yahoo.co.uk", "ymail.com"], "imap.mail.yahoo.com", "smtp.mail.yahoo.com", 465),
+    (&["freenet.de"], "mx.freenet.de", "mx.freenet.de", 465),
+    (&["mailbox.org"], "imap.mailbox.org", "smtp.mailbox.org", 465),
+    // Hier liegen vor allem eigene Domänen, gefunden über `anbieter_von_mx`.
+    (&[], "imap.ionos.de", "smtp.ionos.de", 465),
+    (&[], "imap.strato.de", "smtp.strato.de", 465),
 ];
+
+const GMAIL: &str = "imap.gmail.com";
+
+/// Bei wem eine Domäne liegt, gesehen an dem Server, der ihre Mails annimmt.
+pub fn anbieter_von_mx(mx: &str) -> Option<&'static str> {
+    [
+        (".google.com", GMAIL),
+        (".googlemail.com", GMAIL),
+        (".mail.icloud.com", "imap.mail.me.com"),
+        (".kundenserver.de", "imap.ionos.de"),
+        (".ionos.de", "imap.ionos.de"),
+        (".rzone.de", "imap.strato.de"),
+        (".mailbox.org", "imap.mailbox.org"),
+        (".posteo.de", "posteo.de"),
+    ]
+    .into_iter()
+    .find(|(ende, _)| mx.ends_with(ende))
+    .map(|(_, host)| host)
+}
 
 fn schutz(port: u16) -> Schutz {
     if matches!(port, 143 | 587 | 25) { Schutz::Danach } else { Schutz::Gleich }
@@ -65,10 +93,10 @@ pub fn anbieter(server: &str) -> Option<Wege> {
     let s = server.trim().to_lowercase();
     let s = s.split_once("://").map_or(s.as_str(), |(_, r)| r);
     let s = s.rsplit_once('@').map_or(s, |(_, d)| d).trim_end_matches('/');
-    let s = s.split_once(':').map_or(s, |(h, _)| h);
+    let s = s.split(['?', ':']).next().unwrap_or(s);
     let ohne = s.strip_prefix("www.").unwrap_or(s);
     let (_, ein, aus, port) = BEKANNT.iter().find(|(d, ein, aus, _)| d.contains(&ohne) || *ein == ohne || *aus == ohne)?;
-    Some(Wege { hin: Ziel::neu(ein, 993, Schutz::Gleich), hinaus: vec![Ziel::neu(aus, *port, schutz(*port))] })
+    Some(Wege { hin: Ziel::neu(ein, 993, Schutz::Gleich), hinaus: vec![Ziel::neu(aus, *port, schutz(*port))], kurz: false })
 }
 
 /// Aus dem, was jemand eintippt: `imap.firma.example`, auch mit Port.
@@ -77,24 +105,34 @@ pub fn wege(server: &str) -> Erg<Wege> {
         return Ok(w);
     }
     let falsch = || Fehler::Netz(t!("Die Adresse stimmt nicht.").into());
+    // Dahinter steht, was der Wegweiser sonst noch gefunden hat.
+    let (server, dazu) = server.split_once('?').unwrap_or((server, ""));
     let s = server.trim().to_lowercase();
     let s = s.split_once("://").map_or(s.as_str(), |(_, r)| r);
     let s = s.split('/').next().unwrap_or("");
-    let (host, port) = match s.split_once(':') {
-        Some((h, p)) => (h, p.parse().map_err(|_| falsch())?),
-        None => (s, 993),
+    let teilen = |s: &str, sonst: u16| -> Erg<(String, u16)> {
+        let (host, port) = match s.split_once(':') {
+            Some((h, p)) => (h, p.parse().map_err(|_| falsch())?),
+            None => (s, sonst),
+        };
+        let gut = host.contains('.') && host.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '.');
+        if gut { Ok((host.into(), port)) } else { Err(falsch()) }
     };
-    if !host.contains('.') || !host.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '.') {
-        return Err(falsch());
+    let (host, port) = teilen(s, 993)?;
+    let kurz = dazu.split('&').any(|d| d == "kurz");
+    if let Some(s) = dazu.split('&').find_map(|d| d.strip_prefix("smtp=")) {
+        let (raus, rport) = teilen(s, 465)?;
+        let hinaus = vec![Ziel::neu(&raus, rport, schutz(rport))];
+        return Ok(Wege { hin: Ziel::neu(&host, port, schutz(port)), hinaus, kurz });
     }
     // Der eine Name führt meist zum anderen. Sonst nimmt derselbe Server beides.
     let mut namen = vec![];
     if let Some((erstes, rest)) = host.split_once('.').filter(|(e, _)| e.contains("imap")) {
         namen.push(format!("{}.{rest}", erstes.replace("imap", "smtp")));
     }
-    namen.push(host.into());
+    namen.push(host.clone());
     let hinaus = namen.iter().flat_map(|n| [465, 587].map(|p| Ziel::neu(n, p, schutz(p)))).collect();
-    Ok(Wege { hin: Ziel::neu(host, port, schutz(port)), hinaus })
+    Ok(Wege { hin: Ziel::neu(&host, port, schutz(port)), hinaus, kurz })
 }
 
 /// Klingt die Adresse nach IMAP und nicht nach einer Webseite?
@@ -170,7 +208,14 @@ pub fn name_und_anmeldung(name: &str) -> (&str, &str) {
 /// Meldet sich mit dem gespeicherten Zugang an.
 pub fn anmelden(z: &Zugang, zone: Zone) -> Erg<(Imap, Ich)> {
     let (name, als) = name_und_anmeldung(&z.name);
-    let (i, ich) = Imap::neu(wege(&z.adresse)?, als, &z.geheim, zone)?;
+    let w = wege(&z.adresse)?;
+    // Google zeigt App-Passwörter in Vierergruppen, und so kopiert sie auch jeder.
+    let geheim = if w.hin.host == GMAIL {
+        Geheim::neu(z.geheim.zeichen().iter().copied().filter(|c| !matches!(c, 0x20 | 0xA0)).collect())
+    } else {
+        z.geheim.clone()
+    };
+    let (i, ich) = Imap::neu(w, als, &geheim, zone)?;
     Ok(i.mit_namen(ich, name))
 }
 
@@ -181,6 +226,33 @@ pub fn pruefen(z: &Zugang, zone: Zone) -> Erg<Ich> {
     Ok(ich)
 }
 
+/// Wie der Anbieter heißt, wenn die App ihn kennt.
+pub fn name_von(server: &str) -> Option<&'static str> {
+    Some(match anbieter(server)?.hin.host.as_str() {
+        GMAIL => "Google",
+        "imap.mail.me.com" => "iCloud",
+        "imap.gmx.net" => "GMX",
+        "imap.web.de" => "WEB.DE",
+        "secureimap.t-online.de" => "Telekom",
+        "posteo.de" => "Posteo",
+        "imap.mail.yahoo.com" => "Yahoo",
+        "mx.freenet.de" => "freenet",
+        "imap.mailbox.org" => "mailbox.org",
+        "imap.ionos.de" => "IONOS",
+        "imap.strato.de" => "Strato",
+        _ => return None,
+    })
+}
+
+/// Hier legt man bei diesem Anbieter ein App-Passwort an.
+pub fn passwortseite(server: &str) -> Option<&'static str> {
+    match anbieter(server)?.hin.host.as_str() {
+        GMAIL => Some("https://myaccount.google.com/apppasswords"),
+        "imap.mail.me.com" => Some("https://account.apple.com"),
+        _ => None,
+    }
+}
+
 /// Woran es bei großen Anbietern meist liegt, wenn das Passwort nicht geht.
 pub fn hinweis(server: &str) -> &'static str {
     match anbieter(server).map(|w| w.hin.host).as_deref() {
@@ -189,6 +261,14 @@ pub fn hinweis(server: &str) -> &'static str {
         }
         Some("imap.gmx.net" | "imap.web.de") => {
             t!("GMX und WEB.DE lassen das erst zu, wenn du in den Einstellungen deines Postfachs im Browser IMAP erlaubst.")
+        }
+        Some(GMAIL) => {
+            t!(
+                "Google braucht hier ein App-Passwort. Du legst es auf myaccount.google.com/apppasswords an, vorher muss die Bestätigung in zwei Schritten an sein."
+            )
+        }
+        Some("imap.mail.yahoo.com") => {
+            t!("Yahoo braucht hier ein App-Passwort. Du legst es in den Einstellungen deines Kontos unter Sicherheit an.")
         }
         _ => "",
     }
@@ -227,6 +307,7 @@ fn art_nach_fahne(fahnen: &[Wert]) -> Option<Art> {
         ("\\Trash", Art::Geloescht),
         ("\\Junk", Art::Junk),
         ("\\Archive", Art::Archiv),
+        ("\\All", Art::Archiv),
     ]
     .into_iter()
     .find(|(w, _)| hat(w))
@@ -302,9 +383,10 @@ fn fahnen(m: &Wert) -> Vec<String> {
 }
 
 impl Imap {
-    pub fn neu(wege: Wege, name: &str, geheim: &Geheim, zone: Zone) -> Erg<(Self, Ich)> {
+    /// Noch ohne Leitung.
+    fn leer(wege: Wege, name: &str, geheim: &Geheim, zone: Zone) -> Self {
         let ich = Ich { name: name.into(), adresse: name.into() };
-        let mut i = Self {
+        Self {
             wege,
             name: name.trim().into(),
             geheim: geheim.clone(),
@@ -319,7 +401,11 @@ impl Imap {
             kann: vec![],
             server: String::new(),
             umbenannt: vec![],
-        };
+        }
+    }
+
+    pub fn neu(wege: Wege, name: &str, geheim: &Geheim, zone: Zone) -> Erg<(Self, Ich)> {
+        let mut i = Self::leer(wege, name, geheim, zone);
         i.bereit()?;
         i.faecher_holen(false)?;
         i.wer_bin_ich();
@@ -328,6 +414,16 @@ impl Imap {
             return Err(Fehler::Fehlt(t!("Trag als Namen deine ganze Mailadresse ein.").into()));
         }
         Ok((i, ich))
+    }
+
+    /// Der Name für die Anmeldung.
+    fn als(&self) -> &str {
+        if self.wege.kurz { self.name.split('@').next().unwrap_or(&self.name) } else { &self.name }
+    }
+
+    /// Gmail führt eine Mail nur einmal und klebt Ordner als Etiketten daran.
+    fn gmail(&self) -> bool {
+        self.hat("X-GM-EXT-1")
     }
 
     /// Diesen Namen sehen andere. Ohne bleibt es bei dem, der sich in der letzten eigenen Mail fand.
@@ -347,7 +443,7 @@ impl Imap {
         self.zuletzt = Instant::now();
         if self.s.is_none() {
             self.offen = None;
-            let mut s = verbinden(&self.wege.hin, &self.name, &self.geheim)?;
+            let mut s = verbinden(&self.wege.hin, self.als(), &self.geheim)?;
             if s.hat("NAMESPACE")
                 && let Ok(a) = s.tun("NAMESPACE")
             {
@@ -459,7 +555,10 @@ impl Imap {
             }
             let (f, roh) = (z[1].liste(), z[3].text());
             let hat = |w: &str| f.iter().any(|f| f.ist(w));
-            if hat("\\NonExistent") && !hat("\\HasChildren") || faecher.iter().any(|f| f.roh == roh) {
+            // Bei Gmail sind das nur Ansichten von Mails, die schon woanders liegen, und ein leerer Ordner darüber.
+            let ansicht =
+                hat("\\Flagged") || hat("\\Important") || hat("\\Noselect") && matches!(&*roh, "[Gmail]" | "[Google Mail]");
+            if ansicht || hat("\\NonExistent") && !hat("\\HasChildren") || faecher.iter().any(|f| f.roh == roh) {
                 continue;
             }
             let art = if roh.eq_ignore_ascii_case("INBOX") { Some(Art::Eingang) } else { art_nach_fahne(f) };
@@ -733,6 +832,19 @@ impl Imap {
         Ok(())
     }
 
+    /// Bei Gmail nimmt Löschen einer Mail nur ihren Ordner, sie bliebe unter „Alle Nachrichten“. Weg ist sie dort erst über
+    /// den Papierkorb.
+    fn wegwerfen(&mut self, uids: &[u32]) -> Erg<()> {
+        let hier = self.offen.as_ref().and_then(|o| self.faecher.iter().find(|f| f.roh == o.name)).map(|f| f.art);
+        if self.gmail()
+            && !matches!(hier, Some(Art::Geloescht | Art::Junk))
+            && let Some(papier) = self.fach(Art::Geloescht)
+        {
+            return self.umlegen(uids, &papier).map(|_| ());
+        }
+        self.endgueltig(&bereiche(uids))
+    }
+
     /// Verschiebt und sagt je alter Nummer die neue, wenn der Server sie nennt.
     fn umlegen(&mut self, uids: &[u32], ziel: &str) -> Erg<HashMap<u32, String>> {
         let menge = bereiche(uids);
@@ -763,7 +875,7 @@ impl Imap {
         let menge = bereiche(uids);
         match tat {
             Tat::Gelesen(ja) => self.setzen(&menge, ja, &["\\Seen"])?,
-            Tat::Weg => self.endgueltig(&menge)?,
+            Tat::Weg => self.wegwerfen(uids)?,
             Tat::Fahne(f) => {
                 let da = self.worte_von(&menge)?;
                 let alt: Vec<&str> = da.iter().filter(|w| w.to_lowercase().starts_with(BIS)).map(String::as_str).collect();
@@ -853,7 +965,7 @@ impl Imap {
         self.l()?.tun("NOOP")?;
         let uids = nummern(&self.l()?.tun("UID SEARCH ALL")?);
         for teil in uids.chunks(VIELE) {
-            self.endgueltig(&bereiche(teil))?;
+            self.wegwerfen(teil)?;
         }
         Ok(())
     }
@@ -872,7 +984,7 @@ impl Imap {
         for i in 0..self.wege.hinaus.len() {
             match post::Post::neu(&self.wege.hinaus[i]) {
                 Ok(mut p) => {
-                    p.anmelden(&self.name, &self.geheim)?;
+                    p.anmelden(self.als(), &self.geheim)?;
                     self.wege.hinaus.swap(0, i);
                     return Ok(p);
                 }
@@ -945,7 +1057,10 @@ impl Imap {
             }
             self.postamt()?.senden(&von.adresse, &an, &ohne_bcc(&kopie))?;
         }
-        let abgelegt = if senden {
+        // Gmail legt Gesendetes selbst ab, sonst läge es dort zweimal.
+        let abgelegt = if senden && self.gmail() {
+            Ok(())
+        } else if senden {
             // Brach die Leitung beim Senden ab, klappt es mit einer neuen.
             self.ablegen(Art::Gesendet, "\\Seen", &kopie).or_else(|f| match f {
                 Fehler::Netz(_) => self.ablegen(Art::Gesendet, "\\Seen", &kopie),
@@ -965,7 +1080,7 @@ impl Imap {
         if let Some(alt) = a.alt.as_ref().filter(|_| senden || abgelegt.is_ok()) {
             let _ = self.mit(|i| {
                 let uid = i.zu(alt)?;
-                i.endgueltig(&uid.to_string())
+                i.wegwerfen(&[uid])
             });
         }
         match abgelegt {
@@ -1048,6 +1163,8 @@ impl Server for Imap {
                 };
                 let (gesamt, ungelesen) = stand.get(&f.roh).copied().unwrap_or_default();
                 let name = schildname(f.art, &lesbar(name));
+                // Die festen stehen immer oben, auch wenn sie der Server unter einem anderen führt.
+                let eltern = eltern.filter(|_| f.art == Art::Eigen);
                 (Ordner { id: f.roh.clone(), name, art: f.art, tiefe: 0, gesamt, ungelesen }, eltern)
             });
             Ok(baum(flach.collect()))
@@ -1160,6 +1277,14 @@ impl Server for Imap {
                 }
             }
         }
+        if self.gmail()
+            && let Some(alle) = self.fach(Art::Archiv)
+        {
+            // Dort liegt jede Mail noch einmal.
+            let schluessel = |k: &Kopf| (k.unterhaltung.clone(), k.betreff.clone(), k.eingang);
+            let da: Vec<_> = aus.mails.iter().filter(|(o, _)| *o != alle).map(|(_, k)| schluessel(k)).collect();
+            aus.mails.retain(|(o, k)| *o != alle || !da.contains(&schluessel(k)));
+        }
         match letzter {
             Some(f) if aus.fehlen == ordner.len() => Err(f),
             _ => Ok(aus),
@@ -1172,6 +1297,52 @@ impl Server for Imap {
             let (roh, gross) = brief::sparsam(i.l()?, uid)?;
             brief::lesen(&roh, &gross, id)
         })
+    }
+
+    fn mehrere(&mut self, ids: &[String]) -> Vec<Erg<Brief>> {
+        // Nach Ordnern sortiert: Jeder Wechsel kostet so viel wie ein ganzes Paket.
+        let mut je_ordner: BTreeMap<_, Vec<usize>> = BTreeMap::new();
+        for (n, id) in ids.iter().enumerate() {
+            je_ordner.entry(zerlegen(id).map(|(stand, _, o)| (stand, o)).ok()).or_default().push(n);
+        }
+        let mut aus: Vec<Erg<Brief>> = ids.iter().map(|_| Err(weg())).collect();
+        for stellen in je_ordner.into_values() {
+            let da = self.mit(|i| {
+                let uids = stellen.iter().map(|n| i.zu(&ids[*n])).collect::<Erg<Vec<_>>>()?;
+                let da = brief::viele(i.l()?, &uids)?;
+                if !da.iter().any(|r| matches!(r, Err(Fehler::Fehlt(_)))) {
+                    return Ok(da);
+                }
+                // Was nach dem Öffnen des Ordners ankam, kennt diese Leitung erst nach einer Nachfrage.
+                i.l()?.tun("NOOP")?;
+                brief::viele(i.l()?, &uids)
+            });
+            match da {
+                Ok(da) => {
+                    for (n, r) in stellen.into_iter().zip(da) {
+                        aus[n] = r.and_then(|(roh, g)| brief::lesen(&roh, &g, &ids[n]));
+                    }
+                }
+                Err(f) => stellen.into_iter().for_each(|n| aus[n] = Err(f.clone())),
+            }
+        }
+        aus
+    }
+
+    fn wachhalten(&mut self) {
+        // Ist sie schon zu, entsteht hier gleich eine neue. Geht das nicht, merkt es die nächste Frage.
+        let _ = self.bereit();
+    }
+
+    fn zweite(&self) -> Option<Zweite> {
+        let (wege, name, geheim, zone) = (self.wege.clone(), self.name.clone(), self.geheim.clone(), self.zone);
+        let (ich, faecher) = (self.ich.clone(), self.faecher.clone());
+        Some(Box::new(move || {
+            let mut i = Self::leer(wege, &name, &geheim, zone);
+            (i.ich, i.faecher) = (ich, faecher);
+            i.bereit()?;
+            Ok(Box::new(i))
+        }))
     }
 
     fn mail_datei(&mut self, id: &str) -> Erg<Vec<u8>> {
@@ -1257,7 +1428,7 @@ impl Server for Imap {
         if !self.hat("IDLE") {
             return None;
         }
-        let (ziel, name, geheim) = (self.wege.hin.clone(), self.name.clone(), self.geheim.clone());
+        let (ziel, name, geheim) = (self.wege.hin.clone(), self.als().to_string(), self.geheim.clone());
         let warten = |s| std::thread::sleep(crate::ruhe::vor_neuem_versuch(s));
         Some(Box::new(move |melden| -> Ende {
             let hin = || {
@@ -1321,6 +1492,9 @@ mod tests {
         let w = wege("imap.firma.example").unwrap();
         assert_eq!(w.hinaus[0], Ziel::neu("smtp.firma.example", 465, Schutz::Gleich));
         assert_eq!(w.hinaus.len(), 4);
+        let w = wege("imap://mail.firma.example:993?smtp=raus.hoster.example:587&kurz").unwrap();
+        assert_eq!((w.hinaus, w.kurz), (vec![Ziel::neu("raus.hoster.example", 587, Schutz::Danach)], true));
+        assert!(wege("imap://mail.firma.example?smtp=x").is_err());
         assert_eq!(wege("mail.firma.example:143").unwrap().hin.schutz, Schutz::Danach);
         assert!(wege("firma").is_err() && wege("a.example\r\nX").is_err() && wege("a.example:x").is_err());
         assert!(meint_imap("imap.firma.example") && meint_imap("gmx.net") && meint_imap("mail.firma.example:993"));
@@ -1412,6 +1586,34 @@ mod tests {
         let (mut i, g) = imap("IMAP4rev1", "* OK [UIDVALIDITY 5] ok\r\na1 OK\r\n* SEARCH 8\r\na2 OK\r\na3 OK\r\n");
         assert_eq!(i.aendern("5.8.INBOX", Tat::Weg, ""), Ok(None));
         assert!(gefragt(&g).contains("UID STORE 8 +FLAGS.SILENT (\\Deleted)") && !gefragt(&g).contains("EXPUNGE"));
+    }
+
+    #[test]
+    fn gmail() {
+        let (mut i, g) = imap(
+            "X-GM-EXT-1 MOVE UIDPLUS SPECIAL-USE LIST-STATUS",
+            "* LIST () \"/\" INBOX\r\n* LIST (\\HasChildren \\Noselect) \"/\" \"[Gmail]\"\r\n* LIST (\\All) \"/\" \"[Gmail]/Alle Nachrichten\"\r\n\
+             * LIST (\\Trash) \"/\" \"[Gmail]/Papierkorb\"\r\n* LIST (\\Flagged) \"/\" \"[Gmail]/Markiert\"\r\n* LIST () \"/\" Privat\r\na1 OK\r\n\
+             a2 OK\r\na3 OK\r\na4 OK\r\na5 OK\r\n\
+             * OK [UIDVALIDITY 5] ok\r\na6 OK\r\n* SEARCH 8\r\na7 OK\r\na8 OK\r\n\
+             * OK [UIDVALIDITY 5] ok\r\na9 OK\r\n* SEARCH 8\r\na10 OK\r\na11 OK\r\na12 OK\r\n",
+        );
+        let o = i.ordner().unwrap();
+        let s: Vec<_> = o.iter().map(|o| (o.name.as_str(), o.art, o.tiefe)).collect();
+        assert_eq!(
+            s,
+            [
+                ("Posteingang", Art::Eingang, 0),
+                ("Archiv", Art::Archiv, 0),
+                ("Gelöschte Elemente", Art::Geloescht, 0),
+                ("Privat", Art::Eigen, 0)
+            ]
+        );
+        // Endgültig weg heißt im Posteingang: in den Papierkorb. Erst dort verschwindet sie.
+        i.aendern("5.8.INBOX", Tat::Weg, "").unwrap();
+        assert!(gefragt(&g).contains("UID MOVE 8 \"[Gmail]/Papierkorb\"") && !gefragt(&g).contains("EXPUNGE"));
+        i.aendern("5.8.[Gmail]/Papierkorb", Tat::Weg, "").unwrap();
+        assert!(gefragt(&g).contains("UID EXPUNGE 8"));
     }
 
     #[test]

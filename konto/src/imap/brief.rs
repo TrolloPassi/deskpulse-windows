@@ -17,6 +17,8 @@ use std::collections::HashMap;
 
 /// Bis hier kommt eine Mail in einem Stück. Darüber bleiben die großen Anhänge auf dem Server, bis jemand sie öffnet.
 const GANZ: u32 = 256 << 10;
+/// So viel kommt schon mit der ersten Frage. Bei den meisten Mails ist das alles, und jede Runde zum Server dauert.
+const GLEICH: u32 = 128 << 10;
 /// Text darf größer sein als ein Anhang, irgendwo ist aber Schluss.
 const TEXT: u32 = 8 << 20;
 /// So viel vom Anfang einer angehängten Mail, darin steht ihr Betreff.
@@ -179,13 +181,37 @@ pub(super) fn roh(s: &mut Sprache, uid: u32) -> Erg<Vec<u8>> {
     stuecke(&a, uid).remove("").ok_or_else(weg)
 }
 
-/// Genug, um die Mail zu zeigen, und wie groß die Anhänge wirklich sind.
-pub(super) fn sparsam(s: &mut Sprache, uid: u32) -> Erg<(Vec<u8>, Vec<u64>)> {
-    let a = s.tun(&format!("UID FETCH {uid} (UID RFC822.SIZE BODYSTRUCTURE)"))?;
-    let m = mail(&a, uid).find(|m| *m.zu("BODYSTRUCTURE") != Wert::Nichts);
-    let gross = mail(&a, uid).find_map(|m| m.zu("RFC822.SIZE").zahl()).ok_or_else(weg)?;
+/// Der Rohtext einer Mail und wie groß ihre Anhänge wirklich sind.
+pub(super) type Roh = (Vec<u8>, Vec<u64>);
+
+/// Genug, um die Mail zu zeigen.
+pub(super) fn sparsam(s: &mut Sprache, uid: u32) -> Erg<Roh> {
+    viele(s, &[uid])?.pop().unwrap_or_else(|| Err(weg()))
+}
+
+/// Dasselbe für mehrere Mails im offenen Ordner. Die kleinen kommen alle mit einer Frage.
+pub(super) fn viele(s: &mut Sprache, uids: &[u32]) -> Erg<Vec<Erg<Roh>>> {
+    let menge = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+    let a = s.tun(&format!("UID FETCH {menge} (UID RFC822.SIZE BODYSTRUCTURE BODY.PEEK[]<0.{GLEICH}>)"))?;
+    let mut aus = Vec::with_capacity(uids.len());
+    for &uid in uids {
+        aus.push(match rest(s, &a, uid) {
+            Err(f @ (Fehler::Netz(_) | Fehler::Antwort(_) | Fehler::Unsicher(_))) => return Err(f),
+            r => r,
+        });
+    }
+    Ok(aus)
+}
+
+fn rest(s: &mut Sprache, a: &Antwort, uid: u32) -> Erg<Roh> {
+    let m = mail(a, uid).find(|m| *m.zu("BODYSTRUCTURE") != Wert::Nichts);
+    let gross = mail(a, uid).find_map(|m| m.zu("RFC822.SIZE").zahl()).ok_or_else(weg)?;
     let bau = m.map(|m| aufbau(m.zu("BODYSTRUCTURE"), "")).unwrap_or_default();
     let groessen = bau.alle().iter().map(|t| t.echt()).collect();
+    // Weniger als gefragt heißt: Mehr ist nicht da. Die Größe sagt das nicht sicher, manche Server verrechnen sich.
+    if let Some(alles) = stuecke(a, uid).remove("").filter(|t| !t.is_empty() && t.len() < GLEICH as usize) {
+        return Ok((alles, groessen));
+    }
     if gross <= GANZ || bau.kinder.is_empty() || bau.grenze.is_empty() {
         return Ok((roh(s, uid)?, groessen));
     }
@@ -379,6 +405,49 @@ mod tests {
     }
 
     #[test]
+    fn kleine_mail_in_einer_runde() {
+        let mail = "From: a@b.example\r\nSubject: Kurz\r\n\r\nHallo";
+        let bau = r#"("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "7BIT" 5 1 NIL NIL NIL NIL)"#;
+        let l = |t: &str| format!("{{{}}}\r\n{t}", t.len());
+        let eins = |gross: usize| {
+            format!("* 1 FETCH (UID 7 RFC822.SIZE {gross} BODYSTRUCTURE {bau} BODY[]<0> {})\r\na1 OK\r\n", l(mail))
+        };
+        let (mut s, g) = band(&eins(mail.len()));
+        assert_eq!(sparsam(&mut s, 7).unwrap().0, mail.as_bytes());
+        assert_eq!(String::from_utf8(g.borrow().clone()).unwrap().matches("UID FETCH").count(), 1);
+        // Verrechnet sich der Server bei der Größe, fragt trotzdem niemand noch einmal.
+        let (mut s, g) = band(&eins(mail.len() + 40));
+        assert_eq!(sparsam(&mut s, 7).unwrap().0, mail.as_bytes());
+        assert_eq!(String::from_utf8(g.borrow().clone()).unwrap().matches("UID FETCH").count(), 1);
+        // Ist der Anfang voll, kommt noch mehr. Dann holt die App die ganze.
+        let lang = format!("{mail}{}", "x".repeat(GLEICH as usize));
+        let anfang = &lang[..GLEICH as usize];
+        let text = format!(
+            "* 1 FETCH (UID 7 RFC822.SIZE {} BODYSTRUCTURE {bau} BODY[]<0> {})\r\na1 OK\r\n* 1 FETCH (UID 7 BODY[] {})\r\na2 OK\r\n",
+            lang.len(),
+            l(anfang),
+            l(&lang)
+        );
+        let (mut s, _) = band(&text);
+        assert_eq!(sparsam(&mut s, 7).unwrap().0, lang.as_bytes());
+    }
+
+    #[test]
+    fn mehrere_mails_in_einer_runde() {
+        let bau = r#"("TEXT" "PLAIN" NIL NIL NIL "7BIT" 5 1 NIL NIL NIL NIL)"#;
+        let l = |t: &str| format!("{{{}}}\r\n{t}", t.len());
+        let je = |uid: u32, t: &str| {
+            format!("* 1 FETCH (UID {uid} RFC822.SIZE {} BODYSTRUCTURE {bau} BODY[]<0> {})\r\n", t.len(), l(t))
+        };
+        // Der Server hält sich nicht an die Reihenfolge, und die 8 gibt es nicht mehr.
+        let (mut s, g) = band(&format!("{}{}a1 OK\r\n", je(9, "A: 9\r\n\r\nneun"), je(7, "A: 7\r\n\r\nsieben")));
+        let da = viele(&mut s, &[7, 8, 9]).unwrap();
+        assert!(da[0].as_ref().unwrap().0.ends_with(b"sieben") && da[2].as_ref().unwrap().0.ends_with(b"neun"));
+        assert!(matches!(da[1], Err(Fehler::Fehlt(_))));
+        assert_eq!(String::from_utf8(g.borrow().clone()).unwrap().matches("UID FETCH").count(), 1);
+    }
+
+    #[test]
     fn grosse_anhaenge_bleiben_dort() {
         let bau = r#"(("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "7BIT" 5 1 NIL NIL NIL NIL)("APPLICATION" "PDF" ("NAME" "a.pdf") NIL NIL "BASE64" 7800000 NIL ("ATTACHMENT" ("FILENAME" "a.pdf")) NIL NIL) "MIXED" ("BOUNDARY" "g") NIL NIL NIL)"#;
         let kopf = "From: a@b.example\r\nContent-Type: multipart/mixed; boundary=g\r\n\r\n";
@@ -395,7 +464,7 @@ mod tests {
         let (mut s, g) = band(&text);
         let (roh, gross) = sparsam(&mut s, 7).unwrap();
         let g = String::from_utf8(g.borrow().clone()).unwrap();
-        assert!(!g.contains("BODY.PEEK[2]") && !g.contains("BODY.PEEK[]"), "{g}");
+        assert!(!g.contains("BODY.PEEK[2]") && !g.contains("BODY.PEEK[])"), "{g}");
         let b = lesen(&roh, &gross, "x").unwrap();
         assert_eq!(b.inhalt, Inhalt::Text("Hallo".into()));
         assert_eq!((b.anhaenge.len(), b.anhaenge[0].name.as_str(), b.anhaenge[0].byte), (1, "a.pdf", 5_700_000));

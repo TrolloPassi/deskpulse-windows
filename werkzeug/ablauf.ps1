@@ -1,8 +1,9 @@
 ﻿# Klickt feste Schritte in DeskPulse durch und macht Bilder davon, ohne echte Maus und Tastatur.
 #   .\werkzeug\ablauf.ps1 "klick 500,640; foto mail; strg R; schreib Hallo; foto antwort"
 # Schritte: klick x,y · doppel x,y · rechts x,y · zieh x,y,nach x,nach y · rolle x,y,Rasten nach unten · taste <Name> · strg <Taste> · schreib <Text> · warte <ms> · anderes (weiter im zweiten Fenster, noch einmal: zurück) · zu (Fenster schließen) · foto <Name>. Orte in Punkten bei 100 %.
+# Mit -Bewegung laufen auch die Animationen, sonst steht alles still.
 # Bilder landen in target\bilder. Die App redet dabei nur mit dem erfundenen Server.
-param([string]$Schritte, [string]$Exe = "$PSScriptRoot\..\target\schnell\deskpulse.exe", [string]$Mehr = '--bereich 2', [string]$Groesse = '1240x820', [string]$Aussehen = 'hell')
+param([string]$Schritte, [string]$Exe = "$PSScriptRoot\..\target\schnell\deskpulse.exe", [string]$Mehr = '--bereich 2', [string]$Groesse = '1240x820', [string]$Aussehen = 'hell', [switch]$Bewegung)
 $Aus = "$PSScriptRoot\..\target\bilder"; [void](New-Item -ItemType Directory -Force $Aus)
 Add-Type -AssemblyName System.Drawing
 Add-Type @'
@@ -52,7 +53,7 @@ public class A {
 '@
 [void][A]::SetProcessDPIAware()
 $namen = @{ enter = 13; esc = 27; tab = 9; hoch = 38; links = 37; rechts = 39; runter = 40; entf = 46; f1 = 112; f2 = 113; f7 = 118; bildauf = 33; bildab = 34; ende = 35 }
-$p = Start-Process $Exe -ArgumentList "--echt-probe --ruhig --neben --aussehen $Aussehen --groesse $Groesse $Mehr" -PassThru
+$p = Start-Process $Exe -ArgumentList "--echt-probe $(if (-not $Bewegung) { '--ruhig' }) --neben --aussehen $Aussehen --groesse $Groesse $Mehr" -PassThru
 Start-Sleep 4; $p.Refresh(); $h = $p.MainWindowHandle; $zuerst = $h; $f = [A]::GetDpiForWindow($h) / 96
 try {
     foreach ($s in $Schritte.Split(';').Trim()) {

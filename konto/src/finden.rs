@@ -7,6 +7,7 @@ use crate::{
     netz::{Adresse, Anmeldung, Frage, Leitung, WinHttp},
     tresor::Zugang,
     verzeichnis::{Ich, Verzeichnis},
+    wegweiser::{self, Fund},
     xml::{Knoten, sicher},
     zeit::Zone,
 };
@@ -64,21 +65,50 @@ pub fn pruefen(z: &Zugang, zone: Zone) -> Erg<Ich> {
     if z.adresse.starts_with(IMAP) { imap::pruefen(z, zone) } else { jmap::anmelden(&fuer_jmap(z), zone).map(|(_, ich)| ich) }
 }
 
-/// Probiert einen neuen Zugang aus. Zurück kommt er so, wie er zu speichern ist.
-pub fn einrichten(z: &Zugang, zone: Zone) -> Erg<(Ich, Zugang)> {
-    einrichten_mit(z, |z| pruefen(z, zone))
+/// Was beim Einrichten herauskam.
+#[derive(Clone)]
+pub enum Eingerichtet {
+    /// Der Zugang steht darin so, wie er zu speichern ist.
+    Fertig(Ich, Zugang),
+    /// Im DNS steht ein fremder Server. Das Passwort ging noch nirgends hin, erst muss jemand zustimmen.
+    Fragen(Zugang),
 }
 
-fn einrichten_mit(z: &Zugang, mut versuch: impl FnMut(&Zugang) -> Erg<Ich>) -> Erg<(Ich, Zugang)> {
+/// Probiert einen neuen Zugang aus. Steht darin nur die Domäne der Mailadresse, sucht die App den Server.
+pub fn einrichten(z: &Zugang, zone: Zone) -> Erg<Eingerichtet> {
+    einrichten_mit(z, |z| pruefen(z, zone), wegweiser::suchen)
+}
+
+/// Empfang und Versand, wie man sie jemandem zeigt.
+pub fn server_von(z: &Zugang) -> (String, String) {
+    let ein = z.adresse.split("://").last().unwrap_or("").split('?').next().unwrap_or("");
+    let ohne_port = |s: &str| s.split(':').next().unwrap_or(s).to_string();
+    let aus = z.adresse.split_once("smtp=").map_or(ein, |(_, r)| r.split('&').next().unwrap_or(r));
+    (ohne_port(ein), ohne_port(aus))
+}
+
+fn einrichten_mit(
+    z: &Zugang,
+    mut versuch: impl FnMut(&Zugang) -> Erg<Ich>,
+    suchen: impl Fn(&str) -> Erg<Option<Fund>>,
+) -> Erg<Eingerichtet> {
+    if z.adresse.starts_with(IMAP) {
+        // Den hat gerade jemand bestätigt.
+        return versuch(z).map(|ich| Eingerichtet::Fertig(ich, z.clone()));
+    }
     let host = z.adresse.trim_start_matches("https://").trim_start_matches(IMAP).trim_end_matches('/');
     let mut mit = |adresse: String| {
         let z = Zugang { adresse, ..z.clone() };
-        versuch(&z).map(|ich| (ich, z))
+        versuch(&z).map(|ich| Eingerichtet::Fertig(ich, z))
     };
     // Bei großen Anbietern ist der Weg bekannt. Dort muss das Passwort nirgends sonst hin.
     if imap::meint_imap(host) {
         let host = imap::anbieter(host).map_or(host.into(), |w| w.hin.host);
         return mit(format!("{IMAP}{host}"));
+    }
+    let domaene = imap::name_und_anmeldung(&z.name).1.rsplit_once('@').is_some_and(|(_, d)| d.eq_ignore_ascii_case(host));
+    if domaene && let Some(f) = suchen(host)? {
+        return if f.sicher { mit(f.adresse) } else { Ok(Eingerichtet::Fragen(Zugang { adresse: f.adresse, ..z.clone() })) };
     }
     let weiter = |f: &Fehler| !matches!(f, Fehler::Anmeldung | Fehler::Unsicher(_));
     let erster = match mit(z.adresse.clone()) {
@@ -86,7 +116,6 @@ fn einrichten_mit(z: &Zugang, mut versuch: impl FnMut(&Zugang) -> Erg<Ich>) -> E
         r => return r,
     };
     // Steht nur der Teil hinter dem @ da, heißt der Mailserver meist etwas anders.
-    let domaene = imap::name_und_anmeldung(&z.name).1.rsplit_once('@').is_some_and(|(_, d)| d.eq_ignore_ascii_case(host));
     let namen = if domaene { vec![format!("imap.{host}"), format!("mail.{host}"), host.into()] } else { vec![host.into()] };
     let mut grund = None;
     for n in namen {
@@ -164,14 +193,29 @@ mod tests {
             name: "Jana Weber <jana@firma.example>".into(),
             geheim: crate::netz::Geheim::neu(vec![]),
         };
+        let fund = std::cell::RefCell::new(None);
         let lauf = |adresse: &str, antwort: &dyn Fn(&str) -> Option<Fehler>| {
             let mut gefragt = vec![];
-            let r = einrichten_mit(&z(adresse), |z| {
+            let versuch = |z: &Zugang| {
                 gefragt.push(z.adresse.clone());
                 antwort(&z.adresse).map_or(Ok(Ich { name: String::new(), adresse: String::new() }), Err)
+            };
+            let r = einrichten_mit(&z(adresse), versuch, |_| Ok(fund.borrow().clone()));
+            let r = r.map(|e| match e {
+                Eingerichtet::Fertig(_, z) => z.adresse,
+                Eingerichtet::Fragen(z) => format!("? {}", z.adresse),
             });
-            (r.map(|(_, z)| z.adresse), gefragt)
+            (r, gefragt)
         };
+        *fund.borrow_mut() = Some(Fund { adresse: "imap://mx.firma.example".into(), sicher: true });
+        assert_eq!(lauf("https://firma.example", &|_| None).0, Ok("imap://mx.firma.example".into()));
+        // Zu einem fremden Server geht das Passwort nicht von selbst.
+        *fund.borrow_mut() = Some(Fund { adresse: "imap://mail.hoster.example".into(), sicher: false });
+        let (r, gefragt) = lauf("https://firma.example", &|_| None);
+        assert_eq!((r, gefragt.len()), (Ok("? imap://mail.hoster.example".into()), 0));
+        // Wer selbst einen Server einträgt, bekommt genau den.
+        assert_eq!(lauf("https://post.a.example", &|_| None).0, Ok("https://post.a.example".into()));
+        *fund.borrow_mut() = None;
         let netz = || Some(Fehler::Netz("weg".into()));
         // Bekannte Anbieter bekommen das Passwort nur an ihren Mailserver.
         assert_eq!(lauf("https://gmx.de", &|_| None), (Ok("imap://imap.gmx.net".into()), vec!["imap://imap.gmx.net".into()]));

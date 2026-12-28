@@ -1,10 +1,11 @@
 # Privacy
 
-DeskPulse is a hobby project. There is no DeskPulse server and no DeskPulse account. The developer does not receive your mail, your events, your passwords or any usage data.
+DeskPulse is a hobby project. There is no DeskPulse account, and no DeskPulse server except a small one that takes the problem reports you choose to send. The developer does not receive your mail, your events, your passwords or any usage data.
 
 ## Where the app connects to
 
 - **The servers you set up:** your mail and calendar server, Zammad, Proxmox, computers you open with Remote Desktop or SSH. In a Windows domain the app can find the mail server on its own.
+- **Your email provider, while you set up a mailbox.** To find the server, the app asks DNS and your provider's website about the part of your address after the @. It never sends the address itself, and it asks no other directory. If the entry points to a server under a different domain, you confirm it before your password goes there.
 - **Websites you add** to the website check, once a minute.
 - **GitHub, once a day,** to ask whether there is a new version. GitHub sees your IP address. Turn it off under "Settings", "General". The version from the Microsoft Store does not need this.
 - **Pictures in mails,** only after you choose to load them. The sender can then see that you opened the mail.
@@ -22,7 +23,10 @@ Spell checking happens on your PC.
 
 ## Reporting a problem
 
-"Report a problem" opens a mail that you can read and change first. Nothing is sent on its own.
+Nothing is sent on its own. "Report a problem" gives you two ways:
+
+- **Send to DeskPulse** shows the whole report first, and only a second click sends it. It contains what you wrote, the version of DeskPulse and Windows, a few display settings and, if you leave it ticked, the technical log. It goes through a small service at Cloudflare into a private GitHub repository that only the developer and the tools they use to sort reports can read. The service does not store the report or your IP address. It uses the address briefly to limit how many reports arrive, and Cloudflare sees it like any website does. To have a report deleted, tell the developer its number.
+- **Open as message** opens a mail that you can read and change before you send it to someone yourself.
 
 ## Components from others
 
@@ -34,4 +38,4 @@ Open an [issue](https://github.com/TrolloPassi/deskpulse-windows/issues). For an
 
 ---
 
-**Kurz auf Deutsch:** DeskPulse hat keinen eigenen Server und sammelt nichts. Die App spricht nur mit den Servern und Webseiten, die du einträgst, und fragt einmal am Tag bei GitHub nach einer neuen Fassung. Das lässt sich abschalten. Passwörter liegen in der Anmeldeinformationsverwaltung von Windows, Mails zum Lesen ohne Verbindung und angefangene Mails verschlüsselt auf deinem PC.
+**Kurz auf Deutsch:** DeskPulse sammelt nichts. Einen eigenen Server gibt es nur für Fehlermeldungen, die du selbst abschickst und vorher ganz siehst. Die App spricht nur mit den Servern und Webseiten, die du einträgst, und fragt einmal am Tag bei GitHub nach einer neuen Fassung. Das lässt sich abschalten. Passwörter liegen in der Anmeldeinformationsverwaltung von Windows, Mails zum Lesen ohne Verbindung und angefangene Mails verschlüsselt auf deinem PC.

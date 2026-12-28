@@ -523,6 +523,14 @@ pub struct MailSeite {
     fernsuche: Fernsuche,
     _suche_warten: Task<()>,
     pub liste: VirtualListScrollHandle,
+    /// Die Mail, auf deren Text jemand wartet, und seit wann.
+    wartet_auf: Option<(String, Instant)>,
+    /// Wann die offene Mail angeklickt wurde, bis sie zu sehen ist.
+    geoeffnet: Option<Instant>,
+    /// Alles kommt über IMAP. Dann holt die App im Voraus, was zu sehen ist.
+    pub nur_mails: bool,
+    /// Holt die sichtbaren Mails, wenn die Liste kurz stillsteht. Davor, wo sie stand.
+    voraus: (f32, usize, Option<Task<()>>),
     /// Höhe jeder Zeile, passend zu den Zeilen im Postfach.
     hoehen: Rc<Vec<Size<Pixels>>>,
     /// Was die Liste zuletzt zeigte und welche Mail in welcher Zeile stand.
@@ -741,6 +749,10 @@ impl MailSeite {
             fernsuche: Fernsuche::Keine,
             _suche_warten: Task::ready(()),
             liste: VirtualListScrollHandle::new(),
+            wartet_auf: None,
+            geoeffnet: None,
+            nur_mails: false,
+            voraus: (1., 0, None),
             hoehen: Rc::default(),
             gezeigt: Default::default(),
             fokus: cx.focus_handle().tab_stop(true),
@@ -1066,14 +1078,60 @@ impl MailSeite {
         self.geaendert(cx);
     }
 
+    /// Steht die Liste kurz still, kommen die Texte der Mails, die gerade zu sehen sind.
+    fn sichtbare_voraus(&mut self, cx: &mut Context<Self>) {
+        let jetzt = (self.liste.offset().y.as_f32(), self.postfach.zeilen().len());
+        if !self.nur_mails || (self.voraus.0, self.voraus.1) == jetzt {
+            return;
+        }
+        let warten = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(150)).await;
+            let _ = this.update(cx, |this, _| {
+                let von = -this.liste.offset().y.as_f32();
+                let bis = von + this.liste.base_handle().bounds().size.height.as_f32() + 3. * ZEILE;
+                let hoch = this.zeile_hoch();
+                let mut y = 0.;
+                for z in this.postfach.zeilen() {
+                    let oben = y;
+                    y += if matches!(z, Zeile::Mail(_)) { hoch } else { GRUPPE };
+                    if y > von
+                        && oben < bis
+                        && let Some(m) = z.mail().and_then(|i| this.postfach.mail(i))
+                        && matches!(m.inhalt, Inhalt::Fehlt)
+                    {
+                        this.holen(Auftrag::Vorrat(m.id.clone()));
+                    }
+                }
+            });
+        });
+        self.voraus = (jetzt.0, jetzt.1, Some(warten));
+    }
+
+    /// Schon geholt, bevor jemand darauf klickt. Klickte inzwischen jemand, steht sie sofort da.
+    pub fn voraus_da(&mut self, id: &str, b: Brief, cx: &mut Context<Self>) {
+        if self.postfach.mail_mit(id).is_some_and(|m| matches!(m.inhalt, Inhalt::Fehlt)) {
+            if self.postfach.ist_offen(id) {
+                return self.mail_da(id, Ok(b), cx);
+            }
+            self.postfach.fuellen(id, |m| anzeige::fuellen(m, b));
+        }
+    }
+
     pub fn mail_da(&mut self, id: &str, erg: Result<Brief, Fehler>, cx: &mut Context<Self>) {
         crate::mess::notiz("mail", usize::from(erg.is_ok()));
-        self.postfach.fuellen(id, |m| match erg {
-            Ok(b) => anzeige::fuellen(m, b),
-            Err(f) => m.inhalt = Inhalt::Fehler(f.text()),
-        });
-        if self.postfach.ist_offen(id) {
-            self.lauf += 1;
+        if let Some((_, seit)) = self.wartet_auf.take_if(|(g, _)| g == id) {
+            protokoll::anzahl("Mails", "Text da, Millisekunden", seit.elapsed().as_millis() as usize);
+        }
+        // Kam sie inzwischen über die zweite Leitung, ist das dieselbe noch einmal.
+        let schon = self.postfach.mail_mit(id).is_some_and(|m| matches!(m.inhalt, Inhalt::Html(_) | Inhalt::Text(_)));
+        if !schon {
+            self.postfach.fuellen(id, |m| match erg {
+                Ok(b) => anzeige::fuellen(m, b),
+                Err(f) => m.inhalt = Inhalt::Fehler(f.text()),
+            });
+            if self.postfach.ist_offen(id) {
+                self.lauf += 1;
+            }
         }
         self.alte_holen();
         if self.entwurf_holt.as_ref().is_some_and(|e| e.mail == id && !e.da) {
@@ -1106,10 +1164,16 @@ impl MailSeite {
     }
 
     fn inhalt_holen(&mut self) {
+        self.geoeffnet = Some(Instant::now());
         if let Some(m) = self.postfach.offene().filter(|m| matches!(m.inhalt, Inhalt::Fehlt | Inhalt::Fehler(_))) {
             let id = m.id.clone();
             self.postfach.fuellen(&id, |m| m.inhalt = Inhalt::Fehlt);
+            self.wartet_auf = Some((id.clone(), Instant::now()));
             self.holen(Auftrag::Mail(id));
+        }
+        // Wer eine liest, liest meist die nächste. Die ist dann schon da.
+        for m in self.postfach.nachbarn() {
+            self.holen(Auftrag::Vorrat(m.id.clone()));
         }
     }
 
@@ -3872,6 +3936,9 @@ impl MailSeite {
         match meldung {
             Meldung::Fertig => {
                 crate::mess::original_fertig();
+                if let Some(seit) = self.geoeffnet.take() {
+                    protokoll::anzahl("Mails", "Gestaltet zu sehen, Millisekunden", seit.elapsed().as_millis() as usize);
+                }
                 self.web_neustart = false;
                 if let Some(o) = &mut self.original {
                     o.laedt = false;
@@ -6635,6 +6702,7 @@ impl Render for MailSeite {
             });
         }
         self.umfeld_nachziehen(cx);
+        self.sichtbare_voraus(cx);
         self.nachfrage_pruefen(cx);
         if !self.wiedergefunden.is_empty() && self.stand == Stand::Da {
             cx.defer_in(window, |this, window, cx| this.wieder_oeffnen(window, cx));

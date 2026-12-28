@@ -30,6 +30,7 @@ cargo run --release
 | `--royal DATEI` | liest eine Datei aus Royal TS ein |
 | `--schlank` | nur Start, Mails, Kalender und Einstellungen, wie nach dem ersten Start. Mit fester Größe sind sonst alle Bereiche da |
 | `--ruhig` | keine Bewegung |
+| `--willkommen mail` | der Bildschirm vom ersten Start, mit `firma` so, als gäbe es dort Exchange. Alles erfunden. Eine Adresse mit „hoster“ führt zu einem fremden Server, eine mit „ohne“ zu keinem. Zusammen mit `--echt-probe` benutzen. `--willkommen echt` richtet wirklich ein Postfach ein, das darf nur ein Mensch |
 | `--bereich 2` | Bereich 1 bis 6 öffnen |
 | `--ansicht 5` | Kalender: Tag, Arbeitswoche, Woche, Monat, Räume. Systeme: Server, Fernzugriff, Webseiten |
 | `--neu`, `--antworten` | neuer Termin, Antwort auf die geöffnete Mail |
@@ -79,7 +80,7 @@ Alle brauchen Python und laufen im obersten Ordner.
 `python werkzeug/testserver.py` lädt Stalwart 1.3.2 mit geprüfter Prüfsumme und legt drei Leute, zwei Räume und ein geteiltes Postfach an. Er hört nur auf `127.0.0.1`, stellt nichts nach draußen zu und braucht keinen Admin. Das Passwort ist zufällig und liegt nur in `%LOCALAPPDATA%\deskpulse-werkzeug\testserver`.
 
 - Alle Reihen ohne Exchange, je eine nach der anderen: `cargo test -q -p deskpulse-konto --test testserver NAME -- --exact --ignored --nocapture`. Stand 27.12.2026, keiner schlecht: `alltag_jmap` 98 Schritte, `ohne_exchange` 61, `schwierige_mails_jmap` 42, `schwierige_termine_jmap` 39, `alles_in_einem_skript` 20.
-- Über IMAP und SMTP, Stand 28.12.2026, keiner schlecht: `alltag_imap` 50 Schritte, `schwierige_mails_imap` 28, `viele_mails_imap` 8 mit 5000 Mails in einem Ordner. Verschlüsselt ist das nicht, das prüft `werkzeug/tlsserver.py`. An iCloud, GMX und WEB.DE selbst lief noch nichts.
+- Über IMAP und SMTP, Stand 28.12.2026, keiner schlecht: `alltag_imap` 50 Schritte, `schwierige_mails_imap` 28, `viele_mails_imap` 8 mit 5000 Mails in einem Ordner. Verschlüsselt ist das nicht, das prüft `werkzeug/tlsserver.py`. An Gmail, iCloud, GMX und WEB.DE selbst lief noch nichts.
 - Dasselbe über EWS: `alltag`, 93 Schritte gut. Darin: Dieselbe Mail liegt im eigenen und im geteilten Postfach, Löschen trifft nur die eine.
 - Ansehen: `cargo run --release -- --testserver-jmap`, `--testserver-imap` oder `--testserver`. Über EWS heißen die Ordner englisch.
 - **Über EWS kann er nicht antworten und weiterleiten**, ebenso keine Windows-Anmeldung. Das geht nur an einem echten Exchange. Über JMAP geht es.
@@ -165,6 +166,7 @@ Die App merkt sich Größe und Platz in `%LOCALAPPDATA%\DeskPulse-Probe`. Der Or
 
 ## Fehler melden und Größe
 
+- „An DeskPulse senden“ (`konto/src/meldung.rs`) schickt die Meldung an den kleinen Dienst in `dienst/feedback`, einen Cloudflare Worker. Er legt sie als Issue in ein privates Repo. Nur er kennt den Schlüssel zu GitHub, in der App steht keiner. Der erste Klick zeigt alles, erst der zweite schickt es. Prüfen mit `node --test dienst/feedback/test.mjs`, veröffentlichen mit `npx wrangler@4 deploy` in dem Ordner.
 - „Fehler melden“ steht in jedem Bereich oben rechts (auch F1). Es sammelt, was jemand schreibt, dazu Technik und Protokoll, und öffnet es als Mail ohne Empfänger. Von allein geht nichts hinaus, „Ansehen“ zeigt vorher alles.
 - Das Protokoll (`%LOCALAPPDATA%\DeskPulse-Probe\protokoll`) nennt nur Funktionen, Zeiten, Anzahlen, Fehlerart und das Kürzel vom Server. `kern/src/protokoll.rs` nimmt nur Wörter an, die fest im Programm stehen, darum kommen keine Namen, Betreffe oder Suchwörter hinein. Nach sieben Tagen ist es weg, abschalten löscht es gleich. Vor einem Einsatz in der Firma mit Betriebsrat und Datenschutz klären.
 - Anhänge aus Mails und Tickets gehen vor dem Speichern über AMSI an das Virenprogramm (`viren.rs`). Warnt es, kommt nichts auf die Platte. Antwortet keins, lässt die App die Datei durch, den Rest macht der Dateischutz. **Noch nie mit einem Virenprogramm gesehen, das antwortet**, auch nicht mit Kaspersky: `cargo test --release -p deskpulse viren -- --ignored` prüft es mit dem harmlosen Muster von Microsoft.
@@ -200,7 +202,13 @@ Die App merkt sich Größe und Platz in `%LOCALAPPDATA%\DeskPulse-Probe`. Der Or
 
 ### Ohne Exchange
 
-Unter „Einstellungen“, „Zugänge“, „Mailserver“ stehen Mailadresse, Passwort, der eigene Name und der Server. Bei iCloud, GMX und WEB.DE kennt die App den Server. Sonst fragt sie einmal nach JMAP, dann nach IMAP, und merkt sich, was ging (`finden.rs`). Die App prüft sie, legt sie in die Anmeldeinformationsverwaltung von Windows und startet einmal neu. Ab dann kommt das Postfach von dort, „Trennen“ stellt Exchange wieder ein. Beim Wechsel löscht sie, was vom anderen Postfach auf dem PC lag.
+IMAP hat zwei Leitungen: Auf der ersten läuft, worauf jemand wartet. Die zweite (`app/src/hinten.rs`) holt im Paket, was gerade in der Liste zu sehen ist, und füllt das Lager auf dem PC. Eine dritte wartet mit IDLE auf neue Mails. Wie schnell ein Klick über eine lange Leitung ist, misst `cargo test -p deskpulse klicken_ueber -- --ignored --nocapture` am Testserver, allein und ohne andere Tests.
+
+Beim ersten Start (`app/src/willkommen.rs`) richtet jemand sein Postfach ein. Er kommt, solange es keine Datei mit Einstellungen gibt oder `begruesst` darin auf `false` steht. Erst danach entsteht das eigentliche Fenster, im selben Rahmen.
+
+Den Server sucht `konto/src/wegweiser.rs`, in dieser Reihenfolge: bekannte Anbieter (`BEKANNT` in `imap.rs`), JMAP im DNS, die Auskunft auf der Webseite des Anbieters (`config-v1.1.xml`, wie Thunderbird), IMAP im DNS, der Eintrag für ankommende Mails. Gefragt wird nur nach der Domäne, nie mit der Mailadresse. DNS kann jemand fälschen: Führt es zu einem fremden Server, muss ein Mensch zustimmen, bevor das Passwort hingeht. Findet sich nichts, probiert `finden.rs` JMAP und die üblichen Namen für IMAP.
+
+Unter „Einstellungen“, „Zugänge“, „Mailserver“ stehen Mailadresse, Passwort, der eigene Name und der Server. Die App prüft sie, legt sie in die Anmeldeinformationsverwaltung von Windows und startet einmal neu. Ab dann kommt das Postfach von dort, „Trennen“ stellt Exchange wieder ein. Beim Wechsel löscht sie, was vom anderen Postfach auf dem PC lag.
 
 - Geprüft ist es nur mit **Stalwart 1.3.2**. Mit JMAP gehen auch Kalender, Räume und Kontakte, für Aufgaben braucht es CalDAV. Über IMAP gibt es nur Mails. Was einer nicht kann, sagt die App an der Stelle.
 - IMAP: Die Kennung einer Mail ist Stand des Ordners, Nummer und Ordnername. Die Verbindung ist immer verschlüsselt, ohne geht es nur zum Testserver. Kann der Server Gelöschtes nur im Ganzen leeren (ohne UIDPLUS), markiert die App nur und zeigt die Mail nicht mehr.

@@ -266,6 +266,15 @@ impl Feder {
         Animation::new(Duration::from_millis(ms))
             .with_easing(move |d| if d >= 1.0 { 1.0 } else { self.stand(d * ms as f32 / 1000.0) })
     }
+
+    /// Dasselbe, aber erst nach so vielen Millisekunden.
+    pub fn nach(self, warten: u64) -> Animation {
+        let ms = self.ms + warten;
+        Animation::new(Duration::from_millis(ms)).with_easing(move |d| {
+            let zeit = d * ms as f32 - warten as f32;
+            if d >= 1.0 { 1.0 } else { self.stand(zeit.max(0.0) / 1000.0) }
+        })
+    }
 }
 
 /// Die eigenen Symbole als Dateien für GPUI.

@@ -1216,6 +1216,15 @@ impl Postfach {
         self.gewaehlt
     }
 
+    /// Was jemand nach der offenen Mail wohl als Nächstes liest und noch keinen Text hat: die zwei darunter, dann die darüber.
+    pub fn nachbarn(&self) -> Vec<&Mail> {
+        let Some(hier) = self.stelle.filter(|h| *h < self.zeilen.len()) else { return vec![] };
+        let mail = |z: &Zeile| if let Zeile::Mail(i) = z { self.mails.get(*i) } else { None };
+        let (davor, ab) = (&self.zeilen[..hier], &self.zeilen[hier + 1..]);
+        let unten = ab.iter().filter_map(mail).take(2);
+        unten.chain(davor.iter().rev().filter_map(mail).take(1)).filter(|m| matches!(m.inhalt, Inhalt::Fehlt)).collect()
+    }
+
     /// Die Zeile der offenen Mail. Sind mehrere ausgewählt, die zuletzt angeklickte.
     pub fn stelle(&self) -> Option<usize> {
         self.stelle
@@ -1884,6 +1893,21 @@ mod tests {
         assert_eq!(unterschreiben("", "Gruß\nPascal\n"), "\n\nGruß\nPascal");
         assert_eq!(unterschreiben("\n\nAlt", "Gruß"), "\n\nGruß\n\nAlt");
         assert_eq!(unterschreiben("Bitte um Angebot", "Gruß"), "Bitte um Angebot\n\nGruß");
+    }
+
+    #[test]
+    fn nachbarn_der_offenen_mail() {
+        let mut p = demo::postfach(200);
+        assert!(p.nachbarn().is_empty());
+        p.mails.iter_mut().for_each(|m| m.inhalt = Inhalt::Fehlt);
+        let id = |p: &Postfach, n: usize| p.mails[p.zeilen[zeile_von(p, n)].mail().unwrap()].id.clone();
+        for (hier, soll) in [(0, vec![1, 2]), (5, vec![6, 7, 4]), (p.anzahl() - 1, vec![p.anzahl() - 2])] {
+            p.stelle = Some(zeile_von(&p, hier));
+            let soll: Vec<_> = soll.into_iter().map(|n| id(&p, n)).collect();
+            assert_eq!(p.nachbarn().iter().map(|m| m.id.clone()).collect::<Vec<_>>(), soll, "{hier}");
+        }
+        p.mails.iter_mut().for_each(|m| m.inhalt = Inhalt::Text(String::new()));
+        assert!(p.nachbarn().is_empty(), "was da ist, holt niemand noch einmal");
     }
 
     #[test]

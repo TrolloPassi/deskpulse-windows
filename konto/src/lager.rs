@@ -92,6 +92,38 @@ pub struct Zustand {
     pub zeit: Option<Zeit>,
 }
 
+/// Was der Abgleich vom Server wissen will.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Bedarf {
+    Ordner,
+    /// Welcher Ordner, ab welcher Mail.
+    Liste(String, usize),
+    Mails(Vec<String>),
+}
+
+/// So viele Köpfe und Mails kommen im Hintergrund auf einmal.
+pub const LISTE: usize = 50;
+const PAKET: usize = 20;
+
+/// Woher der Abgleich seine Mails hat: vom Server oder aus dem, was schon geholt ist.
+pub trait Quelle {
+    fn kategorien(&mut self) -> Erg<Vec<(String, i32)>>;
+    fn liste(&mut self, ordner: &str, ab: usize) -> Erg<Stueck>;
+    fn eine(&mut self, id: &str) -> Erg<Brief>;
+}
+
+impl<S: Server + ?Sized> Quelle for S {
+    fn kategorien(&mut self) -> Erg<Vec<(String, i32)>> {
+        Server::kategorien(self)
+    }
+    fn liste(&mut self, ordner: &str, ab: usize) -> Erg<Stueck> {
+        self.mails(ordner, ab, SEITE)
+    }
+    fn eine(&mut self, id: &str) -> Erg<Brief> {
+        self.mail(id)
+    }
+}
+
 pub struct Lager {
     ort: PathBuf,
     stand: Stand,
@@ -368,8 +400,20 @@ impl Lager {
         }
     }
 
+    /// Was `schritt` als Nächstes braucht. So kann es jemand vorher über eine andere Leitung holen.
+    pub fn braucht(&self, a: &Abgleich) -> Option<Bedarf> {
+        match &a.fehlen {
+            None => {
+                let o = a.ordner.iter().enumerate().skip(a.wo.0).find(|(_, o)| !a.gleich.contains(&o.id));
+                // Kleinere Stücke als sonst: Über dieselbe Leitung kommt auch, was gleich jemand liest.
+                o.map(|(i, o)| Bedarf::Liste(o.id.clone(), if i == a.wo.0 { a.wo.1 } else { 0 }))
+            }
+            Some(f) => (!f.is_empty()).then(|| Bedarf::Mails(f.iter().rev().take(PAKET).cloned().collect())),
+        }
+    }
+
     /// Eine Anfrage an den Server. Sagt, ob danach alles da ist.
-    pub fn schritt(&mut self, a: &mut Abgleich, server: &mut dyn Server, jetzt: Zeit) -> Erg<bool> {
+    pub fn schritt<Q: Quelle + ?Sized>(&mut self, a: &mut Abgleich, server: &mut Q, jetzt: Zeit) -> Erg<bool> {
         let Some(fehlen) = &mut a.fehlen else {
             while a.ordner.get(a.wo.0).is_some_and(|o| a.gleich.contains(&o.id)) {
                 a.wo = (a.wo.0 + 1, 0);
@@ -383,7 +427,7 @@ impl Lager {
                 return Ok(false);
             };
             let id = o.id.clone();
-            match server.mails(&id, a.wo.1, SEITE) {
+            match server.liste(&id, a.wo.1) {
                 Ok(s) => {
                     let ende = s.ende || s.mails.is_empty() || s.mails.iter().any(|k| k.eingang.tag < a.ab);
                     let ab = a.wo.1;
@@ -418,7 +462,7 @@ impl Lager {
         // Stolpert die App über diese Mail, versucht sie es nicht bei jedem Mal wieder.
         let Some(p) = self.stand.mails.get_mut(&id) else { return Ok(false) };
         p.unlesbar = true;
-        match server.mail(&id) {
+        match server.eine(&id) {
             Ok(b) => {
                 a.pannen = 0;
                 let nummer = self.stand.naechste;

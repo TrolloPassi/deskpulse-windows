@@ -91,6 +91,8 @@ pub struct Einstellungen {
     pub systeme: Option<bool>,
     /// Ohne Schalter das echte Postfach öffnen statt der Demo.
     pub echt: bool,
+    /// Der Bildschirm vom ersten Start ist durch. Nur wer noch keine Datei hat, sieht ihn.
+    pub begruesst: bool,
     pub signatur: String,
     pub signatur_neu: bool,
     pub signatur_antwort: bool,
@@ -143,6 +145,7 @@ impl Default for Einstellungen {
             tickets: None,
             systeme: None,
             echt: false,
+            begruesst: true,
             signatur: String::new(),
             signatur_neu: true,
             signatur_antwort: true,
@@ -189,6 +192,8 @@ impl Einstellungen {
             tickets: v["tickets"].as_bool(),
             systeme: v["systeme"].as_bool(),
             echt: ja("echt", s.echt),
+            // Ältere Fassungen kannten das nicht. Wer von dort kommt, ist längst eingerichtet.
+            begruesst: ja("begruesst", s.begruesst),
             signatur: v["signatur"].as_str().unwrap_or_default().into(),
             signatur_neu: ja("signatur_neu", s.signatur_neu),
             signatur_antwort: ja("signatur_antwort", s.signatur_antwort),
@@ -248,7 +253,9 @@ impl Einstellungen {
 
     /// Eine fehlende oder kaputte Datei ist kein Fehler, dann gilt der Standard.
     pub fn laden(datei: &Path) -> Self {
-        let Some(text) = ablage::holen(datei) else { return Self::default() };
+        let Some(text) = ablage::holen(datei) else {
+            return Self { begruesst: false, ..Self::default() };
+        };
         if serde_json::from_slice::<Value>(&text).is_err() {
             ablage::beiseite(datei);
         }
@@ -264,6 +271,7 @@ impl Einstellungen {
             "tickets": self.tickets,
             "systeme": self.systeme,
             "echt": self.echt,
+            "begruesst": self.begruesst,
             "signatur": self.signatur,
             "signatur_neu": self.signatur_neu,
             "signatur_antwort": self.signatur_antwort,
@@ -335,6 +343,7 @@ mod tests {
             tickets: Some(true),
             systeme: Some(false),
             echt: true,
+            begruesst: true,
             signatur: "Viele Grüße\n„Pascal“ 🌿".into(),
             signatur_neu: false,
             signatur_antwort: false,
@@ -365,7 +374,10 @@ mod tests {
     fn hin_und_zurueck() {
         let ordner = std::env::temp_dir().join(format!("deskpulse-einstellungen-{}", std::process::id()));
         let datei = ordner.join("einstellungen.json");
-        assert_eq!(Einstellungen::laden(&datei), Einstellungen::default());
+        let neu = Einstellungen { begruesst: false, ..Default::default() };
+        assert_eq!(Einstellungen::laden(&datei), neu, "ohne Datei ist es der erste Start");
+        neu.sichern(&datei).unwrap();
+        assert_eq!(Einstellungen::laden(&datei), neu);
         andere().sichern(&datei).unwrap();
         assert_eq!(Einstellungen::laden(&datei), andere());
         Einstellungen::default().sichern(&datei).unwrap();

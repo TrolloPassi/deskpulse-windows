@@ -562,6 +562,8 @@ fn einrichten(
                         let _ = a.Reason(&mut grund).and_then(|()| a.ExitCode(&mut code));
                     }
                     crate::mess::zeile(format!("WebView2 weg: Art {}, Grund {}, Code {code:#x}", art.0, grund.0));
+                    crate::protokoll::anzahl("Mails", "WebView2 weg, Art", usize::try_from(art.0).unwrap_or(99));
+                    crate::protokoll::anzahl("Mails", "WebView2 weg, Code", code.cast_unsigned() as usize);
                     let _ = m.unbounded_send(Meldung::Weg);
                 }
                 Ok(())

@@ -1,12 +1,16 @@
 //! Holt echte Mails und Termine im Hintergrund, damit das Fenster nie auf den Server wartet.
 //! Was etwas ändert, kommt immer von einem Klick und läuft genau einmal.
 
-use crate::{datei, protokoll, system, viren};
+use crate::{
+    datei,
+    hinten::{Geholt, Geliefert, Hinten, WACHHALTEN, taugt},
+    protokoll, system, viren,
+};
 use deskpulse_kern::{
     datum::Datum,
     frei::{self, Zeitraum},
     kalender::Termin,
-    mail::{Antwort, Art, Inhalt, Mail, Ordner, Reihe, Schritt, Tat, dateiname},
+    mail::{Antwort, Art, Mail, Ordner, Reihe, Schritt, Tat, dateiname},
     text::zeigbar,
 };
 use deskpulse_kern::{t, tf};
@@ -15,7 +19,7 @@ use deskpulse_konto::{
     Server, Treffer, anzeige,
     ews::GeteilteOrdner,
     finden,
-    lager::{Abgleich, Lager, Zustand},
+    lager::{self, Abgleich, Bedarf, Lager, Zustand},
     launisch::Launisch,
     mehrere::{self, Grund, Mehrere},
     netz::Geheim,
@@ -61,7 +65,7 @@ pub enum Auftrag {
     Verbinden(Vec<String>),
     /// Eine geöffnete Mail.
     Mail(String),
-    /// Eine neue Mail, die gleich jemand öffnen wird. Das stellt sich der Faden selbst.
+    /// Eine Mail, die wohl gleich jemand öffnen wird. Kommt erst dran, wenn sonst nichts zu tun ist.
     Vorrat(String),
     /// Die Oberfläche hat eine neue Verbindung übernommen und nennt Ordner ab jetzt nach deren Nummern.
     Gesehen,
@@ -329,6 +333,8 @@ pub enum Nachricht {
         erg: Result<(Vec<Mail>, bool), Fehler>,
     },
     Mail(String, Result<Brief, Fehler>),
+    /// Niemand wartet darauf, aber vielleicht liest sie gleich jemand.
+    Voraus(String, Box<Brief>),
     Person(String, Auskunft),
     /// Wonach gesucht wurde und wer passt.
     Leute(String, Result<Vec<Person>, Fehler>),
@@ -1107,8 +1113,61 @@ impl Hier {
         Some(self.ab.saturating_duration_since(Instant::now()).max(ruhe::rest()))
     }
 
+    /// Dasselbe über die zweite Leitung: Erst fragen, und wenn die Antwort da ist, ein Stück weiter. `None`, wenn es sie
+    /// nicht mehr gibt.
+    fn weiter_hinten(&mut self, hinten: &mut Hinten) -> Option<(Option<Nachricht>, Option<Fehler>)> {
+        let Some(lager) = &self.lager else { return Some((None, None)) };
+        let bedarf = match &self.lauf {
+            None => Some(Bedarf::Ordner),
+            Some(a) => lager.braucht(a),
+        };
+        let mut mails = HashMap::new();
+        let mut geholt = Geholt { liste: None, mails: &mut mails };
+        let Some(bedarf) = bedarf else { return Some(self.schritt(&mut geholt, None, Duration::ZERO)) };
+        let Some((antwort, dauer)) = hinten.fragen(&bedarf).ok()? else {
+            self.ab = Instant::now() + ABGLEICH_PAUSE;
+            return Some((None, None));
+        };
+        // Hier dauert vor allem der Weg. Der Server selbst hat mit einem Paket kaum Arbeit.
+        let dauer = dauer / 4;
+        Some(match antwort {
+            Geliefert::Ordner(o) => self.schritt(&mut geholt, Some(o), dauer),
+            Geliefert::Liste(s) => {
+                geholt.liste = Some(s);
+                self.schritt(&mut geholt, None, dauer)
+            }
+            Geliefert::Mails(da) => {
+                *geholt.mails = da;
+                let mut letzte = (None, None);
+                while let (Some(l), Some(a)) = (&self.lager, &self.lauf)
+                    && let Some(Bedarf::Mails(ids)) = l.braucht(a)
+                    && ids.first().is_some_and(|id| geholt.mails.contains_key(id))
+                {
+                    let (n, f) = self.schritt(&mut geholt, None, dauer);
+                    letzte = (n.or(letzte.0), f);
+                    if letzte.1.is_some() {
+                        break;
+                    }
+                }
+                letzte
+            }
+        })
+    }
+
     /// Ein Stück weiter, höchstens eine Anfrage. Ab und zu mit dem neuen Stand.
     fn weiter(&mut self, server: &mut dyn Server) -> (Option<Nachricht>, Option<Fehler>) {
+        let los = Instant::now();
+        let ordner = self.lauf.is_none().then(|| server.ordner());
+        self.schritt(server, ordner, los.elapsed())
+    }
+
+    /// `ordner` nur am Anfang. `schon`: so lange brauchte der Server bereits.
+    fn schritt<Q: lager::Quelle + ?Sized>(
+        &mut self,
+        server: &mut Q,
+        ordner: Option<deskpulse_konto::Erg<Vec<deskpulse_konto::Ordner>>>,
+        schon: Duration,
+    ) -> (Option<Nachricht>, Option<Fehler>) {
         let Some(lager) = &mut self.lager else { return (None, None) };
         let jetzt = zeit::jetzt(zeit::windows_zone);
         let los = Instant::now();
@@ -1116,14 +1175,14 @@ impl Hier {
         let tun = std::panic::AssertUnwindSafe(|| match lauf {
             Some(a) => lager.schritt(a, server, jetzt),
             None => {
-                *lauf = Some(lager.abgleich(jetzt.tag, server.ordner()?));
+                *lauf = Some(lager.abgleich(jetzt.tag, ordner.unwrap_or_else(|| Ok(vec![]))?));
                 Ok(false)
             }
         });
         let erg = std::panic::catch_unwind(tun).unwrap_or_else(|_| Err(Fehler::Antwort(t!(GESTOLPERT).into())));
         let pause = match &erg {
             Ok(false) => {
-                self.ab = Instant::now() + ruhe::nach_antwort(los.elapsed(), ABGLEICH_PAUSE);
+                self.ab = Instant::now() + ruhe::nach_antwort(los.elapsed() + schon, ABGLEICH_PAUSE);
                 if self.gemeldet.is_some_and(|g| g.elapsed() < Duration::from_secs(2)) {
                     return (None, None);
                 }
@@ -1162,7 +1221,12 @@ fn klopfen(quelle: Quelle, von_hand: Vec<String>) -> Klopft {
 
 /// So viele neue Mails holt die App im Voraus, und so viele hebt sie auf.
 const VORRAT_NEU: usize = 5;
+/// Über IMAP auch gelesene, etwa so viele, wie ohne Rollen zu sehen sind. Sie kommen im Paket über die zweite Leitung.
+/// Ein Exchange der Firma hat dafür zu viele Leute.
+const VORRAT_LISTE: usize = 25;
 const VORRAT: usize = 10;
+/// Ging die zweite Leitung zu, versucht es die App nicht gleich wieder.
+const HINTEN_PAUSE: Duration = Duration::from_secs(120);
 
 fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, quelle: Quelle, mut hier: Hier) {
     // Nimmt der Server die Anmeldung nicht mehr an, sperrt jeder weitere Versuch womöglich das Konto.
@@ -1201,6 +1265,11 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
     };
     // Neue Mails, schon geholt, bevor jemand darauf klickt. Ohne Text: geholt, aber zu groß oder nicht zu lesen.
     let mut vorrat: std::collections::VecDeque<(String, Option<Brief>)> = Default::default();
+    let mut hinten: Option<Hinten> = None;
+    let mut hinten_ab = Instant::now();
+    // Manche Server erlauben nur wenige Leitungen. Dann muss es mit einer gehen.
+    let mut hinten_pech = 0;
+    let mut wach_ab = Instant::now() + WACHHALTEN;
     loop {
         if let Some(k) = klopft.take_if(|k| k.is_finished()) {
             let nur_hier = verbindung.as_ref().is_some_and(|v| v.nur_hier);
@@ -1242,6 +1311,7 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
         if std::mem::replace(&mut geweckt, ruhe::geweckt()) != ruhe::geweckt() && wache.take().is_some() {
             wieder.ab = Some(Instant::now());
             mithoerer.clear();
+            hinten = None;
         }
         if let Some(w) = wache.take_if(|w| w.is_finished()) {
             wieder.geendet(w.join().unwrap_or(Ende::Zu), Instant::now());
@@ -1253,9 +1323,17 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
         if let Some(v) = verbindung.as_ref().filter(|v| !v.nur_hier) {
             mithoeren(&mut mithoerer, v, melden, &buendel);
         }
+        match verbindung.as_ref().filter(|v| !v.nur_hier && !raus.get()) {
+            None => hinten = None,
+            Some(v) if hinten.is_none() && hinten_ab <= Instant::now() => {
+                hinten = v.server.zweite().map(|z| Hinten::neu(z, melden.clone()));
+                hinten_ab = Instant::now() + HINTEN_PAUSE;
+            }
+            Some(_) => {}
+        }
         if offen.is_empty() {
             let online = verbindung.as_ref().is_some_and(|v| !v.nur_hier) && !raus.get();
-            let mut warten = geteilt_ab.saturating_duration_since(Instant::now());
+            let mut warten = geteilt_ab.min(wach_ab).saturating_duration_since(Instant::now());
             if klopft.is_some() {
                 warten = warten.min(Duration::from_millis(200));
             }
@@ -1264,10 +1342,30 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
                 Ok(a) => offen.push(a),
                 // Der Server meldet nur, was im eigenen Postfach passiert.
                 Err(RecvTimeoutError::Timeout) => {
+                    if wach_ab <= Instant::now() {
+                        wach_ab = Instant::now() + WACHHALTEN;
+                        if let Some(v) = verbindung.as_mut().filter(|_| online && ruhe::rest().is_zero()) {
+                            v.server.wachhalten();
+                        }
+                        continue;
+                    }
                     if let Some(v) =
                         verbindung.as_mut().filter(|_| fuellen.is_some() && hier.wartet().is_some_and(|w| w <= ABGLEICH_PAUSE))
                     {
-                        let (n, f) = hier.weiter(&mut *v.server);
+                        let (n, f) = match hinten.as_mut().map(|h| hier.weiter_hinten(h)) {
+                            Some(Some(r)) => r,
+                            Some(None) => {
+                                hinten = None;
+                                hinten_pech += 1;
+                                continue;
+                            }
+                            // Dort gibt es die Leitung sonst, nur gerade nicht. Das Lager hat Zeit, ein Klick nicht.
+                            None if v.server.nur_mails() && hinten_pech < 2 => {
+                                hier.ab = Instant::now() + HINTEN_PAUSE / 4;
+                                continue;
+                            }
+                            None => hier.weiter(&mut *v.server),
+                        };
                         raus.set(raus.get() || f == Some(Fehler::Anmeldung));
                         if n.is_some_and(|n| !sagen(n)) {
                             return;
@@ -1314,7 +1412,30 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
                 offen.push(a);
             }
         }
-        let Some(i) = (0..offen.len()).min_by_key(|&i| offen[i].rang()) else { continue };
+        // Was gleich jemand liest, holt die zweite Leitung, ohne sich anzustellen.
+        if let (Some(h), Some(v)) = (&mut hinten, &verbindung)
+            && !v.nur_hier
+        {
+            let mut mails = vec![];
+            offen.retain(|a| {
+                let Auftrag::Vorrat(id) = a else { return true };
+                let name = v.name(id);
+                // Was hier liegt, liest der Faden selbst, das geht schnell.
+                let da = hier.lager.as_ref().is_some_and(|l| l.liegt_da(&name));
+                if !da {
+                    mails.push((id.clone(), name));
+                }
+                da
+            });
+            if !h.voraus(mails) {
+                hinten = None;
+                hinten_pech += 1;
+            }
+        }
+        let klick = offen.iter().position(|a| matches!(a, Auftrag::Mail(_)));
+        // „Gelesen“ melden kann warten, der Klick nicht. Nur ein neues Verbinden geht vor.
+        let klick = klick.filter(|_| !offen.iter().any(|a| matches!(a, Auftrag::Lokal(_) | Auftrag::Verbinden(_))));
+        let Some(i) = klick.or_else(|| (0..offen.len()).min_by_key(|&i| offen[i].rang())) else { continue };
         let a = offen.remove(i);
         if let Auftrag::Lokal(an) = a {
             if !sagen(hier.schalten(an)) {
@@ -1423,6 +1544,10 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
             }
             continue;
         }
+        if matches!(a, Auftrag::NeuerOrdner { .. } | Auftrag::OrdnerAendern(..)) {
+            // Sie kennt nur die alten Namen.
+            (hinten, hinten_ab) = (None, Instant::now());
+        }
         let fuer = a.clone();
         let stapel = if let Auftrag::Schritt(s) = &a { gleiche(s.clone(), i, &mut offen) } else { vec![] };
         let alle = stapel.clone();
@@ -1448,11 +1573,19 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
             }
             Auftrag::Gesehen => true,
             Auftrag::Vorrat(id) => {
-                let b = v.server.mail(&id).ok().filter(|b| {
-                    let (Inhalt::Html(t) | Inhalt::Text(t)) = &b.inhalt else { return false };
-                    // Eine Einladung kann jemand inzwischen woanders beantworten.
-                    t.len() < 2 << 20 && b.einladung.is_none()
-                });
+                let name = v.name(&id);
+                let da = vorrat.iter().any(|(i, b)| *i == name && b.is_some())
+                    || hier.lager.as_ref().is_some_and(|l| l.liegt_da(&name));
+                // Liegt sie hier, kommt sie gleich in die Liste. Dann wartet der Klick auf gar nichts.
+                if let Some(b) = hier.lager.as_ref().and_then(|l| l.unveraendert(&name)).filter(taugt) {
+                    return sagen(Nachricht::Voraus(id, Box::new(b)));
+                }
+                if da || v.nur_hier {
+                    return true;
+                }
+                let id = name;
+                vorrat.retain(|(i, _)| *i != id);
+                let b = v.server.mail(&id).ok().filter(taugt);
                 vorrat.truncate(VORRAT - 1);
                 vorrat.push_front((id, b));
                 true
@@ -1567,10 +1700,16 @@ fn arbeiten(auftraege: &Receiver<Auftrag>, melden: &UnboundedSender<Nachricht>, 
                 let erg = v.server.mails(id, ab, deskpulse_kern::blaettern::SEITE);
                 netz_weg.set(matches!(erg, Err(Fehler::Netz(_))));
                 // Neue Mails öffnet gleich jemand. Ihr Text kommt mit, sobald sonst nichts zu tun ist.
-                if let (0, false, Some(_), Ok(s)) = (ab, v.nur_hier, v.eingang.as_ref().filter(|e| *e == id), &erg) {
+                let ohne = v.server.nur_mails();
+                let gleich = v.eingang.as_ref() == Some(id) || ohne;
+                if let (0, false, true, Ok(s)) = (ab, v.nur_hier, gleich, &erg) {
                     let da =
                         |id: &String| vorrat.iter().any(|(i, _)| i == id) || hier.lager.as_ref().is_some_and(|l| l.liegt_da(id));
-                    let neu = s.mails.iter().take(VORRAT_NEU).filter(|k| !k.gelesen && !da(&k.id));
+                    let neu = s
+                        .mails
+                        .iter()
+                        .take(if ohne { VORRAT_LISTE } else { VORRAT_NEU })
+                        .filter(|k| (ohne || !k.gelesen) && !da(&k.id));
                     let neu: Vec<_> = neu.map(|k| Auftrag::Vorrat(k.id.clone())).filter(|a| !offen.contains(a)).collect();
                     offen.extend(neu);
                 }
@@ -1786,6 +1925,119 @@ mod tests {
         d.holen(Auftrag::Lokal(false));
         bis(&mut her, |n| matches!(n, Nachricht::Getrennt(_)).then_some(()));
         assert!(!ort.exists());
+    }
+
+    #[test]
+    fn vorausgeladenes_ist_gleich_da() {
+        static WEG: AtomicBool = AtomicBool::new(false);
+        let (d, mut her) = Draht::mit_lager(Quelle::Weg(&WEG), None);
+        d.holen(Auftrag::Verbinden(vec![]));
+        bis(&mut her, |n| matches!(n, Nachricht::Verbunden { .. }).then_some(()));
+        d.holen(Auftrag::Gesehen);
+        d.holen(Auftrag::Vorrat("7".into()));
+        // Vorausgeladenes kommt zuletzt dran. Ist danach noch etwas beantwortet, liegt es da.
+        for _ in 0..2 {
+            std::thread::sleep(Duration::from_millis(300));
+            d.holen(Auftrag::Ordner);
+            bis(&mut her, |n| matches!(n, Nachricht::Zahlen(_)).then_some(()));
+        }
+        WEG.store(true, Relaxed);
+        let mail = |her: &mut _| bis(her, |n| if let Nachricht::Mail(_, r) = n { Some(r.is_ok()) } else { None });
+        d.holen(Auftrag::Mail("7".into()));
+        assert!(mail(&mut her), "sie war schon geholt");
+        d.holen(Auftrag::Mail("8".into()));
+        assert!(!mail(&mut her), "diese hat niemand geholt");
+    }
+
+    /// Ein Umweg zum Testserver, auf dem jede Richtung `je` braucht. Zurück kommt sein Port.
+    fn umweg(ziel: u16, je: Duration) -> u16 {
+        use std::{
+            io::{Read, Write},
+            net::{TcpListener, TcpStream},
+        };
+        let tuer = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = tuer.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for a in tuer.incoming().flatten() {
+                let b = TcpStream::connect(("127.0.0.1", ziel)).unwrap();
+                for (mut von, mut nach) in [(a.try_clone().unwrap(), b.try_clone().unwrap()), (b, a)] {
+                    let (hin, her) = channel::<(Instant, Vec<u8>)>();
+                    std::thread::spawn(move || {
+                        let mut puffer = vec![0; 1 << 16];
+                        while let Ok(n @ 1..) = von.read(&mut puffer) {
+                            if hin.send((Instant::now() + je, puffer[..n].to_vec())).is_err() {
+                                return;
+                            }
+                        }
+                    });
+                    std::thread::spawn(move || {
+                        for (ab, daten) in her {
+                            std::thread::sleep(ab.saturating_duration_since(Instant::now()));
+                            if nach.write_all(&daten).is_err() {
+                                return;
+                            }
+                        }
+                        let _ = nach.shutdown(std::net::Shutdown::Both);
+                    });
+                }
+            }
+        });
+        port
+    }
+
+    /// Klickt sich durch einen frisch eingerichteten Posteingang, während im Hintergrund alles auf den PC kommt.
+    #[test]
+    #[ignore = "braucht werkzeug/testserver.py"]
+    fn klicken_ueber_eine_lange_leitung() {
+        deskpulse_konto::testserver::fuellen("pascal", "INBOX", 300).unwrap();
+        // SAFETY: Dieser Test läuft allein, siehe `docs/entwickeln.md`.
+        unsafe { std::env::set_var("DESKPULSE_IMAP_UMWEG", umweg(18143, Duration::from_millis(75)).to_string()) };
+        let ort = std::env::temp_dir().join(format!("deskpulse-lang-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ort);
+        let (d, mut her) = Draht::mit_lager(Quelle::TestserverImap, Some(ort.clone()));
+        d.holen(Auftrag::Lokal(true));
+        d.holen(Auftrag::Verbinden(vec![]));
+        let ordner = bis(&mut her, |n| if let Nachricht::Verbunden { ordner, .. } = n { Some(ordner) } else { None });
+        d.holen(Auftrag::Gesehen);
+        let ein = ordner.iter().position(|o| o.art == Art::Eingang).unwrap();
+        d.holen(Auftrag::Mails(ein, 0));
+        let mails = bis(&mut her, |n| if let Nachricht::Mails { erg, .. } = n { erg.ok() } else { None }).0;
+        let da = Instant::now();
+        let mut voraus: HashMap<String, Duration> = HashMap::new();
+        let mut zeiten = vec![];
+        for (i, m) in mails.iter().take(60).enumerate() {
+            // Die Oberfläche fragt nach dem, was zu sehen ist.
+            if i % 12 == 0 {
+                mails.iter().skip(i).take(15).for_each(|m| d.holen(Auftrag::Vorrat(m.id.clone())));
+            }
+            let naechster = Instant::now() + Duration::from_millis(400);
+            while Instant::now() < naechster {
+                match her.try_recv() {
+                    Ok(Nachricht::Voraus(id, _)) => drop(voraus.entry(id).or_insert(da.elapsed())),
+                    Ok(_) => {}
+                    Err(_) => std::thread::sleep(Duration::from_millis(5)),
+                }
+            }
+            let los = Instant::now();
+            if !voraus.contains_key(&m.id) {
+                d.holen(Auftrag::Mail(m.id.clone()));
+                bis(&mut her, |n| match n {
+                    Nachricht::Mail(id, r) if id == m.id => Some(assert!(r.is_ok())),
+                    Nachricht::Voraus(id, _) if id == m.id => Some(()),
+                    _ => None,
+                });
+            }
+            zeiten.push(los.elapsed().as_millis());
+            d.holen(Auftrag::Schritt(Schritt { id: m.id.clone(), tat: Tat::Gelesen(true), davor: Tat::Gelesen(false) }));
+        }
+        println!("Erste Texte nach {:?}, je Klick in ms: {zeiten:?}", voraus.values().min());
+        let sofort = zeiten.iter().filter(|z| **z < 20).count();
+        bis(&mut her, |n| matches!(n, Nachricht::Lokal(z, None) if z.da >= 300).then_some(()));
+        println!("Alles auf dem PC nach {:?}", da.elapsed());
+        drop((d, her));
+        let _ = std::fs::remove_dir_all(&ort);
+        assert!(sofort >= 55, "sofort da: {sofort} von 60");
+        assert!(zeiten.iter().all(|z| *z < 1000));
     }
 
     #[test]

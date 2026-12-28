@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- **iCloud, GMX, WEB.DE and any other mailbox with IMAP and SMTP.** Set it up under "Settings", "Accounts", "Mail server". For the big providers, your email address and password are enough. iCloud needs an app-specific password, GMX and WEB.DE only after you allow IMAP in the mailbox settings in the browser
+- **A new first start.** DeskPulse welcomes you and gets your mailbox: on its own if your company uses Exchange, otherwise with your email address and password. You can also look around with made-up mail first
+- **Gmail, iCloud, GMX, WEB.DE and any other mailbox with IMAP and SMTP.** Later you find it under "Settings", "Accounts", "Mail server". Gmail and iCloud need an app password, GMX and WEB.DE only after you allow IMAP in the mailbox settings in the browser
+- **DeskPulse finds the mail server by itself,** also for your own domain. If the entry points to a server under a different domain, it asks before your password goes there
+- Send a problem report straight from the app. You see all of it first, and it is not made public
+- The newest mails and the ones next to the open mail are loaded ahead, so they open at once
 - New mail shows up right away if the server supports it (IDLE)
 - The connection is always encrypted, and DeskPulse refuses servers whose certificate Windows doesn't trust
 

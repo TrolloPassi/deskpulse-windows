@@ -13,6 +13,7 @@ mod echt;
 mod einstellungen;
 mod feld;
 mod fernbild;
+mod hinten;
 mod hinweis;
 mod kalender;
 mod kontakte;
@@ -34,6 +35,7 @@ mod ticketdraht;
 mod tickets;
 mod viren;
 mod web;
+mod willkommen;
 
 use crate::stil::px;
 use abwesend::AntwortSetzen;
@@ -155,6 +157,8 @@ struct Schalter {
     weg: bool,
     /// Hier liegen die erfundenen Mails zum Lesen ohne Verbindung, auch nach dem Beenden.
     lager: Option<PathBuf>,
+    /// Zeigt den ersten Start, mit `firma` so, als gäbe es dort Exchange. Alles daran ist erfunden, außer bei `echt`.
+    willkommen: Option<String>,
     /// Das DeskPulse, das sich gerade neu startet.
     nach: Option<u32>,
 }
@@ -193,6 +197,7 @@ impl Schalter {
                 system::NACH => s.nach = wert().parse().ok(),
                 "--demo" => s.demo = true,
                 "--schlank" => s.schlank = true,
+                "--willkommen" => s.willkommen = Some(wert()),
                 "--hinweise" => s.hinweise = true,
                 "--neue-fassung" => s.fassung = Some(wert()),
                 "--ruhig" => s.ruhig = true,
@@ -239,6 +244,21 @@ impl Schalter {
             (_, true) => Quelle::Erfunden(self.launen),
             _ => Quelle::echt(),
         }
+    }
+
+    fn dauer(&self) -> Duration {
+        Duration::from_secs(self.dauer.unwrap_or(10))
+    }
+
+    /// Ob der erste Start wirklich ein Postfach einrichtet. Mit erfundenem Server nie.
+    fn wirklich(&self) -> bool {
+        self.willkommen.as_deref().is_none_or(|w| w == "echt") && !self.erfunden && !self.neben
+    }
+
+    /// Nur wer ganz neu anfängt, wird begrüßt, oder wer es in den Einstellungen will. Eine Prüfung sieht das nur, wenn sie danach fragt.
+    fn begruessen(&self, w: &Einstellungen) -> bool {
+        let echt = self.einstellungsdatei().is_some() && !self.echt && !self.demo && !self.neben && self.messen.is_none();
+        self.willkommen.is_some() || (echt && !w.begruesst)
     }
 
     fn einstellungsdatei(&self) -> Option<PathBuf> {
@@ -288,6 +308,8 @@ struct Fenster {
     erinnert: Vec<Termin>,
     /// Wo in jedem Bereich die Tastatur stand.
     zuletzt: [Option<FocusHandle>; 6],
+    /// Die Farbe vom ersten Start, die gerade von der App weggeht.
+    vorhang: Option<Task<()>>,
     /// Das Postfach kommt über IMAP und hat keinen Kalender.
     nur_mails: bool,
     /// Wann die App zuletzt vor dem Schließen gewarnt hat. Beim zweiten Mal geht sie zu.
@@ -579,6 +601,7 @@ impl Fenster {
             // Beim Prüfen mit fester Größe bleibt der gemerkte Platz, wie er war.
             platz_merken: schalter.groesse.is_none() && schalter.messen.is_none(),
             zuletzt: [const { None }; 6],
+            vorhang: None,
             nur_mails: false,
             zu_gefragt: vec![],
             draht,
@@ -794,6 +817,7 @@ impl Fenster {
             }
             Nachricht::Verbunden { ich, server, ordner, zahlen, raeume, geteilt, fehlen, kategorien, nur_mails } => {
                 self.nur_mails = nur_mails;
+                self.mail.update(cx, |m, _| m.nur_mails = nur_mails);
                 let wer = format!("{}, {}", ich.name, ich.adresse);
                 if let Some(d) = &self.draht {
                     d.holen(Auftrag::Gesehen);
@@ -902,6 +926,7 @@ impl Fenster {
             Nachricht::OrdnerGeaendert(i, tat, erg) => self.mail.update(cx, |m, cx| m.ordner_geaendert(i, &tat, erg, cx)),
             Nachricht::Sortiert { wie, ordner, erg } => self.mail.update(cx, |m, cx| m.sortiert_da(wie, ordner, erg, cx)),
             Nachricht::Mail(id, erg) => self.mail.update(cx, |m, cx| m.mail_da(&id, erg, cx)),
+            Nachricht::Voraus(id, b) => self.mail.update(cx, |m, cx| m.voraus_da(&id, *b, cx)),
             Nachricht::Person(adresse, a) => self.mail.update(cx, |m, cx| m.person_da(&adresse, a, cx)),
             Nachricht::Schritt(s, erg) => self.mail.update(cx, |m, cx| m.schritt_da(&s, erg, cx)),
             Nachricht::Anhang(h, erg) => self.mail.update(cx, |m, cx| m.anhang_da(h, erg, cx)),
@@ -1087,17 +1112,9 @@ impl Fenster {
             z.vergessen();
         }
         self.symbolzahl_zeigen(cx);
-        let dunkel = matches!(window.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark);
         let w = &self.einstellungen.read(cx).wahl;
-        // Hoher Kontrast geht vor: Wer ihn in Windows anschaltet, braucht ihn.
-        let aussehen = self.aussehen_fest.unwrap_or(match (system::hoher_kontrast(), w.aussehen) {
-            (true, _) => Aussehen::Kontrast,
-            (_, wahl::Aussehen::Dunkel) => Aussehen::Dunkel,
-            (_, wahl::Aussehen::Windows) if dunkel => Aussehen::Dunkel,
-            _ => Aussehen::Hell,
-        });
         let signatur = [w.signatur_neu, w.signatur_antwort].map(|an| if an { w.signatur.clone() } else { String::new() });
-        let ruhig = self.ruhig_fest || w.ruhig;
+        let ganz = w.clone();
         let postfaecher = w.postfaecher.clone();
         let bausteine = w.bausteine.clone();
         let (rechtschreibung, woerter) = (w.rechtschreibung, w.woerter.clone());
@@ -1125,22 +1142,13 @@ impl Fenster {
         });
         feld::einstellen(rechtschreibung, &woerter, cx);
         self.groesse_anpassen(window, cx);
-        // Ohne echte Grafikkarte und aus der Ferne kostet jede Bewegung Prozessorzeit.
-        let langsam = window.gpu_specs().is_some_and(|g| g.is_software_emulated) || system::fernsitzung();
-        cx.set_reduce_motion(ruhig || langsam || !system::bewegung_erwuenscht());
-        let dunkel = match aussehen {
-            Aussehen::Kontrast => Stil::neu(aussehen).ground.l < 0.5,
-            a => a == Aussehen::Dunkel,
-        };
-        Stil::neu(aussehen).anwenden(dunkel, cx);
+        optik(&ganz, self.aussehen_fest, self.ruhig_fest, window, cx);
     }
 
     /// Schrift und alles andere so groß wie gewünscht, soweit das Fenster dafür reicht.
     fn groesse_anpassen(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let wunsch = self.groesse_fest.or(self.einstellungen.read(cx).wahl.groesse).unwrap_or_else(system::textgroesse);
-        let platz = window.viewport_size();
         let vorher = massstab();
-        if groesse_setzen(wahl::passende_groesse(wunsch, platz.width.as_f32(), platz.height.as_f32())) {
+        if groesse_wie(&self.einstellungen.read(cx).wahl, self.groesse_fest, window) {
             // Die Listen kennen ihre Höhen im Voraus.
             self.mail.update(cx, |m, cx| m.geaendert(cx));
             self.tickets.update(cx, |t, cx| t.hoehen_setzen(cx));
@@ -1394,15 +1402,8 @@ impl Fenster {
         })
     }
 
-    /// Die Knöpfe zeichnen wir, bedient werden sie von Windows. So klappen auch die Snap-Layouts.
     fn titelleiste(&self, schmal: bool, window: &Window, s: Stil) -> impl IntoElement {
         let farbe = s.hero_ink;
-        let voll = if window.is_maximized() { ("\u{E923}", t!("Verkleinern")) } else { ("\u{E922}", t!("Maximieren")) };
-        let knoepfe = [
-            ("min", "\u{E921}", t!("Minimieren"), WindowControlArea::Min),
-            ("max", voll.0, voll.1, WindowControlArea::Max),
-            ("zu", "\u{E8BB}", t!("Schließen"), WindowControlArea::Close),
-        ];
         let knopf_oben = |id: &'static str| {
             Button::new(id)
                 .schrift(SCHRIFT_SMALL)
@@ -1445,31 +1446,70 @@ impl Fenster {
                     .tooltip(teile::kurzhilfe(t!("Fehler melden (F1)")))
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(FehlerMelden), cx)),
             )
-            .children(knoepfe.map(|(id, zeichen, name, art)| {
-                let zu = art == WindowControlArea::Close;
-                div()
-                    .id(id)
-                    .role(Role::Button)
-                    .aria_label(name)
-                    .window_control_area(art)
-                    .w(px(46.))
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .font_family("Segoe Fluent Icons")
-                    .font_fallbacks_mdl2()
-                    .text_size(px(10.))
-                    .text_color(farbe)
-                    .drueber(s, move |d| match (zu, s.kontrast) {
-                        (_, true) => d.bg(s.solid).text_color(s.on_solid),
-                        // Das Rot von Windows für Schließen.
-                        (true, _) => d.bg(rgb(0xC42B1C)).text_color(white()),
-                        _ => d.bg(farbe.opacity(0.12)),
-                    })
-                    .child(zeichen)
-            }))
+            .children(fensterknoepfe(window, s))
     }
+}
+
+/// Hell, Dunkel, hoher Kontrast und Bewegung so, wie Windows und die Einstellungen es wollen.
+fn optik(w: &Einstellungen, fest: Option<Aussehen>, ruhig: bool, window: &Window, cx: &mut App) {
+    let dunkel = matches!(window.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark);
+    // Hoher Kontrast geht vor: Wer ihn in Windows anschaltet, braucht ihn.
+    let aussehen = fest.unwrap_or(match (system::hoher_kontrast(), w.aussehen) {
+        (true, _) => Aussehen::Kontrast,
+        (_, wahl::Aussehen::Dunkel) => Aussehen::Dunkel,
+        (_, wahl::Aussehen::Windows) if dunkel => Aussehen::Dunkel,
+        _ => Aussehen::Hell,
+    });
+    // Ohne echte Grafikkarte und aus der Ferne kostet jede Bewegung Prozessorzeit.
+    let langsam = window.gpu_specs().is_some_and(|g| g.is_software_emulated) || system::fernsitzung();
+    cx.set_reduce_motion(ruhig || w.ruhig || langsam || !system::bewegung_erwuenscht());
+    let dunkel = match aussehen {
+        Aussehen::Kontrast => Stil::neu(aussehen).ground.l < 0.5,
+        a => a == Aussehen::Dunkel,
+    };
+    Stil::neu(aussehen).anwenden(dunkel, cx);
+}
+
+/// So groß wie gewünscht, soweit das Fenster dafür reicht. Sagt, ob es sich geändert hat.
+fn groesse_wie(w: &Einstellungen, fest: Option<u32>, window: &Window) -> bool {
+    let wunsch = fest.or(w.groesse).unwrap_or_else(system::textgroesse);
+    let platz = window.viewport_size();
+    groesse_setzen(wahl::passende_groesse(wunsch, platz.width.as_f32(), platz.height.as_f32()))
+}
+
+/// Minimieren, Maximieren, Schließen. Wir zeichnen sie, bedient werden sie von Windows. So klappen auch die Snap-Layouts.
+fn fensterknoepfe(window: &Window, s: Stil) -> [Stateful<Div>; 3] {
+    let farbe = s.hero_ink;
+    let voll = if window.is_maximized() { ("\u{E923}", t!("Verkleinern")) } else { ("\u{E922}", t!("Maximieren")) };
+    let knoepfe = [
+        ("min", "\u{E921}", t!("Minimieren"), WindowControlArea::Min),
+        ("max", voll.0, voll.1, WindowControlArea::Max),
+        ("zu", "\u{E8BB}", t!("Schließen"), WindowControlArea::Close),
+    ];
+    knoepfe.map(|(id, zeichen, name, art)| {
+        let zu = art == WindowControlArea::Close;
+        div()
+            .id(id)
+            .role(Role::Button)
+            .aria_label(name)
+            .window_control_area(art)
+            .w(px(46.))
+            .h_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .font_family("Segoe Fluent Icons")
+            .font_fallbacks_mdl2()
+            .text_size(px(10.))
+            .text_color(farbe)
+            .drueber(s, move |d| match (zu, s.kontrast) {
+                (_, true) => d.bg(s.solid).text_color(s.on_solid),
+                // Das Rot von Windows für Schließen.
+                (true, _) => d.bg(rgb(0xC42B1C)).text_color(white()),
+                _ => d.bg(farbe.opacity(0.12)),
+            })
+            .child(zeichen)
+    })
 }
 
 trait Rueckfall: Styled + Sized {
@@ -1666,6 +1706,13 @@ impl Render for Fenster {
             )
             .child(self.titelleiste(schmal, window, s))
             .children(self.menue_zeichnen(cx))
+            .when(self.vorhang.is_some(), |d| {
+                d.child(div().absolute().inset_0().bg(s.hero).with_animation(
+                    "vorhang",
+                    Animation::new(VORHANG).with_easing(ease_in_out),
+                    |d, x| d.opacity(1. - x),
+                ))
+            })
     }
 }
 
@@ -1698,6 +1745,102 @@ fn fensterplatz(schalter: &Schalter, cx: &App) -> (WindowBounds, Option<DisplayI
         (WindowBounds::Windowed(Bounds::centered(None, size(gpui_kit::px(1240.), gpui_kit::px(820.)), cx)), None)
     })
 }
+
+/// Der erste Start ist durch: Im selben Fenster geht die App auf.
+fn nach_der_begruessung(
+    mut schalter: Schalter,
+    was: willkommen::Wahl,
+    mut wahl: Einstellungen,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let netz = schalter.wirklich();
+    if let Some(d) = schalter.einstellungsdatei().filter(|_| netz)
+        && wahl.sichern(&d).is_err()
+    {
+        protokoll::notiz("App", t!("Die Einstellungen ließen sich nicht speichern."));
+    }
+    schalter.demo = matches!(was, willkommen::Wahl::Demo);
+    if !netz && !schalter.demo {
+        // Beim Ansehen kommt danach der erfundene Server, nie das echte Postfach.
+        (schalter.echt, schalter.erfunden) = (true, true);
+    } else if !schalter.demo {
+        system::bereiche_behalten(&mut wahl);
+    }
+    let (echt, bereich) = wahl.beginn(schalter.echt, schalter.demo, schalter.bereich);
+    schalter.echt = echt;
+    let fenster = aufbauen(schalter, wahl, bereich, window, cx);
+    fenster.update(cx, |f, cx| {
+        f.vorhang = Some(cx.spawn(async |this: WeakEntity<Fenster>, cx| {
+            cx.background_executor().timer(VORHANG).await;
+            let _ = this.update(cx, |this, cx| {
+                this.vorhang = None;
+                cx.notify();
+            });
+        }));
+    });
+    window.replace_root(cx, |window, cx| gpui_kit::base::Root::new(fenster, window, cx));
+}
+
+/// Das Fenster mit allem darin, dazu, was die Schalter gleich am Anfang wollen.
+fn aufbauen(schalter: Schalter, wahl: Einstellungen, bereich: usize, window: &mut Window, cx: &mut App) -> Entity<Fenster> {
+    let fenster = cx.new(|cx| Fenster::neu(&schalter, wahl, bereich, window, cx));
+    let dauer = schalter.dauer();
+    let (start, mail) = (fenster.read(cx).start.clone(), fenster.read(cx).mail.clone());
+    let kalender = fenster.read(cx).kalender.clone();
+    if let Some(p) = schalter.royal.clone() {
+        fenster.read(cx).systeme.clone().update(cx, |s, cx| s.fern_einlesen(p, cx));
+    }
+    if let Some(z) = schalter.fern.clone() {
+        fenster.read(cx).systeme.clone().update(cx, |s, cx| s.fern_probe(z, window, cx));
+    }
+    if let Some(i) = schalter.ansicht.filter(|_| bereich == 4) {
+        fenster.read(cx).systeme.clone().update(cx, |s, cx| s.reiter_waehlen(i, cx));
+    } else if let Some(i) = schalter.ansicht {
+        kalender.update(cx, |k, cx| k.ansicht_waehlen(i, cx));
+    }
+    if let Some(i) = schalter.mail.filter(|_| bereich == 3) {
+        fenster.read(cx).tickets.clone().update(cx, |t, _| t.anfangs(i, schalter.antworten));
+    } else if let Some(i) = schalter.mail {
+        mail.update(cx, |m, cx| m.oeffnen_nummer(i, window, cx));
+    }
+    let ganz = fenster.clone();
+    ganz.update(cx, |_, cx| Fenster::kuerzel(window, cx));
+    window.on_next_frame(move |window, cx| {
+        mess::fenster_fertig(window);
+        // Sonst hätte am Anfang nichts den Fokus und die Pfeiltasten täten nichts.
+        ganz.update(cx, |f, cx| f.wechseln(f.bereich, window, cx));
+        if let Some(hwnd) = system::fenster(window) {
+            system::aktiv_nachmelden(hwnd);
+        }
+        if let Some(start) = schalter.nutzer {
+            let f = ganz.clone();
+            nutzer::starten(start, schalter.schritte.unwrap_or(1000), f, window, cx);
+        }
+        if schalter.fragen {
+            start.update(cx, |x, cx| x.fragen(window, cx));
+        }
+        if schalter.backup {
+            start.update(cx, |x, cx| x.backup(cx));
+        }
+        if schalter.antworten {
+            mail.update(cx, |m, cx| m.tun(Tun::Antwort(Antwort::Alle), window, cx));
+        }
+        if schalter.neu && bereich == 2 {
+            kalender.update(cx, |k, cx| k.tun(Tun::Neu, window, cx));
+        }
+        if schalter.einfach {
+            mail.update(cx, |m, cx| m.ansicht_waehlen(Ansicht::Einfach, cx));
+        }
+        if schalter.messen.as_deref() == Some("scrollen") {
+            mess::scrollen(mail.read(cx).liste.base_handle().clone(), mail.entity_id(), dauer, window);
+        }
+    });
+    fenster
+}
+
+/// So lange blendet der erste Start in die App über.
+const VORHANG: Duration = Duration::from_millis(550);
 
 struct Hauptfenster(WindowId);
 
@@ -1807,70 +1950,40 @@ fn main() {
             },
             ..Default::default()
         };
-        let dauer = Duration::from_secs(schalter.dauer.unwrap_or(10));
+        let dauer = schalter.dauer();
         if schalter.messen.as_deref() == Some("bild") {
             gpui_kit::open_window(optionen, cx, move |_, cx| cx.new(|_| mess::Bildprobe::neu(dauer))).detach();
             return;
         }
         let allein = still && cx.displays().len() < 2;
+        if schalter.begruessen(&wahl) {
+            gpui_kit::open_window(optionen, cx, move |window, cx| {
+                cx.set_global(Hauptfenster(window.window_handle().window_id()));
+                if let Some(hwnd) = system::fenster(window).filter(|_| allein) {
+                    system::beiseite(hwnd);
+                }
+                let fest = willkommen::Fest {
+                    netz: schalter.wirklich(),
+                    firma: schalter.willkommen.as_deref() == Some("firma"),
+                    aussehen: schalter.aussehen,
+                    ruhig: schalter.ruhig,
+                    groesse: schalter.zoom,
+                };
+                let danach = Box::new(move |was, wahl, window: &mut Window, cx: &mut App| {
+                    nach_der_begruessung(schalter, was, wahl, window, cx)
+                });
+                cx.new(|cx| willkommen::Willkommen::neu(fest, wahl, danach, window, cx))
+            })
+            .detach();
+            return;
+        }
         gpui_kit::open_window(optionen, cx, move |window, cx| {
             cx.set_global(Hauptfenster(window.window_handle().window_id()));
             // Den einzigen Bildschirm braucht der Mensch am PC selbst.
             if let Some(hwnd) = system::fenster(window).filter(|_| allein) {
                 system::beiseite(hwnd);
             }
-            let fenster = cx.new(|cx| Fenster::neu(&schalter, wahl, bereich, window, cx));
-            let (start, mail) = (fenster.read(cx).start.clone(), fenster.read(cx).mail.clone());
-            let kalender = fenster.read(cx).kalender.clone();
-            if let Some(p) = schalter.royal.clone() {
-                fenster.read(cx).systeme.clone().update(cx, |s, cx| s.fern_einlesen(p, cx));
-            }
-            if let Some(z) = schalter.fern.clone() {
-                fenster.read(cx).systeme.clone().update(cx, |s, cx| s.fern_probe(z, window, cx));
-            }
-            if let Some(i) = schalter.ansicht.filter(|_| bereich == 4) {
-                fenster.read(cx).systeme.clone().update(cx, |s, cx| s.reiter_waehlen(i, cx));
-            } else if let Some(i) = schalter.ansicht {
-                kalender.update(cx, |k, cx| k.ansicht_waehlen(i, cx));
-            }
-            if let Some(i) = schalter.mail.filter(|_| bereich == 3) {
-                fenster.read(cx).tickets.clone().update(cx, |t, _| t.anfangs(i, schalter.antworten));
-            } else if let Some(i) = schalter.mail {
-                mail.update(cx, |m, cx| m.oeffnen_nummer(i, window, cx));
-            }
-            let ganz = fenster.clone();
-            ganz.update(cx, |_, cx| Fenster::kuerzel(window, cx));
-            window.on_next_frame(move |window, cx| {
-                mess::fenster_fertig(window);
-                // Sonst hätte am Anfang nichts den Fokus und die Pfeiltasten täten nichts.
-                ganz.update(cx, |f, cx| f.wechseln(f.bereich, window, cx));
-                if let Some(hwnd) = system::fenster(window) {
-                    system::aktiv_nachmelden(hwnd);
-                }
-                if let Some(start) = schalter.nutzer {
-                    let f = ganz.clone();
-                    nutzer::starten(start, schalter.schritte.unwrap_or(1000), f, window, cx);
-                }
-                if schalter.fragen {
-                    start.update(cx, |x, cx| x.fragen(window, cx));
-                }
-                if schalter.backup {
-                    start.update(cx, |x, cx| x.backup(cx));
-                }
-                if schalter.antworten {
-                    mail.update(cx, |m, cx| m.tun(Tun::Antwort(Antwort::Alle), window, cx));
-                }
-                if schalter.neu && bereich == 2 {
-                    kalender.update(cx, |k, cx| k.tun(Tun::Neu, window, cx));
-                }
-                if schalter.einfach {
-                    mail.update(cx, |m, cx| m.ansicht_waehlen(Ansicht::Einfach, cx));
-                }
-                if schalter.messen.as_deref() == Some("scrollen") {
-                    mess::scrollen(mail.read(cx).liste.base_handle().clone(), mail.entity_id(), dauer, window);
-                }
-            });
-            fenster
+            aufbauen(schalter, wahl, bereich, window, cx)
         })
         .detach();
     });

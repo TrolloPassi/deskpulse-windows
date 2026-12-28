@@ -102,9 +102,57 @@ pub fn bis_anteil(punkte: &[(f32, f32)], anteil: f32) -> Vec<(f32, f32)> {
     teil
 }
 
+/// Die Linie beim ersten Start: eben, mit einem Ausschlag an jeder Stelle. Die Stellen sind Anteile der Breite, die
+/// Ausschläge bleiben gleich breit, egal wie groß das Fenster ist. Oben ist unter null.
+pub fn puls(breite: f32, schlaege: &[(f32, f32)]) -> Vec<(f32, f32)> {
+    let mut punkte = vec![(0.0, 0.0)];
+    for (wo, hoch) in schlaege {
+        let x = wo * breite;
+        // Im schmalen Fenster fiele er sonst auf den Nachbarn.
+        if x - 26.0 > punkte[punkte.len() - 1].0 {
+            punkte.extend([(x - 24.0, 0.0), (x - 8.0, -hoch), (x + 8.0, hoch * 0.4), (x + 18.0, 0.0)]);
+        }
+    }
+    punkte.push((breite.max(punkte[punkte.len() - 1].0), 0.0));
+    punkte
+}
+
+/// Das Stück zwischen zwei Stellen. Die Punkte müssen von links nach rechts laufen.
+pub fn ausschnitt(punkte: &[(f32, f32)], von: f32, bis: f32) -> Vec<(f32, f32)> {
+    let mut teil = vec![];
+    for p in punkte.windows(2) {
+        let ((ax, ay), (bx, by)) = (p[0], p[1]);
+        let (a, b) = (ax.max(von), bx.min(bis));
+        if a >= b {
+            continue;
+        }
+        let y = |x: f32| if x == bx { by } else { ay + (by - ay) * (x - ax) / (bx - ax) };
+        if teil.is_empty() {
+            teil.push((a, y(a)));
+        }
+        teil.push((b, y(b)));
+    }
+    teil
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn erster_start() {
+        for breite in [200.0, 480.0, 1240.0, 3840.0] {
+            let l = puls(breite, &[(0.14, 46.0), (0.36, 30.0), (0.6, 38.0), (0.84, 58.0)]);
+            assert!(l.windows(2).all(|p| p[0].0 <= p[1].0), "{breite}: {l:?}");
+            assert_eq!((l[0], l[l.len() - 1]), ((0.0, 0.0), (breite, 0.0)));
+            assert_eq!(ausschnitt(&l, 0.0, breite), l);
+        }
+        let l = [(0.0, 0.0), (10.0, 20.0), (20.0, 0.0)];
+        assert_eq!(ausschnitt(&l, 5.0, 15.0), [(5.0, 10.0), (10.0, 20.0), (15.0, 10.0)]);
+        // Das Licht beginnt und endet außerhalb.
+        assert!(ausschnitt(&l, -9.0, 0.0).is_empty() && ausschnitt(&l, 20.0, 30.0).is_empty());
+        assert_eq!(ausschnitt(&l, -9.0, 5.0), [(0.0, 0.0), (5.0, 10.0)]);
+    }
 
     fn xs(z: &[Zug]) -> Vec<f32> {
         z.iter()

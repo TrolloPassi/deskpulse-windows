@@ -23,12 +23,16 @@ use deskpulse_kern::{
 };
 use deskpulse_kern::{sprache::Wahl as Sprache, t, tf};
 use deskpulse_konto::{
-    Erg, Fehler, Geteilt, finden, imap,
+    Erg, Fehler, Geteilt,
+    finden::{self, Eingerichtet},
+    imap,
     lager::Zustand,
-    mehrere,
+    mehrere, meldung,
     netz::{Adresse, Geheim},
     proxmox::{self, Vertrauen},
     tresor::{self, Dienst, Zugang},
+    verzeichnis::Ich,
+    wegweiser::Fund,
     zammad,
     zeit::windows_zone,
 };
@@ -42,6 +46,13 @@ use gpui_kit::{
     *,
 };
 use std::{path::PathBuf, time::Duration};
+
+/// Warum die App nachfragt, bevor ein Passwort zu einem fremden Server geht.
+pub fn fremder_server() -> &'static str {
+    t!(
+        "Der Eintrag für deine Mailadresse führt zu diesem Server, er gehört aber nicht zur selben Adresse. Nennt dein Anbieter ihn auch, passt es. Dein Passwort hat er noch nicht bekommen."
+    )
+}
 
 const FIRMA: &str = "Das legt deine Firma fest.";
 /// Mehr gemerkte Wörter zeigt die Seite nicht auf einmal.
@@ -102,6 +113,8 @@ enum Schritt {
         geaendert: bool,
         zugang: Zugang,
     },
+    /// Der gefundene Mailserver gehört jemand anderem.
+    Fremd(Zugang),
 }
 
 struct Formular {
@@ -166,6 +179,7 @@ pub struct EinstellungsSeite {
     /// Die ganze Meldung, wie sie hinausginge. Offen, wenn sie jemand sehen will.
     vorschau: Option<String>,
     kopiert: bool,
+    gesendet: Gesendet,
     _abos: [Subscription; 3],
 }
 
@@ -189,6 +203,14 @@ pub fn textfeld(t: &Entity<TextareaState>, hoch: f32, aktiv: bool, s: Stil) -> D
             cx.stop_propagation();
         })
         .child(div().size_full().child(Textarea::new(t)))
+}
+
+/// Wie es um die Meldung an die Entwickler steht.
+enum Gesendet {
+    Nein,
+    Laeuft(#[allow(dead_code, reason = "Fällt er weg, bricht das Senden ab.")] Task<()>),
+    Ja(u64),
+    Fehler(String),
 }
 
 /// Womit die Seite unterteilt ist.
@@ -216,7 +238,7 @@ fn name_von(d: Dienst) -> &'static str {
 /// So heißen Adresse, Name und Geheimnis im Formular.
 fn felder_von(d: Dienst) -> [&'static str; 3] {
     match d {
-        Dienst::Mailserver => [t!("Server (bei iCloud, GMX und WEB.DE leer lassen)"), t!("Mailadresse"), t!("Passwort")],
+        Dienst::Mailserver => [t!("Server (leer lassen, dann suche ich ihn)"), t!("Mailadresse"), t!("Passwort")],
         Dienst::Zammad => [t!("Adresse"), "", "Token"],
         Dienst::Proxmox => [t!("Adresse"), t!("Name des Tokens"), t!("Geheimnis")],
         Dienst::Fern | Dienst::Postfach => [t!("Adresse"), t!("Benutzer"), t!("Passwort")],
@@ -225,7 +247,7 @@ fn felder_von(d: Dienst) -> [&'static str; 3] {
 
 // Was in einem eigenen Faden läuft
 
-fn im_faden<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> oneshot::Receiver<T> {
+pub fn im_faden<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> oneshot::Receiver<T> {
     let (hin, her) = oneshot::channel();
     std::thread::spawn(move || {
         // Schlägt nur fehl, wenn niemand mehr wartet.
@@ -250,14 +272,24 @@ fn pruefen(z: &Zugang, echt: bool) -> Erg<String> {
 }
 
 /// Probiert einen neuen Zugang aus. Zurück kommt, wer man ist, und der Zugang so, wie er zu speichern ist.
-fn einrichten(z: Zugang, echt: bool) -> Result<(String, Zugang), String> {
-    if !echt || z.dienst != Dienst::Mailserver {
-        return pruefen(&z, echt).map(|wer| (wer, z)).map_err(|f| f.text());
+pub fn einrichten(z: Zugang, echt: bool) -> Result<Eingerichtet, String> {
+    if !echt && z.dienst == Dienst::Mailserver && z.adresse.contains("hoster") && !z.adresse.starts_with(finden::IMAP) {
+        std::thread::sleep(Duration::from_millis(700));
+        return Ok(Eingerichtet::Fragen(Zugang { adresse: probe_fremd().adresse, ..z }));
     }
-    finden::einrichten(&z, windows_zone).map(|(ich, z)| (ich.name, z)).map_err(|f| match f {
+    if !echt || z.dienst != Dienst::Mailserver {
+        let fertig = |name| Eingerichtet::Fertig(Ich { name, adresse: String::new() }, z.clone());
+        return pruefen(&z, echt).map(fertig).map_err(|f| f.text());
+    }
+    finden::einrichten(&z, windows_zone).map_err(|f| match f {
         Fehler::Anmeldung => format!("{} {}", f.text(), imap::hinweis(&z.adresse)).trim_end().into(),
         f => f.text(),
     })
+}
+
+/// So sieht es in der Demo aus, wenn der Mailserver bei einem anderen steht.
+pub fn probe_fremd() -> Fund {
+    Fund { adresse: format!("{}mail.hoster.example?smtp=smtp.hoster.example:465", finden::IMAP), sicher: false }
 }
 
 /// Der Fingerabdruck, wenn Windows das Zertifikat des Servers nicht kennt und ihn noch niemand bestätigt
@@ -311,6 +343,9 @@ impl EinstellungsSeite {
         let abo_was = cx.subscribe(&was, |this, _, e: &InputEvent, cx| {
             if matches!(e, InputEvent::Change) {
                 this.kopiert = false;
+                if !matches!(this.gesendet, Gesendet::Laeuft(_)) {
+                    this.gesendet = Gesendet::Nein;
+                }
                 this.vorschau_neu(cx);
                 cx.notify();
             }
@@ -366,6 +401,7 @@ impl EinstellungsSeite {
             mit_protokoll: true,
             vorschau: None,
             kopiert: false,
+            gesendet: Gesendet::Nein,
             _abos: [abo, abo_was, abo_postfach],
         }
     }
@@ -597,8 +633,47 @@ impl EinstellungsSeite {
         bericht(&self.was.read(cx).value(), &technik, log.as_deref())
     }
 
+    /// Der erste Klick zeigt, was hinausgeht, erst der zweite schickt genau das.
+    fn meldung_senden(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.gesendet, Gesendet::Laeuft(_) | Gesendet::Ja(_)) {
+            return;
+        }
+        let Some(text) = self.vorschau.clone() else {
+            self.vorschau = Some(self.meldung(cx));
+            cx.notify();
+            return;
+        };
+        let echt = self.echt;
+        let warten = im_faden(move || {
+            if !echt {
+                std::thread::sleep(Duration::from_millis(700));
+                return Ok(1);
+            }
+            meldung::senden(env!("CARGO_PKG_VERSION"), &text)
+        });
+        self.gesendet = Gesendet::Laeuft(cx.spawn(async move |this, cx| {
+            let r = warten.await;
+            let _ = this.update(cx, |this, cx| {
+                this.gesendet = match r {
+                    Ok(Ok(n)) => Gesendet::Ja(n),
+                    Ok(Err(f)) => Gesendet::Fehler(f.text()),
+                    Err(_) => Gesendet::Fehler(t!("Ob die Meldung ankam, ist unklar.").into()),
+                };
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
     fn melden(&self, s: Stil, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let mail_geht = matches!(self.post, Post::Demo | Post::Da);
+        let direkt = !self.echt || !meldung::DIENST.is_empty();
+        let senden = match &self.gesendet {
+            Gesendet::Laeuft(_) => t!("Wird gesendet …"),
+            Gesendet::Ja(_) => t!("Gesendet"),
+            _ if self.vorschau.is_some() => t!("Jetzt senden"),
+            _ => t!("An DeskPulse senden"),
+        };
         let aktiv = self.was.focus_handle(cx).is_focused(window);
         karte("melden", t!("Fehler melden"), cx)
             .child(textfeld(&self.was, 96., aktiv, s))
@@ -624,8 +699,15 @@ impl EinstellungsSeite {
                     .flex()
                     .flex_wrap()
                     .gap(px(ABSTAND_S))
+                    .when(direkt, |d| {
+                        d.child(
+                            knopf("melden-senden", senden, Art::Voll, cx)
+                                .on_click(cx.listener(|this, _, _, cx| this.meldung_senden(cx))),
+                        )
+                    })
                     .when(mail_geht, |d| {
-                        d.child(knopf("melden-mail", t!("Als Mail öffnen"), Art::Voll, cx).on_click(cx.listener(
+                        let art = if direkt { Art::Ruhig } else { Art::Voll };
+                        d.child(knopf("melden-mail", t!("Als Mail öffnen"), art, cx).on_click(cx.listener(
                             |this, _, _, cx| {
                                 cx.emit(AlsMail(this.meldung(cx)));
                             },
@@ -668,9 +750,19 @@ impl EinstellungsSeite {
                     .text_color(s.soft)
                     .children(t.lines().map(|z| div().min_h(px(SCHRIFT_SMALL.zeile)).child(z.to_string())).collect::<Vec<_>>())
             }))
+            .children(match &self.gesendet {
+                Gesendet::Ja(n) => Some((tf!("Danke! Deine Meldung ist da, sie hat die Nummer {n}."; n), s.ink)),
+                Gesendet::Fehler(f) => Some((f.clone(), s.alert)),
+                _ => None,
+            }
+            .map(|(text, farbe)| satz("melden-ergebnis", text, SCHRIFT_SMALL, farbe)))
             .child(satz(
                 "melden-hinweis",
-                t!("Es geht nichts von allein hinaus. Den Empfänger trägst du selbst ein."),
+                if direkt {
+                    t!("Es geht nichts von allein hinaus. Vor dem Senden siehst du alles. Es landet nicht öffentlich, und eine Antwort bekommst du hier nicht.")
+                } else {
+                    t!("Es geht nichts von allein hinaus. Den Empfänger trägst du selbst ein.")
+                },
                 SCHRIFT_SMALL,
                 s.soft,
             ))
@@ -793,13 +885,7 @@ impl EinstellungsSeite {
         let [_, name_heisst, was] = felder_von(dienst);
         let adresse = eingabe(t!("Adresse"), "", beispiel, window, cx);
         let name = name.map(|n| eingabe(name_heisst, "", n, window, cx));
-        let geheim = cx.new(|cx| {
-            let mut e = InputState::new(window, cx).masked(true);
-            let zugaenglich = InputAccessibility::new(Some(Role::PasswordInput)).with_label(Some(was.into()));
-            e.set_accessibility(zugaenglich.with_value_exposed(false));
-            feld::mit_menue(&mut e, cx);
-            e
-        });
+        let geheim = geheimfeld(was, window, cx);
         let anzeige =
             (dienst == Dienst::Mailserver).then(|| eingabe(t!("Dein Name, so sehen ihn andere"), "", "Jana Weber", window, cx));
         let felder = [Some(&adresse), name.as_ref(), Some(&geheim), anzeige.as_ref()];
@@ -928,6 +1014,7 @@ impl EinstellungsSeite {
         let Some(f) = &mut self.karten[k].formular else { return };
         match std::mem::replace(&mut f.schritt, Schritt::Eingeben) {
             Schritt::Bestaetigen { abdruck, zugang, .. } => self.anmelden(k, zugang, Some(abdruck), window, cx),
+            Schritt::Fremd(zugang) => self.anmelden(k, zugang, None, window, cx),
             anderes => f.schritt = anderes,
         }
     }
@@ -944,13 +1031,21 @@ impl EinstellungsSeite {
         let lauf = cx.spawn_in(window, async move |this, cx| {
             let Ok(r) = warten.await else { return };
             let _ = this.update_in(cx, |this, window, cx| {
-                match r.and_then(|(wer, z)| {
-                    if this.echt {
-                        tresor::sichern(&z).map_err(|f| f.text())?;
+                match r.and_then(|e| {
+                    if let (Eingerichtet::Fertig(_, z), true) = (&e, this.echt) {
+                        tresor::sichern(z).map_err(|f| f.text())?;
                     }
-                    Ok((wer, z))
+                    Ok(e)
                 }) {
-                    Ok((wer, z)) => this.verbunden(k, z, wer, window, cx),
+                    Ok(Eingerichtet::Fertig(ich, z)) => this.verbunden(k, z, ich.name, window, cx),
+                    Ok(Eingerichtet::Fragen(z)) => {
+                        if let Some(f) = &mut this.karten[k].formular {
+                            f.schritt = Schritt::Fremd(z);
+                            // Der sichere Knopf bekommt den Fokus.
+                            this.karten[k].abbrechen.focus(window, cx);
+                            cx.notify();
+                        }
+                    }
                     Err(grund) => this.formular_fehler(k, grund, cx),
                 }
             });
@@ -1068,7 +1163,7 @@ impl EinstellungsSeite {
             Dienst::Mailserver => (
                 "mailserver",
                 t!(
-                    "Dein Postfach ohne Exchange: iCloud, GMX, WEB.DE oder ein eigener Server. Kann der Server JMAP, kommen Kalender, Räume, Aufgaben und Kontakte dazu, sonst nur Mails."
+                    "Dein Postfach ohne Exchange: Google, iCloud, GMX, WEB.DE oder ein eigener Server. Kann der Server JMAP, kommen Kalender, Räume, Aufgaben und Kontakte dazu, sonst nur Mails."
                 ),
             ),
             Dienst::Zammad => ("zammad", t!("Deine Tickets, hier und auf der Startseite.")),
@@ -1112,7 +1207,9 @@ impl EinstellungsSeite {
 
     fn eintrag(&self, k: usize, i: usize, e: &Eintrag, s: Stil, cx: &mut Context<Self>) -> AnyElement {
         let id = |was: &'static str| (was, k * 100 + i);
-        let host = e.adresse.trim_start_matches("https://").trim_start_matches(finden::IMAP).to_string();
+        let host = e.adresse.trim_start_matches("https://").trim_start_matches(finden::IMAP);
+        // Dahinter steht nur, was sonst noch zum Anmelden gehört.
+        let host = host.split('?').next().unwrap_or(host).to_string();
         let (text, farbe) = match (&e.prueft, &e.stand) {
             (Some(_), _) => (t!("Ich prüfe den Zugang.").to_string(), s.soft),
             (_, None) => (t!("Zugang gespeichert.").into(), s.soft),
@@ -1234,12 +1331,39 @@ impl EinstellungsSeite {
                 )
                 .into_any_element();
         }
+        if let Schritt::Fremd(z) = &f.schritt {
+            return div()
+                .flex()
+                .flex_col()
+                .gap(px(ABSTAND_M))
+                .child(ueberschrift("fremd-titel", t!("Ist das dein Mailserver?"), SCHRIFT_HEADLINE, 3))
+                .child(satz("fremd-warum", fremder_server(), SCHRIFT_BODY, s.soft))
+                .child(crate::willkommen::server_zeilen(z, s.ground, s))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(10.))
+                        .child(
+                            knopf("fremd-nein", t!("Nein, zurück"), Art::Ruhig, cx)
+                                .track_focus(&self.karten[k].abbrechen)
+                                .on_click(cx.listener(move |this, _, window, cx| this.zurueck_zur_eingabe(k, window, cx))),
+                        )
+                        .child(
+                            knopf("fremd-ja", t!("Ja, den kenne ich"), Art::Voll, cx)
+                                .on_click(cx.listener(move |this, _, window, cx| this.bestaetigt(k, window, cx))),
+                        ),
+                )
+                .into_any_element();
+        }
         let prueft = matches!(f.schritt, Schritt::Prueft(_));
         let schritte: &[&str] = match dienst {
             Dienst::Mailserver => &[
-                t!("Bei iCloud brauchst du ein App-Passwort. Du legst es auf account.apple.com an."),
+                t!(
+                    "Bei Google und iCloud brauchst du ein App-Passwort, von myaccount.google.com/apppasswords oder account.apple.com."
+                ),
                 t!("Bei GMX und WEB.DE musst du IMAP erst erlauben, in den Einstellungen deines Postfachs im Browser."),
-                t!("Bei anderen: der Server, den dein Anbieter für IMAP nennt, oft imap. und dann seine Adresse."),
+                t!("Den Server sucht DeskPulse selbst. Findet es ihn nicht, trag den ein, den dein Anbieter für IMAP nennt."),
                 t!("Fragt dein Anbieter im Browser nach einem Code, leg dort ein App-Passwort an und füg es hier ein."),
             ],
             Dienst::Zammad => &[
@@ -1351,6 +1475,15 @@ impl EinstellungsSeite {
                     .when(!server.is_empty(), |d| d.child(Self::angabe("server", "Server", server, s)))
             }))
             .child(satz("poststand", text, SCHRIFT_BODY, farbe))
+            // Ohne Datei ist das eine Prüfung, dort startet nichts neu.
+            .when(self.datei.is_some(), |d| {
+                let (text, art) =
+                    if demo { (t!("Postfach einrichten"), Art::Voll) } else { (t!("Anderes Postfach einrichten"), Art::Ruhig) };
+                d.child(div().flex().child(knopf("einrichten", text, art, cx).on_click(cx.listener(|this, _, _, cx| {
+                    this.aendern(|w| w.begruesst = false, cx);
+                    cx.emit(NeuStarten);
+                }))))
+            })
             .when(!demo, |d| {
                 d.child(satz(
                     "anmeldung",

@@ -102,6 +102,14 @@ Als Mail öffnen	Open as message
 Kopiert	Copied
 Kopieren	Copy
 Ansehen	View
+An DeskPulse senden	Send to DeskPulse
+Jetzt senden	Send now
+Wird gesendet …	Sending …
+Danke! Deine Meldung ist da, sie hat die Nummer {n}.	Thank you! Your report has arrived, its number is {n}.
+Es geht nichts von allein hinaus. Vor dem Senden siehst du alles. Es landet nicht öffentlich, und eine Antwort bekommst du hier nicht.	Nothing is sent on its own. You see everything before it is sent. It is not made public, and you won't get a reply here.
+Gerade kommen zu viele Meldungen. Versuch es in einer Minute noch einmal.	Too many reports are coming in right now. Try again in a minute.
+Die Meldung kam nicht an ({n}). Schick sie als Mail oder kopiere sie.	The report did not arrive ({n}). Send it as a message or copy it.
+Ob die Meldung ankam, ist unklar.	It's unclear whether the report arrived.
 Es geht nichts von allein hinaus. Den Empfänger trägst du selbst ein.	Nothing is sent on its own. You enter the recipient yourself.
 Protokoll führen	Keep a log
 Bleibt auf diesem PC und wird nach 7 Tagen gelöscht	Stays on this PC and is deleted after 7 days
@@ -1948,11 +1956,8 @@ Hier klicken und anmelden	Click here to sign in
 Anmelden	Sign in
 // IMAP und SMTP
 Bei GMX und WEB.DE musst du IMAP erst erlauben, in den Einstellungen deines Postfachs im Browser.	With GMX and WEB.DE, first allow IMAP in your mailbox settings in the browser.
-Bei anderen: der Server, den dein Anbieter für IMAP nennt, oft imap. und dann seine Adresse.	With others: the IMAP server your provider names, often imap. followed by its address.
-Bei iCloud brauchst du ein App-Passwort. Du legst es auf account.apple.com an.	With iCloud you need an app-specific password. Create one at account.apple.com.
 Das ist mit {} MB zu groß.	At {} MB this is too large.
 Dein Name, so sehen ihn andere	Your name as others see it
-Dein Postfach ohne Exchange: iCloud, GMX, WEB.DE oder ein eigener Server. Kann der Server JMAP, kommen Kalender, Räume, Aufgaben und Kontakte dazu, sonst nur Mails.	Your mailbox without Exchange: iCloud, GMX, WEB.DE or your own server. If the server supports JMAP, you also get calendar, rooms, tasks and contacts, otherwise just mail.
 Der Name darf keines dieser Zeichen haben: * % {trenner}	The name can't contain any of these characters: * % {trenner}
 Der Server bietet keine Verschlüsselung an.	The server doesn't offer encryption.
 Der Server ist gerade überlastet. {}	The server is overloaded right now. {}
@@ -1971,7 +1976,6 @@ Dorthin lässt sich der Ordner nicht legen.	The folder can't be moved there.
 Fragt dein Anbieter im Browser nach einem Code, leg dort ein App-Passwort an und füg es hier ein.	If your provider asks for a code in the browser, create an app password there and paste it here.
 GMX und WEB.DE lassen das erst zu, wenn du in den Einstellungen deines Postfachs im Browser IMAP erlaubst.	GMX and WEB.DE only allow this once you turn on IMAP in your mailbox settings in the browser.
 Ohne Verschlüsselung ginge das Passwort offen durchs Netz.	Without encryption the password would cross the network in the open.
-Server (bei iCloud, GMX und WEB.DE leer lassen)	Server (leave empty for iCloud, GMX and WEB.DE)
 Trag als Namen deine ganze Mailadresse ein.	Enter your full email address as the name.
 Trag deine Mailadresse ein.	Enter your email address.
 Unter dieser Adresse gibt es kein SMTP.	There's no SMTP at this address.
@@ -1979,3 +1983,52 @@ eine leere Mail	an empty mail
 eine viel zu lange Zeile	a line that is far too long
 iCloud braucht hier ein App-Passwort. Du legst es auf account.apple.com an.	iCloud needs an app-specific password here. Create one at account.apple.com.
 ohne Verschlüsselung	without encryption
+Alles bereit	All set
+Alles bereit, {n}	All set, {n}
+App-Passwort anlegen	Create app password
+Bei Google und iCloud brauchst du ein App-Passwort, von myaccount.google.com/apppasswords oder account.apple.com.	Google and iCloud need an app password, from myaccount.google.com/apppasswords or account.apple.com.
+Das Passwort speichert Windows, nur für dich.	Windows stores the password, just for you.
+Dein Anbieter nennt seinen Server nicht. Ich probiere gleich die üblichen Namen.	Your provider doesn't say which server it uses. I'll try the usual names next.
+Dein Postfach ist verbunden. Wie soll DeskPulse aussehen?	Your mailbox is connected. How should DeskPulse look?
+Dein Postfach liegt bei {n}.	Your mailbox is with {n}.
+Dein Postfach ohne Exchange: Google, iCloud, GMX, WEB.DE oder ein eigener Server. Kann der Server JMAP, kommen Kalender, Räume, Aufgaben und Kontakte dazu, sonst nur Mails.	Your mailbox without Exchange: Google, iCloud, GMX, WEB.DE or your own server. If the server speaks JMAP, you also get calendar, rooms, tasks and contacts, otherwise mail only.
+Den Server dazu suche ich selbst.	I'll find the server myself.
+Den Server sucht DeskPulse selbst. Findet es ihn nicht, trag den ein, den dein Anbieter für IMAP nennt.	DeskPulse finds the server by itself. If it can't, enter the one your provider lists for IMAP.
+Der Eintrag für deine Mailadresse führt zu diesem Server, er gehört aber nicht zur selben Adresse. Nennt dein Anbieter ihn auch, passt es. Dein Passwort hat er noch nicht bekommen.	The entry for your email address points to this server, but it belongs to a different domain. If your provider lists it too, all is well. It hasn't received your password yet.
+DeskPulse einrichten	Set up DeskPulse
+Die Adresse vom Server stimmt nicht. Sie sieht so aus: imap.firma.example	That server address isn't right. It looks like this: imap.firma.example
+Die Einstellungen ließen sich nicht speichern.	The settings couldn't be saved.
+Ein alter Zugang ließ sich nicht löschen.	An old account couldn't be deleted.
+Ein anderes	Another one
+Erst umsehen, mit erfundenen Mails	Look around first, with made-up mail
+Es liegt bei Exchange in deiner Firma. Ein Passwort brauchst du nicht, die Anmeldung kommt von Windows.	It's on Exchange at your company. You don't need a password, Windows signs you in.
+Gefunden: {h}	Found: {h}
+Google braucht hier ein App-Passwort. Du legst es auf myaccount.google.com/apppasswords an, vorher muss die Bestätigung in zwei Schritten an sein.	Google needs an app password here. Create one at myaccount.google.com/apppasswords. 2-Step Verification has to be on first.
+Hier gehen sie hinaus	Your mail goes out here
+Hier kommen deine Mails an	Your mail arrives here
+Ich melde dich an.	Signing you in.
+Ich sehe nach, ob dein Postfach in deiner Firma liegt.	Checking whether your mailbox is at your company.
+Ich suche deinen Mailserver.	Looking for your mail server.
+In deiner Firma fand ich kein Postfach: {grund}	I found no mailbox at your company: {grund}
+Ist das dein Mailserver?	Is this your mail server?
+Ist das dein Postfach?	Is this your mailbox?
+Ja, den kenne ich	Yes, I know it
+Ja, öffnen	Yes, open it
+Jetzt das App-Passwort	Now the app password
+Jetzt dein Passwort	Now your password
+Mails und Kalender an einem Ort, schnell und ohne Werbung. Zuerst holen wir dein Postfach.	Mail and calendar in one place, fast and without ads. Let's get your mailbox first.
+Nein, zurück	No, go back
+Postfach einrichten	Set up mailbox
+Schreib deine ganze Mailadresse, etwa name@firma.example.	Enter your full email address, such as name@firma.example.
+Selbst eintragen	Enter it myself
+Server (leer lassen, dann suche ich ihn)	Server (leave empty and I'll find it)
+Server selbst eintragen	Enter server myself
+Wie heißt deine Mailadresse?	What's your email address?
+Willkommen bei DeskPulse	Welcome to DeskPulse
+Windows hat dieses Postfach noch von früher gespeichert. Richtest du ein anderes ein, vergisst Windows es.	Windows still has this mailbox from before. If you set up another one, Windows forgets it.
+Yahoo braucht hier ein App-Passwort. Du legst es in den Einstellungen deines Kontos unter Sicherheit an.	Yahoo needs an app password here. Create one in your account settings under Security.
+Zu meinen Mails	Go to my mail
+{n} kenne ich.	I know {n}.
+Ein zweites oder geteiltes Postfach fügst du in den Einstellungen unter „Zugänge“ hinzu.	Add a second or shared mailbox in Settings under “Accounts”.
+Ändern kannst du das jederzeit in den Einstellungen.	You can change this any time in Settings.
+Anderes Postfach einrichten	Set up another mailbox
