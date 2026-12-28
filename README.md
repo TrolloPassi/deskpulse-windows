@@ -100,7 +100,7 @@ Get-FileHash .\DeskPulse.exe
 
 Every release is scanned automatically. Click the tile for the full report:
 
-<a href="https://www.virustotal.com/gui/file/de345677152ec895385b7acdbac4dd5736940156cedefccdd6bc0424f7049439"><img src="docs/bilder/virustotal.svg" width="360" alt="VirusTotal"></a>
+<a href="https://www.virustotal.com/gui/file/2c0bc19c6d3532a40f42be4c8ba41f31061ae4f3d727e9ad161e32a66dbf702e"><img src="docs/bilder/virustotal.svg" width="360" alt="VirusTotal"></a>
 
 
 Just want to look around? `.\DeskPulse.exe --demo` uses made-up data and never touches the network.
