@@ -1,17 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 - **A new first start.** DeskPulse welcomes you and gets your mailbox: on its own if your company uses Exchange, otherwise with your email address and password. You can also look around with made-up mail first
 - **Gmail, iCloud, GMX, WEB.DE and any other mailbox with IMAP and SMTP.** Later you find it under "Settings", "Accounts", "Mail server". Gmail and iCloud need an app password, GMX and WEB.DE only after you allow IMAP in the mailbox settings in the browser
-- **Outlook.com and Microsoft 365.** Enter your address and sign in with Microsoft in the browser. Mail, calendar, contacts, tasks, inbox rules and automatic replies all work. At some companies IT has to allow DeskPulse first
 - **DeskPulse finds the mail server by itself,** also for your own domain. If the entry points to a server under a different domain, it asks before your password goes there
 - Send a problem report straight from the app. You see all of it first, and it is not made public
 - The newest mails and the ones next to the open mail are loaded ahead, so they open at once
 - New mail shows up right away if the server supports it (IDLE)
 - The connection is always encrypted, and DeskPulse refuses servers whose certificate Windows doesn't trust
 
-Known limits over IMAP: mail only, no calendar or contacts yet, and no sending later. With Microsoft: no shared mailboxes and no meeting rooms yet, and new mail can take up to 20 seconds to show up.
+Known limits over IMAP: mail only, no calendar or contacts yet, and no sending later. Outlook.com and Microsoft 365 do not work yet, sign-in with Microsoft and Google comes in a later version.
 
 ## 1.2.2
 

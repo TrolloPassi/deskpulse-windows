@@ -6,7 +6,6 @@ DeskPulse is a hobby project. There is no DeskPulse account, and no DeskPulse se
 
 - **The servers you set up:** your mail and calendar server, Zammad, Proxmox, computers you open with Remote Desktop or SSH. In a Windows domain the app can find the mail server on its own.
 - **Your email provider, while you set up a mailbox.** To find the server, the app asks DNS and your provider's website about the part of your address after the @. It never sends the address itself, and it asks no other directory. If the entry points to a server under a different domain, you confirm it before your password goes there.
-- **Google or Microsoft, if you sign in in the browser.** They ask for your password on their own page, DeskPulse never sees it. The app gets a token, keeps it in Windows Credential Manager and sends it only to that provider. With Google it lets the app read and send your mail. With Microsoft it also covers your calendar, contacts, tasks, mailbox settings and the people you write to. All of it goes straight between this PC and the provider. You can withdraw access at any time in your Google or Microsoft account.
 - **Websites you add** to the website check, once a minute.
 - **GitHub, once a day,** to ask whether there is a new version. GitHub sees your IP address. Turn it off under "Settings", "General". The version from the Microsoft Store does not need this.
 - **Pictures in mails,** only after you choose to load them. The sender can then see that you opened the mail.

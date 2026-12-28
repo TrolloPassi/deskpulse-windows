@@ -5,7 +5,7 @@
 <h1 align="center">DeskPulse für Windows</h1>
 
 <p align="center">
-  <b>Der schnelle Ersatz für Outlook. Für Exchange und JMAP.</b><br>
+  <b>Der schnelle Ersatz für Outlook. Für Exchange, iCloud, Gmail, GMX und jedes Postfach mit IMAP.</b><br>
   Mails, Kalender, Räume, Kontakte und Aufgaben. Tickets, Server und Fernzugriff, wenn du sie willst.
 </p>
 
@@ -121,17 +121,19 @@ Zwei Einstellungen lassen sich für alle festlegen, etwa mit einer Gruppenrichtl
 | --- | --- | --- |
 | Exchange im eigenen Haus | EWS, Anmeldung über Windows | Exchange 2019 |
 | Ohne Exchange | JMAP, Aufgaben über CalDAV | Stalwart 1.3.2 |
+| iCloud, Gmail, GMX, WEB.DE und andere | IMAP und SMTP, nur Mails | Stalwart 1.3.2, Lesen mit iCloud und Gmail |
 | Tickets | Zammad | erfundener Server |
 | Server | Proxmox VE | erfundener Server |
 | Fernzugriff | RDP direkt in der App, SSH mit PuTTY oder dem Programm von Windows | |
 
-Microsoft 365, Gmail und reines IMAP gehen noch nicht, siehe [Kommt noch](#kommt-noch).
+Gib deine Mailadresse ein, DeskPulse findet den Server. Gmail und iCloud brauchen ein App-Passwort. Bei GMX und WEB.DE erlaubst du vorher IMAP in den Einstellungen des Postfachs im Browser.
+
+Microsoft 365 und Outlook.com gehen noch nicht, siehe [Kommt noch](#kommt-noch).
 
 ## Kommt noch
 
-- **Mehr Postfächer:** IMAP und SMTP, zum Beispiel iCloud, GMX, WEB.DE oder dein eigener Server
 - **Microsoft 365 und Outlook.com**
-- **Gmail und Google Kalender**
+- **Anmelden mit Google** statt App-Passwort, dazu Google Kalender
 
 Ohne Termin, das hier ist ein Hobby. Magst du helfen? Fang mit einer [leichten Aufgabe](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) an oder [teste etwas, das wir nicht können](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
 

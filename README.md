@@ -5,7 +5,7 @@
 <h1 align="center">DeskPulse for Windows</h1>
 
 <p align="center">
-  <b>A fast, native replacement for Outlook. For Exchange and JMAP.</b><br>
+  <b>A fast, native replacement for Outlook. For Exchange, iCloud, Gmail, GMX and any mailbox with IMAP.</b><br>
   Mail, calendar, rooms, contacts and tasks. Tickets, servers and remote access if you want them.
 </p>
 
@@ -123,17 +123,19 @@ Two settings can be fixed for everyone, for example with a group policy. They ar
 | --- | --- | --- |
 | Exchange on-premises | EWS, Windows sign-in | Exchange 2019 |
 | Without Exchange | JMAP, tasks via CalDAV | Stalwart 1.3.2 |
+| iCloud, Gmail, GMX, WEB.DE and others | IMAP and SMTP, mail only | Stalwart 1.3.2, reading with iCloud and Gmail |
 | Tickets | Zammad | mock server |
 | Servers | Proxmox VE | mock server |
 | Remote access | RDP inside the app, SSH with PuTTY or the program built into Windows | |
 
-Microsoft 365, Gmail and plain IMAP do not work yet, see [Coming soon](#coming-soon).
+Enter your email address and DeskPulse finds the server. Gmail and iCloud need an app password. For GMX and WEB.DE, first allow IMAP in the mailbox settings in the browser.
+
+Microsoft 365 and Outlook.com do not work yet, see [Coming soon](#coming-soon).
 
 ## Coming soon
 
-- **More mailboxes:** IMAP and SMTP, for example iCloud, GMX, WEB.DE or your own server
 - **Microsoft 365 and Outlook.com**
-- **Gmail and Google Calendar**
+- **Sign in with Google** instead of an app password, and Google Calendar
 
 No dates, this is a hobby project. Want to help? Start with a [good first issue](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or [test something we cannot](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
 
