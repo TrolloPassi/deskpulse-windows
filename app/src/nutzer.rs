@@ -209,9 +209,10 @@ pub fn starten(start: u64, schritte: usize, fenster: Entity<Fenster>, window: &m
             }
             let (dauer, was) = n.laengster;
             mess::zeile(format!(
-                "GUT {schritte} Schritte, {} Bilder | Speicher {anfang} {mitte} {} MB | längster Schritt {} ms: {was}",
+                "GUT {schritte} Schritte, {} Bilder | Speicher {anfang} {mitte} {} MB, Stapel {} KB | längster Schritt {} ms: {was}",
                 BILDER.load(Relaxed),
                 system::speicher(),
+                system::stapel(),
                 dauer.as_millis()
             ));
             std::process::exit(0);

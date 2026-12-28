@@ -407,6 +407,29 @@ pub fn textgroesse() -> u32 {
     if r.is_ok() { wert.clamp(100, 175) } else { 100 }
 }
 
+/// So viel vom Stapel hat dieser Faden bisher höchstens gebraucht, in KB. Was einmal belegt war, bleibt es.
+pub fn stapel() -> usize {
+    use windows::Win32::System::{
+        Memory::{MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_GUARD, VirtualQuery},
+        Threading::GetCurrentThreadStackLimits,
+    };
+    let (mut unten, mut oben) = (0, 0);
+    // SAFETY: Beide schreiben nur in die eigenen Variablen.
+    unsafe { GetCurrentThreadStackLimits(&mut unten, &mut oben) };
+    let mut ab = unten;
+    while ab < oben {
+        let mut m = MEMORY_BASIC_INFORMATION::default();
+        if unsafe { VirtualQuery(Some(ab as *const _), &mut m, size_of_val(&m)) } == 0 {
+            return 0;
+        }
+        if m.State == MEM_COMMIT && !m.Protect.contains(PAGE_GUARD) {
+            break;
+        }
+        ab = m.BaseAddress as usize + m.RegionSize;
+    }
+    (oben - ab) / 1024
+}
+
 /// Wie viel Speicher die App gerade für sich hat, in MB.
 pub fn speicher() -> usize {
     let mut m = PROCESS_MEMORY_COUNTERS_EX::default();

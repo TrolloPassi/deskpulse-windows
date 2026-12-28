@@ -777,8 +777,8 @@ fn der_rest(jmap: bool) {
         ("Mit Anhang", format!("betreff:\"Datei {m}\" mit:anhang"), 1),
         ("Von jemandem", format!("von:Jana {m}"), 2),
         ("Heute", format!("betreff:\"Frage {m}\" ab:{0} bis:{0}", kurz(tag)), 1),
-        // Einen Tag mehr fragt die App selbst ab, den siebt die Liste.
-        ("Vor heute nichts", format!("Frage {m} bis:{}", kurz(tag + -2)), 0),
+        // Einen Tag mehr fragt die App selbst ab, den siebt die Liste. Kurz nach Mitternacht ist dort noch gestern.
+        ("Vor heute nichts", format!("Frage {m} bis:{}", kurz(tag + -3)), 0),
     ] {
         b.schritt(
             name,

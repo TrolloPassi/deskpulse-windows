@@ -55,6 +55,9 @@ fn main() {
     println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
     // Der Prozessor merkt sich Rücksprünge selbst (CET). Wer sie im Speicher verbiegt, beendet nur die App.
     println!("cargo:rustc-link-arg-bins=/CETCOMPAT");
+    // Windows gibt dem ersten Faden sonst 1 MB. GPUI zeichnet tief verschachtelt, und Virenscanner legen sich mit in den
+    // Stapel. Zed nimmt darum auch 8 MB. Belegt wird nur, was wirklich gebraucht wird.
+    println!("cargo:rustc-link-arg-bins=/STACK:8388608");
     let datei = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("../design/tokens.json");
     println!("cargo:rerun-if-changed={}", datei.display());
     println!("cargo:rerun-if-changed=build.rs");

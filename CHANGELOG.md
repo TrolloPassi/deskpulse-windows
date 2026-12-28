@@ -13,6 +13,7 @@ Only fixes, most of them for large companies.
 - Opening a meeting with hundreds of guests no longer blocks everything else
 - Asks the server far less often while nobody is looking
 - Company IT can switch offline mail and the update check on or off for everyone, see the README
+- More room for deeply nested windows, so security software that hooks into the app is less likely to crash it
 - Goes easy on busy mail servers and waits when Exchange asks for it
 - Works in companies with thousands of rooms and very large address books
 - A draft you changed on another device no longer shows its old text
