@@ -127,6 +127,12 @@ impl Fern {
         self.wortfrage.take().is_some() || self.vorn.take().is_some()
     }
 
+    /// Trennt alles, auch ohne dass jemand die Reiter sieht.
+    pub(super) fn alle_zu(&mut self) {
+        self.sitzungen.clear();
+        (self.vorn, self.wortfrage) = (None, None);
+    }
+
     pub(super) fn verstecken(&self) {
         for b in self.sitzungen.iter().filter_map(|o| o.bild.as_ref()) {
             b.zeigen(false);

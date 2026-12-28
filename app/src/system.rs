@@ -1,6 +1,7 @@
 //! Was GPUI von Windows nicht liefert, direkt über die Windows-API.
 
-use deskpulse_kern::{einstellungen::Einstellungen, t};
+use deskpulse_kern::{ablage::laden, einstellungen::Einstellungen, fern::Rechner, systeme::Seite, t};
+use deskpulse_konto::tresor::{self, Dienst};
 use futures::channel::mpsc::UnboundedSender;
 use gpui_kit::Window;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -390,6 +391,19 @@ pub fn lokal(w: &Einstellungen) -> bool {
         r.is_ok() && !text.starts_with(&"WinNT\0".encode_utf16().collect::<Vec<_>>())
     });
     vorgabe(Vorgabe::Lokal).or(w.lokal).unwrap_or(!*SERVER)
+}
+
+/// Wer Tickets oder Systeme schon eingerichtet hat, behält sie, auch wenn er nie etwas dazu eingestellt hat.
+pub fn bereiche_behalten(w: &mut Einstellungen) {
+    let zugang = |d| !tresor::alle(d).is_empty();
+    let rechner = || ordner().is_some_and(|o| !laden::<Vec<Rechner>>(&o.join("fern.json")).is_empty());
+    let seiten = || ordner().is_some_and(|o| !laden::<Vec<Seite>>(&o.join("seiten.json")).is_empty());
+    if w.tickets.is_none() && zugang(Dienst::Zammad) {
+        w.tickets = Some(true);
+    }
+    if w.systeme.is_none() && (zugang(Dienst::Proxmox) || rechner() || seiten()) {
+        w.systeme = Some(true);
+    }
 }
 
 /// Ob Windows selbst auf Deutsch ist, egal aus welchem Land.

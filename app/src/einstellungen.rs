@@ -15,7 +15,8 @@ use crate::{
 };
 use deskpulse_kern::{
     einstellungen::{
-        Aussehen as Farben, Einstellungen, POSTFAECHER, VORLAUF, WOERTER, adresse_ordnen, mailadresse, naechste_groesse,
+        Aussehen as Farben, Einstellungen, POSTFAECHER, SYSTEME, TICKETS, VORLAUF, WOERTER, adresse_ordnen, mailadresse,
+        naechste_groesse,
     },
     mail::{Lesen, Sortierung},
     protokoll::bericht,
@@ -1425,9 +1426,51 @@ impl EinstellungsSeite {
             .into_any_element()
     }
 
+    /// Was außer Mails und Kalender in der Leiste steht. Aus heißt auch: keine Verbindung dorthin.
+    fn bereiche(&self, s: Stil, cx: &mut Context<Self>) -> AnyElement {
+        let w = &self.wahl;
+        karte("bereiche-wahl", t!("Mehr als Mails und Kalender"), cx)
+            .child(satz(
+                "bereiche-text",
+                t!("Schalte dazu, was du brauchst. Es steht dann links in der Leiste."),
+                SCHRIFT_BODY,
+                s.soft,
+            ))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        haken("bereich-tickets", "Tickets", t!("Mit Zammad"), w.zeigt(TICKETS), s)
+                            .on_click(cx.listener(|this, _, _, cx| this.bereich_schalten(TICKETS, cx))),
+                    )
+                    .child(
+                        haken(
+                            "bereich-systeme",
+                            t!("Systeme"),
+                            t!("Server mit Proxmox, Fernzugriff und Webseiten"),
+                            w.zeigt(SYSTEME),
+                            s,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.bereich_schalten(SYSTEME, cx))),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn bereich_schalten(&mut self, bereich: usize, cx: &mut Context<Self>) {
+        let an = Some(!self.wahl.zeigt(bereich));
+        // Die Karte dazu verschwindet, ein halb ausgefülltes Formular darin auch.
+        let k = if bereich == TICKETS { 1 } else { 2 };
+        self.karten[k].formular = None;
+        self.aendern(|w| if bereich == TICKETS { w.tickets = an } else { w.systeme = an }, cx);
+    }
+
     fn start(&self, s: Stil, cx: &mut Context<Self>) -> AnyElement {
         let w = &self.wahl;
-        let bereiche = [(0, "Start"), (1, t!("Mails")), (2, t!("Kalender")), (3, "Tickets"), (4, t!("Systeme"))];
+        let mut bereiche =
+            vec![(0, "Start"), (1, t!("Mails")), (2, t!("Kalender")), (TICKETS, "Tickets"), (SYSTEME, t!("Systeme"))];
+        bereiche.retain(|(b, _)| w.zeigt(*b));
         let (_, bereich) = w.beginn(false, false, None);
         karte("starten", t!("Beim Start"), cx)
             .child(self.auswahl("bereich-wahl", t!("Zuerst öffnen"), bereich, &bereiche, |e, x| e.startbereich = Some(x), s, cx))
@@ -1589,7 +1632,10 @@ impl Render for EinstellungsSeite {
         let (links, rechts) = match self.reiter {
             Reiter::Zugaenge => (
                 spalte().child(self.postfach(s, window, cx)).child(self.zugang(0, s, window, cx)),
-                spalte().child(self.zugang(1, s, window, cx)).child(self.zugang(2, s, window, cx)),
+                spalte()
+                    .child(self.bereiche(s, cx))
+                    .when(self.wahl.zeigt(TICKETS), |d| d.child(self.zugang(1, s, window, cx)))
+                    .when(self.wahl.zeigt(SYSTEME), |d| d.child(self.zugang(2, s, window, cx))),
             ),
             Reiter::Mails => (
                 spalte().child(self.mails(s, window, cx)).child(self.abwesend.clone()),

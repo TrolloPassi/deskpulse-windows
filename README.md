@@ -5,8 +5,8 @@
 <h1 align="center">DeskPulse for Windows</h1>
 
 <p align="center">
-  <b>A fast, native Outlook alternative for people who also look after IT.</b><br>
-  Mail, calendar, rooms, tickets, servers and remote access in one window. With or without Exchange.
+  <b>A fast, native replacement for Outlook. For Exchange and JMAP.</b><br>
+  Mail, calendar, rooms, contacts and tasks. Tickets, servers and remote access if you want them.
 </p>
 
 <p align="center">
@@ -14,6 +14,10 @@
   <a href="#download"><img src="docs/bilder/schild-windows.png" width="122" alt="Windows 10 | 11"></a>
   <a href="LICENSE"><img src="docs/bilder/schild-lizenz.png" width="122" alt="GPL-3.0"></a>
   <a href="https://github.com/zed-industries/zed/tree/main/crates/gpui"><img src="docs/bilder/schild-rust.png" width="91" alt="Rust, GPUI"></a>
+</p>
+
+<p align="center">
+  <a href="https://apps.microsoft.com/detail/9NNN2TL64PRM"><img src="docs/bilder/store.png" width="360" alt="Get DeskPulse Central in the Microsoft Store"></a>
 </p>
 
 <p align="center">
@@ -34,7 +38,7 @@ Try it without an account: `DeskPulse.exe --demo` shows everything with made-up 
 
 | | |
 | --- | --- |
-| **Mail** | Folders, conversations, search, rules, categories, flags, shared mailboxes, out of office |
+| **Mail** | Folders, conversations, search, rules, categories, flags, shared mailboxes (also those with their own user and password), out of office |
 | **Writing** | Send later, undo send, text snippets, signatures, spell check on your PC, a reminder when the attachment is missing |
 | **Calendar** | Recurring events, invitations, colleagues' calendars, find a time that suits everyone |
 | **Rooms** | See which rooms are free and book a gap with one click |
@@ -45,6 +49,8 @@ Try it without an account: `DeskPulse.exe --demo` shows everything with made-up 
 | **Websites** | Checks every minute whether your sites respond and warns before a certificate expires |
 | **Fast** | No browser as its foundation. The window opened in 0.14 seconds when measured on a current PC |
 | **Private** | No ads, no analytics. Remote images stay off until you load them. Once a day DeskPulse asks GitHub for a new version, which you can turn off. [Privacy](PRIVACY.md) |
+
+At first you only see mail and calendar. Turn on tickets and systems (servers, remote access, websites) under "Settings", "Accounts".
 
 English and German. Light, dark and high contrast. Everything works from the keyboard.
 
@@ -78,6 +84,10 @@ English and German. Light, dark and high contrast. Everything works from the key
 All data in the screenshots is made up.
 
 ## Download
+
+**From the [Microsoft Store](https://apps.microsoft.com/detail/9NNN2TL64PRM):** the app is called "DeskPulse Central" there. Windows keeps it up to date and shows no warning. New versions arrive a few days later than here.
+
+**As a single file:**
 
 1. Get **[DeskPulse.exe](../../releases/latest/download/DeskPulse.exe)** and run it. There is no installer.
 2. Windows warns on first start because the file is not signed. Choose "More info", then "Run anyway".

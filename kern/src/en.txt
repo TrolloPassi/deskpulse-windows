@@ -182,6 +182,10 @@ Ruhig	Calm
 Hoher Kontrast ist an. Dann gelten die Farben von Windows.	High contrast is on, so the Windows colors apply.
 Systeme	Systems
 Beim Start	At startup
+Mehr als Mails und Kalender	More than mail and calendar
+Schalte dazu, was du brauchst. Es steht dann links in der Leiste.	Turn on what you need. It then appears in the bar on the left.
+Mit Zammad	With Zammad
+Server mit Proxmox, Fernzugriff und Webseiten	Servers with Proxmox, remote access and websites
 Zuerst öffnen	Open first
 Zeigen	Show
 Echtes Postfach	Real mailbox

@@ -129,6 +129,8 @@ struct Schalter {
     testserver: bool,
     /// Und zwar über JMAP, also ohne Exchange.
     jmap: bool,
+    /// Nur die Bereiche, die ab Werk an sind. Mit fester Größe sind sonst alle da.
+    schlank: bool,
     /// Erzwingt die Demo, egal was eingestellt ist.
     demo: bool,
     /// Zeigt Hinweise von Windows auch mit `--echt-probe`.
@@ -187,6 +189,7 @@ impl Schalter {
                 "--testserver-jmap" => (s.echt, s.erfunden, s.testserver, s.jmap) = (true, true, true, true),
                 system::NACH => s.nach = wert().parse().ok(),
                 "--demo" => s.demo = true,
+                "--schlank" => s.schlank = true,
                 "--hinweise" => s.hinweise = true,
                 "--neue-fassung" => s.fassung = Some(wert()),
                 "--ruhig" => s.ruhig = true,
@@ -402,8 +405,8 @@ impl Fenster {
             }
         });
         let netz = schalter.echt && !schalter.erfunden;
-        let tickets = cx.new(|cx| TicketSeite::neu(netz, window, cx));
-        let systeme = cx.new(|cx| SystemSeite::neu(netz, window, cx));
+        let tickets = cx.new(|cx| TicketSeite::neu(netz, wahl.zeigt(wahl::TICKETS), window, cx));
+        let systeme = cx.new(|cx| SystemSeite::neu(netz, wahl.zeigt(wahl::SYSTEME), window, cx));
         let datei = schalter.einstellungsdatei();
         if let Some(d) = datei.as_ref().filter(|_| netz) {
             start.update(cx, |s, _| s.spaeter_in(d.with_file_name("spaeter.json")));
@@ -1092,6 +1095,10 @@ impl Fenster {
         let (rechtschreibung, woerter) = (w.rechtschreibung, w.woerter.clone());
         let (kompakt, lesen, weiter, anhang) = (w.kompakt, w.lesen, w.weiter, w.anhang_pruefen);
         let (unterhaltungen, lokal) = (w.unterhaltungen, system::lokal(w));
+        let (tickets, systeme) = (w.zeigt(wahl::TICKETS), w.zeigt(wahl::SYSTEME));
+        self.tickets.update(cx, |t, cx| t.schalten(tickets, cx));
+        self.systeme.update(cx, |s, cx| s.schalten(systeme, cx));
+        self.start.update(cx, |s, cx| s.systeme_zeigen(systeme, cx));
         self.mail.update(cx, |m, cx| {
             m.signatur = signatur;
             m.bausteine = bausteine;
@@ -1178,7 +1185,11 @@ impl Fenster {
     /// Kürzel gelten im ganzen Fenster, auch wenn gerade nichts den Fokus hat. Hingen sie an
     /// einem Element, wären sie tot, sobald der angeklickte Knopf verschwindet.
     fn kuerzel(window: &Window, cx: &mut Context<Self>) {
-        Self::kurz(window, cx, |this, b: &Bereich, window, cx| this.wechseln(b.0, window, cx));
+        Self::kurz(window, cx, |this, b: &Bereich, window, cx| {
+            if this.in_der_leiste(b.0, cx) {
+                this.wechseln(b.0, window, cx);
+            }
+        });
         Self::kurz(window, cx, |this, _: &Suchen, window, cx| {
             if this.bereich == 3 {
                 return this.tickets.update(cx, |t, cx| t.suchen(window, cx));
@@ -1291,6 +1302,11 @@ impl Fenster {
         cx.notify();
     }
 
+    /// Tickets und Systeme nur, wenn sie an sind. Wo man gerade ist, das steht immer da.
+    fn in_der_leiste(&self, i: usize, cx: &App) -> bool {
+        i == self.bereich || self.einstellungen.read(cx).wahl.zeigt(i)
+    }
+
     fn seitenleiste(&self, schmal: bool, s: Stil, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .id("bereiche")
@@ -1305,7 +1321,7 @@ impl Fenster {
             .px(px(if schmal { 8. } else { 6. }))
             .pt(px(20.))
             .overflow_y_scroll()
-            .children(BEREICHE.iter().enumerate().map(|(i, (zeichen, name))| {
+            .children(BEREICHE.iter().enumerate().filter(|(i, _)| self.in_der_leiste(*i, cx)).map(|(i, (zeichen, name))| {
                 let an = self.bereich == i;
                 let farbe = if an && s.kontrast { s.on_solid } else { s.ink };
                 Button::new(("bereich", i))
@@ -1686,6 +1702,11 @@ fn main() {
     }
     let mut wahl = schalter.einstellungsdatei().map_or_else(Einstellungen::default, |d| Einstellungen::laden(&d));
     deskpulse_kern::sprache::englisch_setzen(schalter.sprache.unwrap_or(wahl.sprache).englisch(system::deutsch()));
+    if schalter.einstellungsdatei().is_none() && !schalter.schlank {
+        (wahl.tickets, wahl.systeme) = (Some(true), Some(true));
+    } else if (schalter.echt || wahl.echt) && !schalter.demo && !schalter.erfunden {
+        system::bereiche_behalten(&mut wahl);
+    }
     let (echt, bereich) = wahl.beginn(schalter.echt, schalter.demo, schalter.bereich);
     schalter.echt = echt;
     if schalter.lager.is_some() && schalter.erfunden {

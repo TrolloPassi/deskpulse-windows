@@ -32,9 +32,7 @@ impl Webseiten {
     pub fn neu(echt: bool, melden: mpsc::UnboundedSender<Post>) -> Self {
         let liste = if echt { datei().map_or(vec![], |d| ablage::laden(&d)) } else { proxmox_probe::seiten() };
         let draht = draht::seiten_starten(echt, melden);
-        let w = Self { echt, liste, stand: HashMap::new(), draht, formular: None, fragt: None, fehler: None };
-        w.pruefen();
-        w
+        Self { echt, liste, stand: HashMap::new(), draht, formular: None, fragt: None, fehler: None }
     }
 
     pub fn pruefen(&self) {

@@ -99,6 +99,8 @@ pub struct TicketSeite {
     pub fokus: FocusHandle,
     /// Ohne ist alles erfunden und nichts geht ins Netz.
     echt: bool,
+    /// Aus heißt: nicht in der Leiste und keine Verbindung.
+    an: bool,
     fenster: AnyWindowHandle,
     draht: Draht,
     stand: Stand,
@@ -186,7 +188,7 @@ fn rest_ab(alt: &[u64], neu: &[u64], frisch: usize) -> usize {
 }
 
 impl TicketSeite {
-    pub fn neu(echt: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn neu(echt: bool, an: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let suche = cx.new(|cx| {
             let mut s = InputState::new(window, cx).placeholder(t!("Nummer, Kunde oder Wort"));
             s.set_accessibility(InputAccessibility::new(Some(Role::SearchInput)).with_label(Some(t!("Tickets suchen").into())));
@@ -210,13 +212,14 @@ impl TicketSeite {
             }
         });
         let fenster = window.window_handle();
-        let (draht, hoeren) = Self::leitung(echt, fenster, cx);
+        let (draht, hoeren) = Self::leitung(echt, an, fenster, cx);
         Self {
             fokus: cx.focus_handle().tab_stop(true),
             echt,
+            an,
             fenster,
             draht,
-            stand: Stand::Verbindet,
+            stand: if an { Stand::Verbindet } else { Stand::Ohne },
             tisch: Tisch::default(),
             zahlen: Zahlen { uebersichten: vec![], glocken: vec![], meine: 0 },
             seite: None,
@@ -259,9 +262,11 @@ impl TicketSeite {
         }
     }
 
-    fn leitung(echt: bool, fenster: AnyWindowHandle, cx: &mut Context<Self>) -> (Draht, Task<()>) {
+    fn leitung(echt: bool, an: bool, fenster: AnyWindowHandle, cx: &mut Context<Self>) -> (Draht, Task<()>) {
         let (draht, mut post) = Draht::neu(echt);
-        draht.holen(Auftrag::Verbinden);
+        if an {
+            draht.holen(Auftrag::Verbinden);
+        }
         let hoeren = cx.spawn(async move |this, cx| {
             while let Some(n) = post.next().await {
                 let da = fenster.update(cx, |_, window, cx| this.update(cx, |this, cx| this.nachricht(n, window, cx)));
@@ -275,12 +280,23 @@ impl TicketSeite {
 
     /// Die Zugänge haben sich geändert: neu aus dem Tresor lesen und verbinden.
     pub fn verbinden(&mut self, cx: &mut Context<Self>) {
-        if !self.echt {
-            return;
+        if self.echt && self.an {
+            self.neu_verbinden(cx);
         }
+    }
+
+    /// Ausgeschaltet fragt die Seite nichts im Netz. Angefangenes bleibt.
+    pub fn schalten(&mut self, an: bool, cx: &mut Context<Self>) {
+        if self.an != an {
+            self.an = an;
+            self.neu_verbinden(cx);
+        }
+    }
+
+    fn neu_verbinden(&mut self, cx: &mut Context<Self>) {
         // Eine laufende Anfrage gehört noch zum alten Zugang. Ihre Antwort hört niemand mehr.
-        (self.draht, self._hoeren) = Self::leitung(true, self.fenster, cx);
-        self.stand = Stand::Verbindet;
+        (self.draht, self._hoeren) = Self::leitung(self.echt, self.an, self.fenster, cx);
+        self.stand = if self.an { Stand::Verbindet } else { Stand::Ohne };
         self.unterbrochen();
         cx.notify();
     }

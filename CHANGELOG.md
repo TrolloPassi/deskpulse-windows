@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.2.2
 
+- **Just mail and calendar if that's all you need.** Tickets and Systems (servers, remote access, websites) are now off at first. Turn them on under "Settings", "Accounts". If you have already set them up, they stay on. While they are off, DeskPulse doesn't connect to them
 - **Mailboxes with their own user.** If a shared mailbox needs a different user name and password, Windows now asks for them, as it does with Outlook. The mailbox then works like any other: read, reply, search, new mail right away
 - If you like, Windows remembers the password, encrypted. A wrong one is only tried once, so the account doesn't get locked
 

@@ -5,8 +5,8 @@
 <h1 align="center">DeskPulse für Windows</h1>
 
 <p align="center">
-  <b>Eine schnelle Alternative zu Outlook für alle, die auch die IT betreuen.</b><br>
-  Mails, Kalender, Räume, Tickets, Server und Fernzugriff in einem Fenster. Mit Exchange und ohne.
+  <b>Der schnelle Ersatz für Outlook. Für Exchange und JMAP.</b><br>
+  Mails, Kalender, Räume, Kontakte und Aufgaben. Tickets, Server und Fernzugriff, wenn du sie willst.
 </p>
 
 <p align="center">
@@ -14,6 +14,10 @@
   <a href="#download"><img src="docs/bilder/schild-windows.png" width="122" alt="Windows 10 | 11"></a>
   <a href="LICENSE"><img src="docs/bilder/schild-lizenz-de.png" width="116" alt="GPL-3.0"></a>
   <a href="https://github.com/zed-industries/zed/tree/main/crates/gpui"><img src="docs/bilder/schild-rust.png" width="91" alt="Rust, GPUI"></a>
+</p>
+
+<p align="center">
+  <a href="https://apps.microsoft.com/detail/9NNN2TL64PRM"><img src="docs/bilder/store-de.png" width="360" alt="DeskPulse Central im Microsoft Store laden"></a>
 </p>
 
 <p align="center">
@@ -32,7 +36,7 @@
 
 | | |
 | --- | --- |
-| **Mails** | Ordner, Unterhaltungen, Suche, Regeln, Kategorien, Fahnen, geteilte Postfächer, Abwesenheit |
+| **Mails** | Ordner, Unterhaltungen, Suche, Regeln, Kategorien, Fahnen, geteilte Postfächer (auch mit eigenem Benutzer und Passwort), Abwesenheit |
 | **Schreiben** | Später senden, Senden zurückholen, Textbausteine, Signaturen, Rechtschreibung auf dem PC, Hinweis bei fehlendem Anhang |
 | **Kalender** | Serien, Einladungen, Kalender von Kollegen, „Da können alle“ |
 | **Räume** | Freie Räume sehen und mit einem Klick in die Lücke buchen |
@@ -43,6 +47,8 @@
 | **Webseiten** | Prüft jede Minute, ob deine Seiten antworten, und warnt, bevor ein Zertifikat abläuft |
 | **Schnell** | Kein Browser als Unterbau. Auf einem aktuellen PC war das Fenster beim Messen in 0,14 Sekunden da |
 | **Privat** | Keine Werbung, keine Statistik. Bilder aus dem Netz sind aus, bis du sie lädst. Einmal am Tag fragt DeskPulse bei GitHub nach einer neuen Fassung, das lässt sich abschalten. [Datenschutz (englisch)](PRIVACY.md) |
+
+Am Anfang siehst du nur Mails und Kalender. Tickets und Systeme (Server, Fernzugriff, Webseiten) schaltest du unter „Einstellungen“, „Zugänge“ dazu.
 
 Deutsch und Englisch. Hell, dunkel und hoher Kontrast. Alles geht mit der Tastatur.
 
@@ -76,6 +82,10 @@ Deutsch und Englisch. Hell, dunkel und hoher Kontrast. Alles geht mit der Tastat
 Alle Daten auf den Bildern sind erfunden.
 
 ## Download
+
+**Aus dem [Microsoft Store](https://apps.microsoft.com/detail/9NNN2TL64PRM):** Dort heißt die App „DeskPulse Central“. Windows hält sie aktuell und warnt nicht. Neue Fassungen kommen ein paar Tage später als hier.
+
+**Als einzelne Datei:**
 
 1. **[DeskPulse.exe](../../releases/latest/download/DeskPulse.exe)** laden und starten. Eine Installation gibt es nicht.
 2. Windows warnt beim ersten Start, weil die Datei nicht signiert ist. „Weitere Informationen“, dann „Trotzdem ausführen“.

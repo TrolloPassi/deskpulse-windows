@@ -94,6 +94,8 @@ pub struct SystemSeite {
     pub fokus: FocusHandle,
     /// Ohne ist alles erfunden und nichts geht ins Netz.
     echt: bool,
+    /// Aus heißt: nicht in der Leiste und keine Verbindung.
+    an: bool,
     reiter: Reiter,
     /// Zählt bei jedem Verbinden hoch. Post von früher zählt dann nicht mehr.
     runde: u64,
@@ -157,7 +159,7 @@ impl SystemSeite {
         }
     }
 
-    pub fn neu(echt: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn neu(echt: bool, an: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let (melden, mut post) = mpsc::unbounded();
         let hoeren = cx.spawn(async move |this, cx| {
             while let Some(p) = post.next().await {
@@ -196,6 +198,7 @@ impl SystemSeite {
         let mut this = Self {
             fokus: cx.focus_handle().tab_stop(true),
             echt,
+            an,
             reiter: Reiter::Server,
             runde: 0,
             verbindungen: vec![],
@@ -226,8 +229,25 @@ impl SystemSeite {
             _hoeren: hoeren,
             _takt: takt,
         };
-        this.verbinden(cx);
+        if an {
+            this.webseiten.pruefen();
+            this.verbinden(cx);
+        }
         this
+    }
+
+    /// Ausgeschaltet fragt die Seite nichts im Netz, und offene Verbindungen zu anderen PCs enden.
+    pub fn schalten(&mut self, an: bool, cx: &mut Context<Self>) {
+        if self.an == an {
+            return;
+        }
+        self.an = an;
+        if an {
+            self.webseiten.pruefen();
+        } else {
+            self.fern.alle_zu();
+        }
+        self.verbinden(cx);
     }
 
     /// Die Zugänge haben sich geändert: neu aus dem Tresor lesen und verbinden.
@@ -239,7 +259,9 @@ impl SystemSeite {
         }
         // Erst jetzt: Post mit alter Runde wird verworfen, auch die vom laufenden Zurücksetzen.
         self.runde += 1;
-        let quellen: Vec<(String, Quelle)> = if self.echt {
+        let quellen: Vec<(String, Quelle)> = if !self.an {
+            vec![]
+        } else if self.echt {
             tresor::alle(Dienst::Proxmox).into_iter().map(|z| (z.adresse.clone(), Quelle::Echt(z))).collect()
         } else {
             vec![("nord.example".into(), Quelle::Demo)]
@@ -275,6 +297,9 @@ impl SystemSeite {
 
     /// Was gerade jemanden braucht, als kurze Sätze für die Startseite.
     pub fn probleme(&self) -> Vec<String> {
+        if !self.an {
+            return vec![];
+        }
         let mut aus: Vec<String> = vec![];
         for v in &self.verbindungen {
             match &v.vertrauen {
@@ -391,7 +416,7 @@ impl SystemSeite {
         if self.laeufe.values().any(|l| l.ausgang == Ausgang::Laeuft) {
             cx.notify();
         }
-        if sekunde.is_multiple_of(60) {
+        if self.an && sekunde.is_multiple_of(60) {
             self.webseiten.pruefen();
         }
         if !(sekunde.is_multiple_of(60) || sekunde.is_multiple_of(10) && self.gesehen) {

@@ -53,6 +53,10 @@ pub fn passende_groesse(wunsch: u32, breite: f32, hoehe: f32) -> u32 {
 /// Die Bereiche, mit denen die App beginnen kann. Die Einstellungen gehören nicht dazu.
 pub const STARTBEREICHE: usize = 5;
 
+/// Diese Bereiche sind ab Werk aus. Viele wollen nur Mails und Kalender.
+pub const TICKETS: usize = 3;
+pub const SYSTEME: usize = 4;
+
 /// Mehr geteilte Postfächer öffnet die App nicht, sonst wartet man beim Verbinden zu lange.
 pub const POSTFAECHER: usize = 20;
 
@@ -82,6 +86,9 @@ pub struct Einstellungen {
     pub ruhig: bool,
     /// Ohne Angabe beginnt die App mit echtem Postfach bei den Mails, sonst auf der Startseite.
     pub startbereich: Option<usize>,
+    /// Ohne Angabe sind sie aus, außer jemand hatte sie schon eingerichtet.
+    pub tickets: Option<bool>,
+    pub systeme: Option<bool>,
     /// Ohne Schalter das echte Postfach öffnen statt der Demo.
     pub echt: bool,
     pub signatur: String,
@@ -133,6 +140,8 @@ impl Default for Einstellungen {
             sprache: Sprache::Windows,
             ruhig: false,
             startbereich: None,
+            tickets: None,
+            systeme: None,
             echt: false,
             signatur: String::new(),
             signatur_neu: true,
@@ -177,6 +186,8 @@ impl Einstellungen {
             sprache: v["sprache"].as_str().and_then(Sprache::lesen).unwrap_or_default(),
             ruhig: ja("ruhig", s.ruhig),
             startbereich: v["startbereich"].as_u64().map(|n| n as usize).filter(|n| *n < STARTBEREICHE),
+            tickets: v["tickets"].as_bool(),
+            systeme: v["systeme"].as_bool(),
             echt: ja("echt", s.echt),
             signatur: v["signatur"].as_str().unwrap_or_default().into(),
             signatur_neu: ja("signatur_neu", s.signatur_neu),
@@ -220,10 +231,19 @@ impl Einstellungen {
         }
     }
 
+    /// Ob dieser Bereich in der Leiste steht.
+    pub fn zeigt(&self, bereich: usize) -> bool {
+        match bereich {
+            TICKETS => self.tickets == Some(true),
+            SYSTEME => self.systeme == Some(true),
+            _ => true,
+        }
+    }
+
     /// Womit die App beginnt: echtes Postfach oder Demo, und in welchem Bereich. Schalter gewinnen.
     pub fn beginn(&self, echt: bool, demo: bool, bereich: Option<usize>) -> (bool, usize) {
         let echt = !demo && (echt || self.echt);
-        (echt, bereich.or(self.startbereich).unwrap_or(usize::from(echt)))
+        (echt, bereich.or(self.startbereich.filter(|b| self.zeigt(*b))).unwrap_or(usize::from(echt)))
     }
 
     /// Eine fehlende oder kaputte Datei ist kein Fehler, dann gilt der Standard.
@@ -241,6 +261,8 @@ impl Einstellungen {
             "sprache": self.sprache.name(),
             "ruhig": self.ruhig,
             "startbereich": self.startbereich,
+            "tickets": self.tickets,
+            "systeme": self.systeme,
             "echt": self.echt,
             "signatur": self.signatur,
             "signatur_neu": self.signatur_neu,
@@ -310,6 +332,8 @@ mod tests {
             sprache: Sprache::Englisch,
             ruhig: true,
             startbereich: Some(2),
+            tickets: Some(true),
+            systeme: Some(false),
             echt: true,
             signatur: "Viele Grüße\n„Pascal“ 🌿".into(),
             signatur_neu: false,
@@ -377,6 +401,17 @@ mod tests {
         assert_eq!(e.beginn(true, false, None), (true, 1));
         assert_eq!(e.beginn(true, false, Some(0)), (true, 0));
         assert_eq!(e.beginn(true, true, None), (false, 0));
+    }
+
+    #[test]
+    fn nur_mails_und_kalender() {
+        let mut e = Einstellungen { echt: true, startbereich: Some(TICKETS), ..Default::default() };
+        assert_eq!([0, 1, 2, 3, 4, 5].map(|b| e.zeigt(b)), [true, true, true, false, false, true]);
+        assert_eq!(e.beginn(false, false, None), (true, 1), "ein ausgeschalteter Bereich geht nicht auf");
+        assert_eq!(e.beginn(false, false, Some(SYSTEME)), (true, SYSTEME), "der Schalter gewinnt");
+        e.tickets = Some(true);
+        assert_eq!(e.beginn(false, false, None), (true, TICKETS));
+        assert!(!e.zeigt(SYSTEME));
     }
 
     #[test]

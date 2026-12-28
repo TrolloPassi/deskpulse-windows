@@ -62,6 +62,8 @@ pub struct Start {
     tag: Tag,
     fragt: bool,
     neu_gestartet: bool,
+    /// Die Demo zeigt Webserver und Backup nur, wenn Systeme an sind.
+    systeme: bool,
     backup: Backup,
     knopf: FocusHandle,
     abbrechen: FocusHandle,
@@ -98,6 +100,7 @@ impl Start {
             tag: demo::arbeit(),
             fragt: false,
             neu_gestartet: false,
+            systeme: true,
             backup: Backup::Bereit,
             knopf: cx.focus_handle(),
             abbrechen: cx.focus_handle(),
@@ -108,6 +111,13 @@ impl Start {
             menue: None,
             fokus: cx.focus_handle(),
             aufgaben: cx.new(|cx| AufgabenKarte::neu(window, cx)),
+        }
+    }
+
+    pub fn systeme_zeigen(&mut self, an: bool, cx: &mut Context<Self>) {
+        if self.systeme != an {
+            self.systeme = an;
+            cx.notify();
         }
     }
 
@@ -514,6 +524,19 @@ impl Start {
         }))
     }
 
+    /// In der Demo, wenn dort weder Webserver noch Backup stehen.
+    fn demo_termine(&self, s: Stil, cx: &App) -> impl IntoElement {
+        karte("demo-termine", t!("Heute"), cx).children(self.tag.termine.iter().enumerate().map(|(i, x)| {
+            let zeit = format!("{} – {}", tag::uhrzeit(x.von), tag::uhrzeit(x.bis));
+            div()
+                .flex()
+                .justify_between()
+                .gap(px(ABSTAND_M))
+                .child(satz(("demo-termin", i), x.titel.clone(), SCHRIFT_BODY, s.ink))
+                .child(satz(("demo-zeit", i), zeit, SCHRIFT_BODY, s.soft))
+        }))
+    }
+
     fn server(&self, s: Stil, cx: &mut Context<Self>) -> AnyElement {
         if self.fragt {
             return karte("server-frage", t!("Neu starten?"), cx)
@@ -628,9 +651,11 @@ impl Render for Start {
                     .pb(px(ABSTAND_PAGE))
                     .children(echt.into_iter().flatten())
                     .when(demo, |d| {
-                        d.child(spalte().child(self.offen(s, cx)))
-                            .child(spalte().child(self.server(s, cx)))
-                            .child(spalte().child(self.sicherung(s, cx)))
+                        let d = d.child(spalte().child(self.offen(s, cx)));
+                        if !self.systeme {
+                            return d.child(spalte().child(self.demo_termine(s, cx)));
+                        }
+                        d.child(spalte().child(self.server(s, cx))).child(spalte().child(self.sicherung(s, cx)))
                     }),
             );
         div()
