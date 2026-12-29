@@ -1910,6 +1910,7 @@ fn postfach_mit_eigenem_benutzer() {
     let m = format!("{}", std::process::id());
     let mit = |art: &'static str| -> S {
         let fach = Fach {
+            gleiche: false,
             finden: Box::new(move |a| {
                 let z = testserver::zugang_wie_eingegeben("jana", art == "falsch").ok()?;
                 (art != "ohne" && a == an("jana")).then_some(z)

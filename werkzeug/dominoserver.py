@@ -55,6 +55,8 @@ STOERUNGEN = {
     "lesen_markiert": (False, "Eine Mail zu holen, macht sie gelesen"),
     "andere_spalten": (False, "Der Posteingang nennt seine Spalten anders"),
     "ohne_umlaut": (True, "Umlaute im JSON kommen kaputt an, wie beobachtet"),
+    "volltext": (False, "Das Postfach hat einen Volltextindex, beobachtet ist es ohne"),
+    "viele_leute": (0, "So viele erfundene Leute stehen zusätzlich im Adressbuch"),
     "zustellen": (1.0, "So viele Sekunden braucht eine Mail zum Empfänger, beobachtet sind etwa 3"),
 }
 
@@ -409,15 +411,64 @@ class Domino:
                 "preferred_username": wer, "email": adresse(wer), "names": [f"CN={ganz}/O=Firma", ganz, "*", "*/O=Firma"],
                 "mailServer": "CN=nachgestellt/O=Firma", "mailFile": f"mail/{wer}.nsf", "scope": "MAIL"}
 
+    def buch(self):
+        # angenommen: Die Felder heißen wie in jedem Domino-Verzeichnis.
+        leute = [{"FirstName": g.split()[0], "LastName": g.split()[1], "InternetAddress": adresse(n), "ShortName": [n], "Department": "Werft"}
+                 for n, g in LEUTE.items()]
+        leute += [{"FirstName": "Kim", "LastName": f"Muster{i:05}", "InternetAddress": adresse(f"kim{i}"), "ShortName": [f"kim{i}"]}
+                  for i in range(self.stoerung["viele_leute"])]
+        for p in leute:
+            g = f"{p['FirstName']} {p['LastName']}"
+            yield {"@meta": {"unid": hashlib.md5(g.encode()).hexdigest().upper()}, "Form": "Person", "FullName": [f"CN={g}/O=Firma", g]} | p
+
     def query(self, wer, a, was):
         buch = self.stoerung["adressbuch"]
         if a["dataSource"] != buch:
             raise Nein(403, "Nice try chap, ask before next time")
-        if not re.search(r"form\s*=\s*'person'", was.get("query", ""), re.I):
+        if a["action"] != "execute":
+            raise Nein(501, "Nur execute ist nachgestellt")
+        m = re.fullmatch(r"Form = 'Person'(?: and \((.+)\))?", was["query"])
+        if not m:
             raise Nein(400, "Nur Form = 'Person' ist nachgestellt")
-        # angenommen: Die Felder heißen wie in jedem Domino-Verzeichnis.
-        return [{"@meta": {"unid": hashlib.md5(n.encode()).hexdigest().upper()}, "Form": "Person", "FirstName": g.split()[0], "LastName": g.split()[1],
-                 "FullName": [f"CN={g}/O=Firma", g], "InternetAddress": adresse(n), "ShortName": [n]} for n, g in LEUTE.items()]
+        wege = []
+        for t in m[1].split(" or ") if m[1] else []:
+            # Vergleiche mit Variablen stehen so in HCLs Beschreibung von DQL.
+            w = re.fullmatch(r"\((\w+) >= \?(\w+) and \1 < \?(\w+)\)", t)
+            if not w or not {w[2], w[3]} <= set(was.get("variables", {})):
+                raise Nein(400, "Diese Abfrage ist nicht nachgestellt")
+            wege.append((w[1], was["variables"][w[2]], was["variables"][w[3]]))
+        # angenommen: Groß und klein ist beim Vergleichen nicht egal.
+        def trifft(p):
+            alle = lambda n: p.get(n) if isinstance(p.get(n), list) else [p.get(n, "")]
+            return not wege or any(ab <= x < bis for n, ab, bis in wege for x in alle(n))
+        ab = a.get("start", 0)
+        return [p for p in self.buch() if trifft(p)][ab:ab + a.get("count", 10 ** 9)]
+
+    def searchPIM(self, wer, a, was):
+        if was["type"] != "FT":
+            raise Nein(501, "DQL ist bei /search nicht nachgestellt")
+        if not self.stoerung["volltext"]:
+            # [beobachtet] FT schlägt ohne Index fehl. angenommen: mit 500 und einem Satz dazu.
+            raise Nein(500, "Database is not full-text indexed")
+        teile = []
+        for t in was["query"].split(" AND "):
+            w = re.fullmatch(r"""(?:\[(From|Subject)\] CONTAINS )?(?:"([^"]+)"|(\w+)(\*?))""", t)
+            if not w:
+                raise Nein(400, f"Diese Volltextsuche ist nicht nachgestellt: {t}")
+            muster = r"\b" + re.escape(w[2] or w[3]) + ("" if w[4] else r"\b")
+            teile.append((w[1], re.compile(muster, re.I)))
+
+        def passt_(m):
+            x = lesen(m.roh)
+            felder = {"From": str(x["from"] or ""), "Subject": str(x["subject"] or "")}
+            t = x.get_body(("plain", "html"))
+            felder[None] = " ".join([*felder.values(), t.get_content() if t else ""])
+            return all(r_.search(felder[n]) for n, r_ in teile)
+
+        ab = a.get("skip", was.get("skip", 0))
+        da = [m for m in reversed(self.fach(wer, a).da()) if passt_(m)]
+        # angenommen: Jeder Treffer sieht aus wie ein Dokument mit @meta. Bei [HCL] steht nur „object“. Auch der Papierkorb kommt mit [beobachtet].
+        return {"count": len(da), "result": [self.dokument(m) for m in da[ab:ab + was.get("count", 1000)]]}
 
     def getInbox(self, wer, a, _):
         # angenommen: Nach $70 lässt sich auch mit unread=true sortieren.

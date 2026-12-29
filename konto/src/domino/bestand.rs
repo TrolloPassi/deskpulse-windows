@@ -95,6 +95,8 @@ pub(super) struct Stand {
     pub ungelesen: Option<HashSet<String>>,
     pub gelernt: HashMap<String, Gelernt>,
     pub gelernt_neu: bool,
+    /// Wer in geladenen Mails vorkam: Adresse und Name. Daraus kommen Vorschläge, wenn das Adressbuch zu ist.
+    pub leute: HashMap<String, String>,
     /// Zählt eigene Änderungen, dazu die, auf deren Antwort noch jemand wartet.
     taten: u64,
     laufend: usize,

@@ -7,11 +7,13 @@
 
 mod ausweis;
 mod bestand;
+mod suchen;
 
 use crate::{
-    Ausgang, Brief, Eintrag, Erg, Fehler, Meldung, Ordner, Person, Raum, Server, Spanne, Stueck, Wache, Zweite, baum,
-    ews::{Horcht, wachen},
+    Ausgang, Brief, Eintrag, Erg, Fehler, Meldung, Ordner, Person, Raum, Server, Spanne, Stueck, Treffer, Wache, Zweite, baum,
+    ews::{GeteilteOrdner, Horcht, wachen},
     imap::{brief, name_und_anmeldung, schreiben},
+    mehrere::Mehrere,
     netz::{Adresse, Frage, Geheim, Leitung},
     ruhe,
     tresor::Zugang,
@@ -106,6 +108,17 @@ fn nie_endgueltig() -> Fehler {
     Fehler::Fehlt(t!("Die Domino REST API löscht nichts endgültig. Domino leert den Papierkorb nach einiger Zeit selbst.").into())
 }
 
+fn nicht_deins() -> Fehler {
+    Fehler::Fehlt(t!("Dieses Postfach ist auf dem Domino-Server nicht für dich freigegeben.").into())
+}
+
+/// Für Adressen im Netz: alles außer Buchstaben und Ziffern als `%xx`.
+fn maskiert(s: &str) -> String {
+    let je =
+        |b: u8| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") };
+    s.bytes().map(je).collect()
+}
+
 /// Was der Server nicht wollte, in Worten.
 fn grund(status: u32, ziel: &str, inhalt: &[u8]) -> Fehler {
     let v: Option<Value> = serde_json::from_slice(inhalt).ok();
@@ -151,6 +164,12 @@ fn mime(roh: Vec<u8>) -> Erg<Vec<u8>> {
 /// Was sich alle Leitungen zum selben Postfach teilen.
 struct Gemeinsam {
     schluessel: Option<Arc<Schluessel>>,
+    /// Die Adresse eines geteilten Postfachs. Ohne ist es das eigene.
+    postfach: Option<String>,
+    /// So heißt der Zugang zum Adressbuch. Leer heißt: keins.
+    buch_name: String,
+    buch: Mutex<suchen::Buch>,
+    volltext: Mutex<suchen::Volltext>,
     stand: Mutex<Stand>,
     /// Wer gerade eine Liste holt. Zwei zugleich nützten niemandem.
     holt: Mutex<()>,
@@ -184,6 +203,8 @@ impl Drop for Laeuft<'_> {
 
 pub struct Domino {
     leitung: Box<dyn Leitung>,
+    /// Eine eigene, denn das Adressbuch braucht ein anderes Recht.
+    buch: Option<Box<dyn Leitung>>,
     g: Arc<Gemeinsam>,
     zone: Zone,
     ich: Ich,
@@ -191,13 +212,16 @@ pub struct Domino {
     haupt: bool,
     /// Die letzte Antwort hieß „zu viel“ oder „gerade nicht“.
     gebremst: bool,
+    /// Es kam überhaupt eine Antwort.
+    beantwortet: bool,
 }
 
 pub fn anmelden(z: &Zugang, zone: Zone) -> Erg<(Domino, Ich)> {
-    let host = z.adresse.strip_prefix(DOMINO).unwrap_or(&z.adresse);
+    let ganz = z.adresse.strip_prefix(DOMINO).unwrap_or(&z.adresse);
+    let (host, dazu) = ganz.split_once('?').unwrap_or((ganz, ""));
     let ziel = Adresse::lesen(&format!("https://{}", host.trim_end_matches('/')))?;
     let (name, login) = name_und_anmeldung(&z.name);
-    let (mut d, mut ich) = anmelden_bei(ziel, login, &z.geheim, zone, true)?;
+    let (mut d, mut ich) = anmelden_bei(ziel, login, &z.geheim, &suchen::buch_aus(dazu), zone, true)?;
     if !name.is_empty() && name != login {
         ich.name = name.into();
         d.ich = ich.clone();
@@ -205,20 +229,34 @@ pub fn anmelden(z: &Zugang, zone: Zone) -> Erg<(Domino, Ich)> {
     Ok((d, ich))
 }
 
-/// `weiter`: Mit dem, was eine frühere Verbindung schon weiß.
-pub(crate) fn anmelden_bei(ziel: Adresse, name: &str, geheim: &Geheim, zone: Zone, weiter: bool) -> Erg<(Domino, Ich)> {
-    let neu = Schluessel::neu(ziel, name, geheim);
+/// Was andere Leitungen zu diesem Postfach schon wissen, oder etwas Neues.
+fn gemeinsam(schluessel: Arc<Schluessel>, postfach: Option<String>, buch: &str, weiter: bool) -> Arc<Gemeinsam> {
     let mut offen = auf(&OFFEN);
     offen.retain(|w| w.strong_count() > 0);
-    let da = offen.iter().filter_map(Weak::upgrade).find(|g| weiter && g.schluessel.as_ref().is_some_and(|s| s.gleich(&neu)));
-    let g = da.unwrap_or_else(|| {
-        let g = Arc::new(Gemeinsam::neu(Some(Arc::new(neu))));
-        if weiter {
-            offen.push(Arc::downgrade(&g));
-        }
-        g
-    });
-    drop(offen);
+    let gleich = |g: &Arc<Gemeinsam>| {
+        g.postfach == postfach && g.buch_name == buch && g.schluessel.as_ref().is_some_and(|s| s.gleich(&schluessel))
+    };
+    if let Some(g) = offen.iter().filter_map(Weak::upgrade).find(|g| weiter && gleich(g)) {
+        return g;
+    }
+    let g = Arc::new(Gemeinsam { postfach, buch_name: buch.into(), ..Gemeinsam::neu(Some(schluessel)) });
+    if weiter {
+        offen.push(Arc::downgrade(&g));
+    }
+    g
+}
+
+/// `weiter`: Mit dem, was eine frühere Verbindung schon weiß.
+pub(crate) fn anmelden_bei(
+    ziel: Adresse,
+    name: &str,
+    geheim: &Geheim,
+    buch: &str,
+    zone: Zone,
+    weiter: bool,
+) -> Erg<(Domino, Ich)> {
+    let neu = Arc::new(Schluessel::neu(ziel, name, geheim));
+    let g = gemeinsam(neu, None, buch, weiter);
     let mut d = Domino::zu(g, zone)?;
     d.haupt = true;
     d.ich = d.wer_bin_ich(name)?;
@@ -230,18 +268,60 @@ pub(crate) fn anmelden_bei(ziel: Adresse, name: &str, geheim: &Geheim, zone: Zon
 
 impl Gemeinsam {
     fn neu(schluessel: Option<Arc<Schluessel>>) -> Self {
-        Self { schluessel, stand: Mutex::default(), holt: Mutex::new(()), aendert: Mutex::new(()) }
+        Self {
+            schluessel,
+            postfach: None,
+            buch_name: String::new(),
+            buch: Mutex::default(),
+            volltext: Mutex::default(),
+            stand: Mutex::default(),
+            holt: Mutex::new(()),
+            aendert: Mutex::new(()),
+        }
     }
 }
 
 impl Domino {
     fn neu(leitung: Box<dyn Leitung>, g: Arc<Gemeinsam>, zone: Zone) -> Self {
-        Self { leitung, g, zone, ich: Ich { name: String::new(), adresse: String::new() }, haupt: false, gebremst: false }
+        Self {
+            leitung,
+            buch: None,
+            g,
+            zone,
+            ich: Ich { name: String::new(), adresse: String::new() },
+            haupt: false,
+            gebremst: false,
+            beantwortet: false,
+        }
     }
 
     fn zu(g: Arc<Gemeinsam>, zone: Zone) -> Erg<Self> {
         let s = g.schluessel.clone().ok_or(Fehler::Anmeldung)?;
         Ok(Self::neu(Box::new(MitAusweis::neu(s)), g, zone))
+    }
+
+    /// Öffnet geteilte Postfächer mit derselben Anmeldung.
+    pub fn geteilt_oeffnen(&self) -> impl Fn(&str) -> Erg<Self> + use<> {
+        let (s, zone, haupt, ich) = (self.g.schluessel.clone(), self.zone, self.haupt, self.ich.clone());
+        move |adresse| {
+            let s = s.clone().ok_or(Fehler::Anmeldung)?;
+            let mut d = Self::zu(gemeinsam(s, Some(adresse.to_lowercase()), "", true), zone)?;
+            (d.haupt, d.ich) = (haupt, ich.clone());
+            Ok(d)
+        }
+    }
+
+    /// Der Pfad eines Aufrufs. Bei einem geteilten Postfach steht dabei, welches gemeint ist.
+    fn pim(&self, pfad: &str) -> String {
+        match &self.g.postfach {
+            Some(p) => format!("{PIM}{pfad}{}mailboxid={}", if pfad.contains('?') { '&' } else { '?' }, maskiert(p)),
+            None => format!("{PIM}{pfad}"),
+        }
+    }
+
+    /// Bei einem geteilten Postfach heißt ein Nein: nicht freigegeben. Der Rest der REST API geht ja.
+    fn nein(&self, status: u32, ziel: &str, inhalt: &[u8]) -> Fehler {
+        if status == 403 && self.g.postfach.is_some() { nicht_deins() } else { grund(status, ziel, inhalt) }
     }
 
     fn stand(&self) -> MutexGuard<'_, Stand> {
@@ -270,11 +350,12 @@ impl Domino {
     }
 
     fn ruf(&mut self, verb: &str, pfad: &str, inhalt: Option<(&str, &str)>) -> Erg<Value> {
-        self.gebremst = false;
+        (self.gebremst, self.beantwortet) = (false, false);
         let a = self.leitung.senden(&Frage { verb: Some(verb), pfad, inhalt, ..Frage::default() })?;
+        self.beantwortet = true;
         self.merken(a.status);
         if !(200..300).contains(&a.status) {
-            return Err(grund(a.status, &a.ziel, a.text.as_bytes()));
+            return Err(self.nein(a.status, &a.ziel, a.text.as_bytes()));
         }
         if verb != "GET" && a.text.trim().is_empty() {
             return Ok(Value::Null);
@@ -283,23 +364,23 @@ impl Domino {
     }
 
     fn frage(&mut self, pfad: &str) -> Erg<Value> {
-        self.ruf("GET", &format!("{PIM}{pfad}"), None)
+        self.ruf("GET", &self.pim(pfad), None)
     }
 
     fn tun(&mut self, verb: &str, pfad: &str, was: &Value) -> Erg<Value> {
-        self.ruf(verb, &format!("{PIM}{pfad}"), Some(("application/json", &ascii(was))))
+        self.ruf(verb, &self.pim(pfad), Some(("application/json", &ascii(was))))
     }
 
     fn roh(&mut self, unid: &str) -> Erg<Vec<u8>> {
         self.gebremst = false;
-        let pfad = format!("{PIM}/message/{unid}/mime");
+        let pfad = self.pim(&format!("/message/{unid}/mime"));
         let (s, d) =
             self.leitung.laden(&Frage { pfad: &pfad, kopf: "Accept: text/base64, text/plain\r\n", ..Frage::default() })?;
         self.merken(s);
         match s {
             200..=299 => mime(d),
             404 if serde_json::from_slice::<Value>(&d).is_ok() => Err(weg()),
-            _ => Err(grund(s, "", &d)),
+            _ => Err(self.nein(s, "", &d)),
         }
     }
 
@@ -511,6 +592,10 @@ impl Domino {
                 beantwortet: vorher.is_some_and(|g| g.beantwortet),
             },
         );
+        for w in b.an.iter().chain(&b.cc).chain(&brief::leute(k.from())).filter(|w| w.adresse.contains('@')) {
+            let name = if w.name.is_empty() { &w.adresse } else { &w.name };
+            s.leute.insert(w.adresse.to_lowercase(), name.clone());
+        }
         drop(s);
         drop(m);
         Ok((roh, b))
@@ -660,7 +745,7 @@ impl Domino {
         let ids: Vec<String> =
             self.alle_zeilen(&format!("/messages/{id}"), "", id)?.into_iter().map(|z| format!("{}.{id}", z.unid)).collect();
         self.mails_aendern(&ids, Tat::Nach(0), PAPIERKORB)?.into_iter().collect::<Erg<Vec<_>>>()?;
-        self.ruf("DELETE", &format!("{PIM}/label/{id}?documentdeletion=NONE"), None)?;
+        self.ruf("DELETE", &self.pim(&format!("/label/{id}?documentdeletion=NONE")), None)?;
         let mut s = self.stand();
         s.listen.remove(id);
         s.faecher.iter_mut().for_each(|(_, f)| f.retain(|f| f.id != id));
@@ -670,6 +755,9 @@ impl Domino {
     // Schreiben
 
     fn hinaus(&mut self, a: &Ausgang, senden: bool) -> Erg<()> {
+        if self.g.postfach.is_some() {
+            return Err(Fehler::Fehlt(t!("Im Namen eines geteilten Postfachs schreibt DeskPulse bei Domino noch nicht.").into()));
+        }
         if a.postfach.as_ref().is_some_and(|p| !p.eq_ignore_ascii_case(&self.ich.adresse)) {
             return Err(Fehler::Fehlt(t!("Mit diesem Absender darfst du nicht senden.").into()));
         }
@@ -878,6 +966,19 @@ impl Server for Domino {
         Ok(Stueck { mails: mails.into_iter().skip(ab).take(anzahl).collect(), ende })
     }
 
+    fn suchen(&mut self, text: &str, ordner: &[String], je: usize) -> Erg<Treffer> {
+        self.mails_suchen(text, ordner, je)
+    }
+
+    fn hinweis(&mut self) -> Option<&'static str> {
+        (self.buch_offen() == Some(false)).then(|| t!("Firmen-Adressbuch: nicht freigegeben"))
+    }
+
+    /// Nur für das Postfach, das diese Leitung schon öffnet, siehe `Mehrere::domino`.
+    fn ordner_von(&mut self, _: &str) -> Erg<Vec<Ordner>> {
+        self.ordner()
+    }
+
     fn mail(&mut self, id: &str) -> Erg<Brief> {
         self.holen(id).map(|(_, b)| b)
     }
@@ -888,7 +989,7 @@ impl Server for Domino {
         Some(Box::new(move || {
             let mut d = Self::zu(g, zone)?;
             d.ich = ich;
-            Ok(Box::new(d))
+            Ok(Box::new(Mehrere::domino(d)))
         }))
     }
 
@@ -897,6 +998,13 @@ impl Server for Domino {
         g.schluessel.as_ref()?;
         let warten = |s| std::thread::sleep(ruhe::vor_neuem_versuch(s));
         Some(Box::new(move |melden| wachen(true, || Self::zu(g.clone(), zone), warten, melden)))
+    }
+
+    fn wache_geteilt(&self, _: &str, _: GeteilteOrdner) -> Option<Wache> {
+        let (g, zone) = (self.g.clone(), self.zone);
+        g.schluessel.as_ref()?;
+        let warten = |s| std::thread::sleep(ruhe::vor_neuem_versuch(s));
+        Some(Box::new(move |melden| wachen(false, || Self::zu(g.clone(), zone), warten, melden)))
     }
 
     fn mail_datei(&mut self, id: &str) -> Erg<Vec<u8>> {
@@ -964,7 +1072,7 @@ impl Server for Domino {
         self.stand().faecher = None;
         if !neu.is_empty() && neu.bytes().all(|b| b.is_ascii_alphanumeric()) && !heisst.is_empty() && heisst != name {
             // Manche Versionen lesen Umlaute falsch. Ein Ordner mit kaputtem Namen nützt niemandem, und leer ist er noch.
-            self.ruf("DELETE", &format!("{PIM}/label/{neu}?documentdeletion=NONE"), None)?;
+            self.ruf("DELETE", &self.pim(&format!("/label/{neu}?documentdeletion=NONE")), None)?;
             return Err(Fehler::Fehlt(t!("Dieser Domino-Server verträgt in Ordnernamen keine Umlaute.").into()));
         }
         Ok(())
@@ -1015,8 +1123,8 @@ impl Server for Domino {
         Ok(vec![])
     }
 
-    fn personen(&mut self, _: &str) -> Erg<Vec<Person>> {
-        Ok(vec![])
+    fn personen(&mut self, text: &str) -> Erg<Vec<Person>> {
+        self.leute_suchen(text)
     }
 
     fn belegt(&mut self, _: &Raum, _: Datum, _: Datum) -> Erg<Vec<(Spanne, String)>> {

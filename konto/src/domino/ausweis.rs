@@ -40,12 +40,36 @@ pub(super) struct Schluessel {
     pub ziel: Adresse,
     pub name: String,
     geheim: Geheim,
-    da: Mutex<Option<(Geheim, Instant)>>,
+    /// Worauf der Ausweis gilt: die Mails oder das Adressbuch.
+    recht: String,
+    /// Zeigt mit einer frischen Anmeldung, dass das Passwort noch stimmt, bevor es für etwas anderes hinausgeht.
+    vorher: Option<Arc<Schluessel>>,
+    /// Bis wann er gilt und seit wann.
+    da: Mutex<Option<(Geheim, Instant, Instant)>>,
 }
+
+const MAIL: &str = "MAIL";
+/// So lange zählt eine Anmeldung als Beweis, dass das Passwort stimmt.
+const EBEN: Duration = Duration::from_secs(60);
 
 impl Schluessel {
     pub fn neu(ziel: Adresse, name: &str, geheim: &Geheim) -> Self {
-        Self { ziel, name: name.into(), geheim: geheim.clone(), da: Mutex::new(None) }
+        Self { ziel, name: name.into(), geheim: geheim.clone(), recht: MAIL.into(), vorher: None, da: Mutex::new(None) }
+    }
+
+    /// Dieselbe Person mit dem Recht auf das Adressbuch. Sagt der Server dazu nein, gilt das nur hierfür.
+    pub fn fuers_adressbuch(mails: &Arc<Self>, recht: &str) -> Self {
+        let s = Self::neu(mails.ziel.clone(), &mails.name, &mails.geheim);
+        Self { recht: recht.into(), vorher: Some(mails.clone()), ..s }
+    }
+
+    /// Meldet sich neu an, wenn die letzte Anmeldung schon etwas her ist.
+    fn bestaetigen(&self) -> Erg<()> {
+        let alt = {
+            let da = self.da.lock().unwrap_or_else(PoisonError::into_inner);
+            da.as_ref().filter(|(_, _, seit)| seit.elapsed() > EBEN).map(|(a, ..)| a.clone())
+        };
+        self.ausweis(alt.as_ref()).map(|_| ())
     }
 
     pub fn gleich(&self, a: &Self) -> bool {
@@ -63,10 +87,13 @@ impl Schluessel {
         });
         let mut h = DefaultHasher::new();
         (n.salz, &self.ziel.host, self.ziel.port, self.name.to_lowercase(), self.geheim.zeichen()).hash(&mut h);
+        if self.recht != MAIL {
+            self.recht.hash(&mut h);
+        }
         was(n, h.finish())
     }
 
-    fn abgelehnt(&self) -> bool {
+    pub fn abgelehnt(&self) -> bool {
         self.mit_nein(|n, ich| n.weg.contains(&ich))
     }
 
@@ -81,33 +108,40 @@ impl Schluessel {
     }
 
     /// Der Ausweis, der gerade gilt. `alt`: Diesen nahm der Server eben nicht mehr.
-    fn ausweis(&self, alt: Option<&Geheim>) -> Erg<Geheim> {
+    pub fn ausweis(&self, alt: Option<&Geheim>) -> Erg<Geheim> {
         let mut da = self.da.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((a, bis)) = &*da
+        if let Some((a, bis, _)) = &*da
             && Instant::now() < *bis
             && alt.is_none_or(|x| x.zeichen() != a.zeichen())
         {
             return Ok(a.clone());
         }
         *da = None;
+        if let Some(v) = self.vorher.as_ref().filter(|_| !self.abgelehnt()) {
+            v.bestaetigen()?;
+        }
         let _einer = EINER.lock().unwrap_or_else(PoisonError::into_inner);
         if self.abgelehnt() {
             return Err(Fehler::Anmeldung);
         }
-        let r = anmelden(&mut WinHttp::neu(&self.ziel, Anmeldung::Keine)?, &self.name, &self.geheim);
+        let mut r = anmelden(&mut WinHttp::neu(&self.ziel, Anmeldung::Keine)?, &self.name, &self.geheim, &self.recht);
+        // Das Passwort stimmte eben noch. Jede Absage heißt hier: Dieses Recht gibt es nicht.
+        if self.vorher.is_some() && matches!(r, Err(Fehler::Fehlt(_) | Fehler::Abgelehnt(..))) {
+            r = Err(Fehler::Anmeldung);
+        }
         if r == Err(Fehler::Anmeldung) {
             self.ablehnen();
         }
         let (ausweis, gilt) = r?;
         let ausweis = Geheim::neu(ausweis.encode_utf16().collect());
-        *da = Some((ausweis.clone(), Instant::now() + gilt));
+        *da = Some((ausweis.clone(), Instant::now() + gilt, Instant::now()));
         Ok(ausweis)
     }
 }
 
-/// Einmal anmelden. Verlangt nur das Recht auf das eigene Postfach, nicht auf jede Datenbank.
-pub(super) fn anmelden(l: &mut dyn Leitung, name: &str, geheim: &Geheim) -> Erg<(String, Duration)> {
-    let was = super::ascii(&json!({"username": name, "password": geheim.als_text(), "scope": "MAIL"}));
+/// Einmal anmelden. Verlangt nur dieses eine Recht, nicht das auf jede Datenbank.
+pub(super) fn anmelden(l: &mut dyn Leitung, name: &str, geheim: &Geheim, recht: &str) -> Erg<(String, Duration)> {
+    let was = super::ascii(&json!({"username": name, "password": geheim.als_text(), "scope": recht}));
     let a = l.senden(&Frage { pfad: "/api/v1/auth", inhalt: Some(("application/json", &was)), ..Frage::default() })?;
     let v: Option<Value> = serde_json::from_str(&a.text).ok();
     match (a.status, v) {

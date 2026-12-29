@@ -2106,3 +2106,8 @@ Dieser Domino-Server verträgt in Ordnernamen keine Umlaute.	This Domino server 
 Umlaute in Ordnernamen gehen bei Domino nur beim Anlegen.	With Domino, special characters in folder names only work when you create the folder.
 HCL Domino: Schreib domino:// vor den Server, etwa domino://mail.firma.example. Das ist ein Versuch, noch nicht mit einem echten Server geprüft.	HCL Domino: Put domino:// before the server, such as domino://mail.firma.example. This is an experiment, not yet tested with a real server.
 HCL Domino REST API (Versuch)	HCL Domino REST API (experimental)
+Firmen-Adressbuch: nicht freigegeben	Company directory: not shared with you
+Dieses Postfach ist auf dem Domino-Server nicht für dich freigegeben.	This mailbox is not shared with you on the Domino server.
+Im Namen eines geteilten Postfachs schreibt DeskPulse bei Domino noch nicht.	DeskPulse can't write on behalf of a shared mailbox on Domino yet.
+Zwischen zwei Postfächern verschiebt DeskPulse bei Domino noch nichts.	DeskPulse can't move mail between two mailboxes on Domino yet.
+Auf Mails aus einem geteilten Postfach antwortet DeskPulse bei Domino noch nicht.	DeskPulse can't reply to mail from a shared mailbox on Domino yet.

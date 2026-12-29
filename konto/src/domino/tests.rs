@@ -41,7 +41,7 @@ fn anmeldung() {
     let geheim = Geheim::neu("Grün \"1\"".encode_utf16().collect());
     let mit = |status, text: &str| {
         let (mut b, g) = Band::neu(&[(status, text)]);
-        let r = ausweis::anmelden(&mut *b, "jana@firma.example", &geheim);
+        let r = ausweis::anmelden(&mut *b, "jana@firma.example", &geheim, "MAIL");
         (r, g.borrow()[0].clone())
     };
     let (r, gefragt) = mit(200, r#"{"bearer":"abc","expSeconds":1000}"#);
@@ -366,4 +366,72 @@ fn ordner_mit_umlaut() {
         a.ordner_umbenennen("AA", "X").is_err() && a.ordner_verschieben("BB", "CC").is_err(),
         "Eingang fest, nicht in sich selbst"
     );
+}
+
+#[test]
+fn volltext_worte() {
+    let was = |t: &str| suchen::suchtext(&deskpulse_kern::suche::Frage::lesen(t, Datum::neu(2026, 12, 29).unwrap()));
+    assert_eq!(was("Größe mappe"), "größe* AND mappe*");
+    assert_eq!(
+        was("and von:jana betreff:\"neue Mappe\""),
+        "\"and\" AND [From] CONTAINS jana* AND [Subject] CONTAINS \"neue mappe\""
+    );
+    // Nichts davon wird zu einem Befehl.
+    assert_eq!(was("a\\)](b"), "\"a b\"");
+    assert_eq!(was("ab:1.12. ??"), "");
+}
+
+#[test]
+fn getipptes_steht_nie_in_der_abfrage() {
+    let f = suchen::tippfrage("o'neil");
+    assert!(!text(&f, "query").contains("neil"));
+    assert_eq!((text(&f["variables"], "ab"), text(&f["variables"], "klein")), ("O'neil", "o'neil"));
+}
+
+#[test]
+fn ohne_volltext_sucht_die_app_selbst() {
+    let (mut d, g) = d(&[(500, r#"{"message":"not indexed"}"#), (200, &viele(1..=3))]);
+    let t = d.suchen("mail 2", &[EINGANG.into()], 50).unwrap();
+    assert_eq!((t.mails.len(), t.mails[0].1.betreff.as_str(), t.fehlen), (1, "Mail 2", 1));
+    // Der Server hat keinen Index, also fragt ihn niemand gleich noch einmal.
+    assert_eq!(d.suchen("jana", &[EINGANG.into()], 50).unwrap().mails.len(), 3);
+    assert_eq!(g.borrow().iter().filter(|f| f.contains("/search")).count(), 1);
+}
+
+#[test]
+fn volltext_trifft_auch_im_text() {
+    let treffer = format!(r#"{{"count":1,"result":[{{"@meta":{{"unid":"{:032X}"}}}}]}}"#, 2);
+    let (mut d, _) = d(&[(200, &treffer), (200, &viele(1..=3))]);
+    let t = d.suchen("kaffee", &[EINGANG.into()], 50).unwrap();
+    assert_eq!((t.mails.len(), t.mails[0].1.betreff.as_str(), t.fehlen, t.mehr), (1, "Mail 2", 0, false));
+}
+
+#[test]
+fn leute_aus_mails_ohne_adressbuch() {
+    let (mut d, g) = d(&[]);
+    d.stand().leute.insert("mia@firma.example".into(), "Mia Sørensen".into());
+    let namen = |l: Vec<Person>| l.into_iter().map(|p| p.name).collect::<Vec<_>>();
+    assert_eq!(namen(d.personen("mia fir").unwrap()), ["Mia Sørensen"]);
+    assert!(d.personen("tom").unwrap().is_empty() && d.personen(" ").unwrap().is_empty());
+    assert!(g.borrow().is_empty());
+    assert_eq!(d.hinweis(), Some("Firmen-Adressbuch: nicht freigegeben"));
+}
+
+#[test]
+fn adressbuch_heisst_wie_eingestellt() {
+    assert_eq!(suchen::buch_aus(""), "directory");
+    assert_eq!(suchen::buch_aus("adressbuch=dominodirectory"), "dominodirectory");
+    assert_eq!(suchen::buch_aus("adressbuch="), "");
+}
+
+#[test]
+fn geteiltes_postfach_steht_in_jeder_frage() {
+    let (mut d, g) = d(&[(200, "[]"), (403, "{}"), (403, "{}")]);
+    d.g = Arc::new(Gemeinsam { postfach: Some("info+a@firma.example".into()), ..Gemeinsam::neu(None) });
+    d.frage("/inbox?count=1").unwrap();
+    assert_eq!(d.roh(U), Err(nicht_deins()));
+    assert_eq!(d.tun("PATCH", "/messages", &json!({})), Err(nicht_deins()));
+    assert!(g.borrow()[0].contains("/inbox?count=1&mailboxid=info%2Ba%40firma.example"), "{:?}", g.borrow());
+    assert!(g.borrow()[1].contains("/mime?mailboxid=") && g.borrow()[2].contains("/messages?mailboxid="));
+    assert!(matches!(d.senden(&Ausgang::default()), Err(Fehler::Fehlt(_))));
 }

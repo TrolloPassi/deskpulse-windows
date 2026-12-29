@@ -746,6 +746,7 @@ fn mit_eigenem_benutzer(probe: Probe, start: u64) -> Mehrere {
             let probe = Probe::neu(zeit::heute(zeit::windows_zone)).als_eigenes(EIGENER_BENUTZER);
             Ok(Box::new(Launisch::neu(probe, start.wrapping_add(1))))
         }),
+        gleiche: false,
     };
     Mehrere::neu(Box::new(Launisch::neu(probe, start)), fach)
 }
@@ -780,7 +781,7 @@ fn verbinden(quelle: Quelle, von_hand: &[String]) -> Result<(Verbindung, Nachric
         }
         Quelle::TestserverDomino => {
             let (s, ich) = testserver::als_domino("pascal", zeit::windows_zone, true)?;
-            (Box::new(s), ich)
+            (Box::new(Mehrere::domino(s)), ich)
         }
         Quelle::Mailserver => {
             let z = mailserver().ok_or_else(|| Fehler::Fehlt(t!("Der Zugang ist nicht mehr in Windows gespeichert.").into()))?;
@@ -824,6 +825,7 @@ fn aufstellen(
     // Hinter dem Komma steht, wie die Anmeldung lief. Das gehört nicht in die App.
     let version = server.version().split(", ").next().unwrap_or_default().to_string();
     let genannt = [server.rechner(), version].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ");
+    let genannt = server.hinweis().map_or(genannt.clone(), |h| format!("{genannt}\n{h}"));
     let n = Nachricht::Verbunden {
         ich: ich.clone(),
         server: genannt,

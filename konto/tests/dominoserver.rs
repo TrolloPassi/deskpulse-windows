@@ -8,7 +8,8 @@
 
 use deskpulse_kern::mail::{Antwort, Art, Fahne, Inhalt, Tat};
 use deskpulse_konto::{
-    Ausgang, Erg, Fehler, Kopf, Meldung, Server, domino::Domino, netz::Geheim, ruhe, testserver, zeit::windows_zone,
+    Ausgang, Erg, Fehler, Kopf, Meldung, Server, domino::Domino, mehrere::Mehrere, netz::Geheim, ruhe, testserver,
+    zeit::windows_zone,
 };
 use serde_json::{Value, json};
 use std::{
@@ -274,7 +275,7 @@ fn alte_liste() {
 fn passwort() {
     normal();
     let falsch = Geheim::neu(neu("falsch").encode_utf16().collect());
-    let hin = || testserver::domino_mit("jana@firma.example", &falsch, windows_zone, false).map(|_| ());
+    let hin = || testserver::domino_mit("jana@firma.example", &falsch, "directory", windows_zone, false).map(|_| ());
     // Viele Leitungen zugleich, und danach noch einmal.
     std::thread::scope(|s| {
         let alle: Vec<_> = (0..6).map(|_| s.spawn(hin)).collect();
@@ -369,5 +370,95 @@ fn stoerungen() {
     ich.mails(EIN, 0, 1).unwrap();
     assert!(los.elapsed() < Duration::from_millis(500));
     normal();
+    sauber();
+}
+
+#[test]
+#[ignore = "braucht werkzeug/dominoserver.py"]
+fn suche() {
+    normal();
+    let alle = |d: &mut Domino| d.ordner().unwrap().into_iter().map(|o| o.id).collect::<Vec<_>>();
+    let namen = |t: &deskpulse_konto::Treffer| t.mails.iter().map(|(_, k)| k.betreff.clone()).collect::<Vec<_>>();
+    // Ohne Volltextindex, wie beobachtet: Absender und Betreff gehen, der Text nicht, und das sagt die App.
+    let mut d = als("pascal");
+    let o = alle(&mut d);
+    let t = d.suchen("rahmenvertrag", &o, 50).unwrap();
+    assert_eq!((namen(&t), t.fehlen), (vec!["Rahmenvertrag 2027".to_string()], o.len()));
+    assert!(d.suchen("nordlichter", &o, 50).unwrap().mails.is_empty());
+    // Mit Index auch mitten im Text und in eigenen Ordnern.
+    steuern(json!({"stoerung": {"volltext": true}}));
+    let mut d = als("pascal");
+    let t = d.suchen("nordlicht", &o, 50).unwrap();
+    assert_eq!((namen(&t), t.fehlen, t.mehr), (vec!["Termin in Kiel".to_string()], 0, false));
+    assert_eq!(d.suchen("von:mia betreff:mappe", &o, 50).unwrap().mails.len(), 1);
+    assert_eq!(namen(&d.suchen("\"Größe der\"", &o, 50).unwrap()), ["Größe der Übergabe-Mappe"]);
+    sauber();
+}
+
+#[test]
+#[ignore = "braucht werkzeug/dominoserver.py"]
+fn adressbuch() {
+    normal();
+    let namen = |l: Vec<deskpulse_konto::Person>| l.into_iter().map(|p| p.name).collect::<Vec<_>>();
+    let mut d = als("pascal");
+    assert_eq!(namen(d.personen("öz").unwrap()), ["Tom Öztürk"]);
+    assert_eq!((d.personen("jana@firma.example").unwrap()[0].abteilung.as_str(), d.hinweis()), ("Werft", None));
+
+    // Heißt der Zugang anders, laufen die Mails trotzdem, und niemand fragt ein zweites Mal.
+    steuern(json!({"stoerung": {"adressbuch": "dominodirectory"}, "vergessen": true}));
+    let mut d = als("pascal");
+    assert_eq!(d.hinweis(), Some("Firmen-Adressbuch: nicht freigegeben"));
+    let k = finden(&mut d, EIN, "Schlüssel fürs Lager").unwrap();
+    d.mail(&k.id).unwrap();
+    assert_eq!(namen(d.personen("tom").unwrap()), ["Tom Öztürk"], "aus den Mails");
+    let anmeldungen = || {
+        let g = steuern(json!({}))["gefragt"].as_array().unwrap().clone();
+        g.iter().filter(|f| f[2] == "/api/v1/auth").count()
+    };
+    let vorher = anmeldungen();
+    d.personen("mia").unwrap();
+    assert_eq!(anmeldungen(), vorher);
+
+    // Sehr viele Leute: Die App fragt beim Tippen.
+    steuern(json!({"stoerung": {"adressbuch": "directory", "viele_leute": 6000}}));
+    // Das Nein von eben gilt für Pascal weiter, Tom hat noch keins.
+    let mut tom = als("tom");
+    assert_eq!(namen(tom.personen("muster0123").unwrap()).len(), 10);
+    assert_eq!(namen(tom.personen("jana web").unwrap()), ["Jana Weber"]);
+    sauber();
+}
+
+#[test]
+#[ignore = "braucht werkzeug/dominoserver.py"]
+fn geteiltes_postfach() {
+    normal();
+    let support = "support@firma.example";
+    let mut m = Mehrere::domino(als("pascal"));
+    let eigene: Vec<String> = m.ordner().unwrap().into_iter().map(|o| o.id).collect();
+    let o = m.ordner_von(support).unwrap();
+    let ein = o.iter().find(|o| o.art == Art::Eingang).unwrap().id.clone();
+    assert!(ein.starts_with("@support") && !eigene.contains(&ein));
+    let betreff = neu("Lager");
+    m.senden(&mail("support", &betreff)).unwrap();
+    std::thread::sleep(Duration::from_millis(400));
+    let such = |m: &mut Mehrere| m.mails(&ein, 0, 500).unwrap().mails.into_iter().find(|k| k.betreff == betreff);
+    // Die Liste von eben ist noch frisch, eine neue Verbindung auf demselben Weg holt sie nach fünf Sekunden neu.
+    let k = such(&mut m).unwrap();
+    assert!(!m.mail(&k.id).unwrap().adresse.is_empty() && m.mail_datei(&k.id).is_ok());
+    m.aendern(&k.id, Tat::Gelesen(true), "").unwrap();
+    assert!(such(&mut m).unwrap().gelesen);
+    // Die zweite Leitung findet das Postfach allein.
+    let mut z = m.zweite().unwrap()().unwrap();
+    assert!(z.mail(&k.id).is_ok());
+    // Zwischen Postfächern und im Namen anderer geht noch nichts, und es sagt es auch.
+    assert!(matches!(m.aendern(&k.id, Tat::Nach(0), &eigene[0]), Err(Fehler::Fehlt(t)) if t.contains("Domino")));
+    let als_support = Ausgang { postfach: Some(support.into()), ..mail("tom", "x") };
+    assert!(matches!(m.senden(&als_support), Err(Fehler::Fehlt(t)) if t.contains("geteilten")));
+    let korb = o.iter().find(|o| o.art == Art::Geloescht).unwrap().id.clone();
+    m.aendern(&k.id, Tat::Nach(0), &korb).unwrap();
+    assert!(such(&mut m).is_none());
+    // Nicht freigegeben, und das eigene Postfach merkt davon nichts.
+    assert!(matches!(m.ordner_von("tom@firma.example"), Err(Fehler::Fehlt(t)) if t.contains("nicht für dich freigegeben")));
+    assert!(m.anmeldung_fehlt("tom@firma.example").is_none() && m.ordner().is_ok());
     sauber();
 }

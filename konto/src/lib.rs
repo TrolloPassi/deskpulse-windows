@@ -360,6 +360,10 @@ pub trait Server {
     fn rechner(&self) -> String {
         String::new()
     }
+    /// Was hier fehlt, obwohl die Verbindung steht. Es steht in den Einstellungen neben dem Server.
+    fn hinweis(&mut self) -> Option<&'static str> {
+        None
+    }
     /// Über IMAP gibt es weder Kalender noch Räume. Dann zeigt die App auch keinen.
     fn nur_mails(&self) -> bool {
         false

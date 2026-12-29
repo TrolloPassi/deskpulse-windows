@@ -78,13 +78,13 @@ fn domino_zugang() -> Option<serde_json::Value> {
 pub fn als_domino(name: &str, zone: Zone, weiter: bool) -> Erg<(Domino, Ich)> {
     let z = domino_zugang().ok_or_else(|| Fehler::Fehlt("Starte zuerst python werkzeug/dominoserver.py.".into()))?;
     let geheim = Geheim::neu(z["passwort"][name].as_str().unwrap_or_default().encode_utf16().collect());
-    domino_mit(&format!("{name}@firma.example"), &geheim, zone, weiter)
+    domino_mit(&format!("{name}@firma.example"), &geheim, "directory", zone, weiter)
 }
 
 /// Mit einem bestimmten Passwort, auch einem falschen.
-pub fn domino_mit(name: &str, geheim: &Geheim, zone: Zone, weiter: bool) -> Erg<(Domino, Ich)> {
+pub fn domino_mit(name: &str, geheim: &Geheim, buch: &str, zone: Zone, weiter: bool) -> Erg<(Domino, Ich)> {
     let z = domino_zugang().unwrap_or_default();
-    domino::anmelden_bei(nur_hier(z["url"].as_str().unwrap_or_default())?, name, geheim, zone, weiter)
+    domino::anmelden_bei(nur_hier(z["url"].as_str().unwrap_or_default())?, name, geheim, buch, zone, weiter)
 }
 
 /// Schaltet am nachgestellten Domino Störungen ein oder wirft Mails ein, siehe `steuern` dort.

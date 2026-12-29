@@ -183,6 +183,21 @@ class Test(unittest.TestCase):
         self.ausweis.clear()
         self.assertEqual(self.ruf("POST", f"{BASIS}/query?dataSource=directory", {"query": "x"})[0], 400, "action ist Pflicht")
 
+    def test_adressbuch_beim_tippen(self):
+        self.d.stoerung["viele_leute"] = 30
+        a = self.anmelden("pascal", self.d.passwort["pascal"], "directory")
+        frage = {"query": "Form = 'Person' and ((LastName >= ?ab and LastName < ?bis))", "variables": {"ab": "Muster0001", "bis": "Muster0002"}}
+        s, l = self.ruf("POST", BASIS + "/query?dataSource=directory&action=execute&count=5", frage, wer=None, kopf={"Authorization": "Bearer " + a})
+        self.assertEqual((s, [p["LastName"] for p in l]), (200, [f"Muster0001{i}" for i in range(5)]))
+
+    def test_suche(self):
+        frage = {"query": "nordlicht*", "type": "FT", "count": 5, "skip": 0}
+        self.assertEqual(self.ruf("POST", PIM + "/search", frage)[0], 500)
+        self.d.stoerung["volltext"] = True
+        s, a = self.ruf("POST", PIM + "/search", frage)
+        self.assertEqual((s, a["count"], a["result"][0]["subject"]), (200, 1, "Termin in Kiel"))
+        self.assertEqual(self.ruf("POST", PIM + "/search", frage | {"query": '[Subject] CONTAINS "gibt es nicht"'})[1]["count"], 0)
+
     def test_stoerungen(self):
         def mit(n, w, soll):
             self.d.steuern({"stoerung": {n: w}})

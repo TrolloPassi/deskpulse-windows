@@ -5,7 +5,8 @@
 
 use crate::{
     Abwesend, Aufgabe, AufgabeTat, Ausgang, Brief, Eintrag, Ende, Erg, Fehler, Geteilt, Kontakt, KontaktTat, Ordner, Person,
-    Raum, Regeln, Server, Spanne, Stueck, Treffer, Wache,
+    Raum, Regeln, Server, Spanne, Stueck, Treffer, Wache, Zweite,
+    domino::Domino,
     ews::{Ews, GeteilteOrdner},
     netz::{Anmeldung, Geheim},
     termin::{Details, Tun},
@@ -79,6 +80,9 @@ pub struct Fach {
     pub finden: Box<dyn Fn(&str) -> Option<Zugang>>,
     pub verwerfen: Arc<dyn Fn(&Zugang) + Send + Sync>,
     pub oeffnen: Box<dyn Fn(&Zugang) -> Erg<Box<dyn Server>>>,
+    /// Alle Postfächer gehen mit der eigenen Anmeldung auf. Dann fragt niemand nach einer anderen, und jede Leitung
+    /// öffnet selbst, was sie braucht.
+    pub gleiche: bool,
 }
 
 struct Anderes {
@@ -131,7 +135,20 @@ impl Mehrere {
             let wer = Anmeldung::Name(z.name.clone(), z.geheim.clone());
             Ok(Box::new(Ews::mit_anmeldung(a, &z.adresse, wer, *zone)?))
         };
-        let fach = Fach { finden: Box::new(gemerkt), verwerfen: Arc::new(verwerfen), oeffnen: Box::new(oeffnen) };
+        let fach = Fach { finden: Box::new(gemerkt), verwerfen: Arc::new(verwerfen), oeffnen: Box::new(oeffnen), gleiche: false };
+        Self::neu(Box::new(eigen), fach)
+    }
+
+    /// Neben einem Postfach auf Domino. Dort öffnet die eigene Anmeldung auch die geteilten.
+    pub fn domino(eigen: Domino) -> Self {
+        let wo = eigen.geteilt_oeffnen();
+        let finden = |a: &str| {
+            // Der Zugang nennt nur das Postfach. Das Passwort steckt schon in der Leitung.
+            let geheim = Geheim::neu("-".encode_utf16().collect());
+            Some(Zugang { dienst: Dienst::Postfach, adresse: a.into(), name: String::new(), geheim })
+        };
+        let oeffnen = move |z: &Zugang| -> Erg<Box<dyn Server>> { Ok(Box::new(wo(&z.adresse)?)) };
+        let fach = Fach { finden: Box::new(finden), verwerfen: Arc::new(|_| ()), oeffnen: Box::new(oeffnen), gleiche: true };
         Self::neu(Box::new(eigen), fach)
     }
 
@@ -143,10 +160,28 @@ impl Mehrere {
         self.andere.iter().position(|a| a.adresse.eq_ignore_ascii_case(adresse))
     }
 
+    fn oeffnen(&mut self, z: Zugang) -> Erg<()> {
+        let server = (self.fach.oeffnen)(&z)?;
+        let adresse = z.adresse.to_lowercase();
+        self.andere.push(Anderes { adresse, zugang: z, server, zu: Default::default(), gesagt: false });
+        Ok(())
+    }
+
+    fn getrennt(&self) -> Fehler {
+        if self.fach.gleiche {
+            return Fehler::Fehlt(t!("Zwischen zwei Postfächern verschiebt DeskPulse bei Domino noch nichts.").into());
+        }
+        getrennte()
+    }
+
     /// Dorthin, wohin die Kennung gehört.
-    fn wohin(&self, id: &str) -> Erg<Option<usize>> {
+    fn wohin(&mut self, id: &str) -> Erg<Option<usize>> {
         match zerlegt(id).0 {
             None => Ok(None),
+            Some(a) if self.fach.gleiche && self.stelle(a).is_none() => {
+                let z = (self.fach.finden)(a).ok_or(Fehler::Anmeldung)?;
+                self.oeffnen(z).map(|()| self.stelle(a))
+            }
             Some(a) => self.stelle(a).map(Some).ok_or_else(|| Fehler::Fehlt(tf!("{a} ist gerade nicht verbunden."; a))),
         }
     }
@@ -157,8 +192,9 @@ impl Mehrere {
         if a.zu.load(Relaxed) {
             return Err(falsch(&a.adresse));
         }
+        let gleiche = self.fach.gleiche;
         f(&mut *a.server).map_err(|f| match f {
-            Fehler::Anmeldung => {
+            Fehler::Anmeldung if !gleiche => {
                 if !a.zu.swap(true, Relaxed) {
                     (self.fach.verwerfen)(&a.zugang);
                 }
@@ -194,6 +230,11 @@ impl Mehrere {
         let mut m = mail.clone();
         if let Some((id, _)) = &mut m.auf {
             let gleich = self.wohin(id).is_ok_and(|w| w == ziel);
+            if !gleich && senden && self.fach.gleiche {
+                return Err(Fehler::Fehlt(
+                    t!("Auf Mails aus einem geteilten Postfach antwortet DeskPulse bei Domino noch nicht.").into(),
+                ));
+            }
             if !gleich && senden {
                 let wer = zerlegt(id).0.map_or_else(|| t!("deinem eigenen Postfach").to_string(), String::from);
                 return Err(Fehler::Fehlt(tf!("Auf diese Mail kannst du nur aus {wer} antworten. Stell „Von“ um."; wer)));
@@ -231,6 +272,19 @@ impl Server for Mehrere {
     }
     fn rechner(&self) -> String {
         self.eigen.rechner()
+    }
+    fn nur_mails(&self) -> bool {
+        self.eigen.nur_mails()
+    }
+    fn hinweis(&mut self) -> Option<&'static str> {
+        self.eigen.hinweis()
+    }
+    fn wachhalten(&mut self) {
+        self.eigen.wachhalten();
+    }
+    fn zweite(&self) -> Option<Zweite> {
+        // Mit anderen Benutzern gibt es nur diese eine Leitung.
+        if self.fach.gleiche { self.eigen.zweite() } else { None }
     }
     fn ordner(&mut self) -> Erg<Vec<Ordner>> {
         self.eigen.ordner()
@@ -270,8 +324,7 @@ impl Server for Mehrere {
                     (f, _) => f,
                 });
             };
-            let server = (self.fach.oeffnen)(&z)?;
-            self.andere.push(Anderes { adresse: klein.clone(), zugang: z, server, zu: Default::default(), gesagt: false });
+            self.oeffnen(z)?;
         }
         let Some(i) = self.stelle(adresse) else { return Err(falsch(adresse)) };
         match self.dort(i, |s| s.ordner_von(adresse)) {
@@ -280,6 +333,9 @@ impl Server for Mehrere {
                 Ok(o)
             }
             Err(f) => {
+                if self.fach.gleiche {
+                    return Err(f);
+                }
                 // War es schon offen, kommt es vielleicht gleich wieder. Nur beim Verbinden fliegt es heraus.
                 let a = &mut self.andere[i];
                 let name = a.zugang.name.clone();
@@ -311,7 +367,7 @@ impl Server for Mehrere {
     }
     fn ordner_verschieben(&mut self, id: &str, ziel: &str) -> Erg<()> {
         if self.wohin(id)? != self.wohin(ziel)? {
-            return Err(getrennte());
+            return Err(self.getrennt());
         }
         self.bei(id, |s, id| s.ordner_verschieben(id, ohne(ziel)))
     }
@@ -385,7 +441,7 @@ impl Server for Mehrere {
         let mut aus = vec![];
         for teil in ids.chunk_by(|a, b| zerlegt(a).0 == zerlegt(b).0) {
             let wohin = match self.wohin(&teil[0]) {
-                Ok(_) if !ziel.is_empty() && zerlegt(ziel).0 != zerlegt(&teil[0]).0 => Err(getrennte()),
+                Ok(_) if !ziel.is_empty() && zerlegt(ziel).0 != zerlegt(&teil[0]).0 => Err(self.getrennt()),
                 w => w,
             };
             let dort: Vec<String> = teil.iter().map(|o| ohne(o).to_string()).collect();
@@ -599,6 +655,7 @@ mod tests {
                 let passt = z.geheim.als_text() == "richtig";
                 Ok(Box::new(Zu { innen: Probe::neu(heute), passt, versuche: v.clone(), hinaus: h.clone() }))
             }),
+            gleiche: false,
         };
         (Mehrere::neu(Box::new(Probe::neu(heute)), fach), da, versuche, hinaus)
     }

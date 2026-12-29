@@ -6,6 +6,7 @@ use crate::{
     ews::Ews,
     graph::{self, GRAPH},
     imap, jmap,
+    mehrere::Mehrere,
     netz::{Adresse, Anmeldung, Frage, Leitung, WinHttp},
     tresor::Zugang,
     verzeichnis::{Ich, Verzeichnis},
@@ -61,7 +62,7 @@ pub fn postfach(z: &Zugang, zone: Zone) -> Erg<(Box<dyn Server>, Ich)> {
     }
     if z.adresse.starts_with(DOMINO) {
         let (s, ich) = domino::anmelden(z, zone)?;
-        return Ok((Box::new(s), ich));
+        return Ok((Box::new(Mehrere::domino(s)), ich));
     }
     if z.adresse.starts_with(IMAP) {
         let (s, ich) = imap::anmelden(z, zone)?;
