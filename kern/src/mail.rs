@@ -2,8 +2,8 @@
 
 use crate::{
     datum::{Datum, uhr_lesen},
-    gestalt::{self, Marke},
-    html,
+    gestalt::{self, Link, Marke},
+    html::{self, Gelesen},
     kategorie::Kategorie,
     suche::Frage,
 };
@@ -323,6 +323,10 @@ pub struct Entwurf {
     pub text: String,
     /// Was darin fett, kursiv oder unterstrichen ist, geordnet.
     pub gestalt: Vec<Marke>,
+    /// Wörter, die woandershin führen.
+    pub links: Vec<Link>,
+    /// Wie breit ein Bild im Text zu sehen ist, wenn nicht in voller Größe. Nach dem Namen der Datei.
+    pub breiten: Vec<(String, u32)>,
     pub wichtig: bool,
     /// Eine Lesebestätigung anfordern.
     pub quittung: bool,
@@ -1591,9 +1595,9 @@ impl Postfach {
             vorschau: e.text.lines().map(str::trim).find(|z| !z.is_empty()).unwrap_or("").into(),
             tag: self.heute,
             uhr,
-            inhalt: match e.gestalt.is_empty() {
+            inhalt: match e.gestalt.is_empty() && e.links.is_empty() {
                 true => Inhalt::Text(e.text),
-                false => Inhalt::Html(gestalt::als_html(&e.text, &e.gestalt)),
+                false => Inhalt::Html(gestalt::als_html_mit(&e.text, &e.gestalt, &e.links)),
             },
             gelesen: true,
             fahne: Fahne::Keine,
@@ -1630,15 +1634,17 @@ impl Postfach {
         if self.echt {
             // Der alte bleibt liegen, bis der neue auf dem Server ist.
             let m = self.offene()?;
-            let (text, gestalt) = match &m.inhalt {
-                Inhalt::Text(t) => (t.clone(), vec![]),
-                Inhalt::Html(h) => html::mit_marken(h),
+            let g = match &m.inhalt {
+                Inhalt::Text(t) => Gelesen { text: t.clone(), ..Gelesen::default() },
+                Inhalt::Html(h) => html::lesen(h),
                 Inhalt::Fehlt | Inhalt::Fehler(_) => return None,
             };
             // In Outlook liegt auch ein Entwurf für ein geteiltes Postfach meist bei den eigenen.
             let von = self.konten.iter().position(|k| k.adresse.eq_ignore_ascii_case(&m.adresse));
             return Some(Entwurf {
-                gestalt,
+                gestalt: g.marken,
+                links: g.links,
+                breiten: g.breiten,
                 konto: von.unwrap_or(self.ordner[m.ordner].konto),
                 an: adressen(&m.an).join("; "),
                 cc: adressen(&m.cc).join("; "),
@@ -1647,7 +1653,7 @@ impl Postfach {
                 quittung: m.quittung,
                 spaeter: m.spaeter,
                 betreff: echter_betreff(m).into(),
-                text,
+                text: g.text,
                 alt: Some(m.id.clone()),
                 ..Entwurf::default()
             });
@@ -1659,9 +1665,9 @@ impl Postfach {
         // Kein Ordner heißt weg. Entfernen würde die Stellen aller späteren Mails verschieben.
         self.mails[i].ordner = usize::MAX;
         self.auffrischen();
-        let (text, gestalt) = match m.inhalt {
-            Inhalt::Text(t) => (t, vec![]),
-            Inhalt::Html(h) => html::mit_marken(&h),
+        let g = match m.inhalt {
+            Inhalt::Text(text) => Gelesen { text, ..Gelesen::default() },
+            Inhalt::Html(h) => html::lesen(&h),
             Inhalt::Fehlt | Inhalt::Fehler(_) => Default::default(),
         };
         Some(Entwurf {
@@ -1673,8 +1679,10 @@ impl Postfach {
             quittung: m.quittung,
             spaeter: m.spaeter,
             betreff,
-            text,
-            gestalt,
+            text: g.text,
+            gestalt: g.marken,
+            links: g.links,
+            breiten: g.breiten,
             ..Entwurf::default()
         })
     }
@@ -1750,17 +1758,6 @@ pub fn nennt_anhang(text: &str) -> bool {
     let anlage = worte.windows(2).any(|w| matches!(w, ["als" | "beiliegende" | "beiliegender" | "beiliegenden", "anlage"]));
     let klar = ["anbei", "anhang", "anhänge", "anhängen", "angehängt", "angehängte", "angehängten", "attached", "attachment"];
     anlage || worte.iter().any(|w| klar.contains(w) || w.starts_with("beigefügt"))
-}
-
-/// Der Text einer neuen Mail mit Signatur. Darüber bleibt Platz zum Schreiben, darunter steht, worauf man antwortet.
-pub fn unterschreiben(text: &str, signatur: &str) -> String {
-    let signatur = signatur.trim();
-    match text {
-        _ if signatur.is_empty() => text.into(),
-        // Vorgegebener Text, etwa aus einem Link, steht über der Signatur.
-        t if !t.is_empty() && !t.starts_with('\n') => format!("{}\n\n{signatur}", t.trim_end()),
-        t => format!("\n\n{signatur}{t}"),
-    }
 }
 
 /// Setzt jemanden aus dem Adressbuch an die Stelle dessen, was gerade getippt wird.
@@ -1885,14 +1882,6 @@ mod tests {
         assert!(empfaenger("chef@x.example Anna <a@x.example>").is_err());
         assert_eq!(empfaenger("a@x.example <a@x.example>").unwrap(), ["a@x.example"]);
         assert!(fertige_empfaenger("").is_empty() && fertige_empfaenger("tom@").is_empty());
-    }
-
-    #[test]
-    fn signatur() {
-        assert_eq!(unterschreiben("", " \n"), "");
-        assert_eq!(unterschreiben("", "Gruß\nPascal\n"), "\n\nGruß\nPascal");
-        assert_eq!(unterschreiben("\n\nAlt", "Gruß"), "\n\nGruß\n\nAlt");
-        assert_eq!(unterschreiben("Bitte um Angebot", "Gruß"), "Bitte um Angebot\n\nGruß");
     }
 
     #[test]

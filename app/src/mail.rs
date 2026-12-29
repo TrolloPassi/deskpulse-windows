@@ -32,10 +32,11 @@ use deskpulse_kern::{
     mail::{
         Anhang, Antwort, Art as Ablage, Ast, Einladung, Entwurf, Faden, Fahne, Filter, Inhalt, Lesen, Mail, Postfach, Reihe,
         Schritt, Sortierung, Wer, Zeile, Zusage, baustein_dazu, dateiname, einsetzen, empfaenger, fertige_empfaenger, getippt,
-        nennt_anhang, pfeil, unterschreiben, wann, zeit as mailzeit,
+        nennt_anhang, pfeil, wann, zeit as mailzeit,
     },
     schreibhilfe::Umfeld,
     schutz,
+    signatur::Signaturen,
     suche::{self, setzen},
     text::zeigbar,
 };
@@ -124,6 +125,8 @@ pub enum Tun {
     /// Aus welchem Postfach die Mail kommt.
     VonWahl,
     Von(usize),
+    SignaturWahl,
+    Signatur(Option<u32>),
     /// Womit sich die Suche eingrenzen lässt.
     SuchWahl,
     Suchen(Such),
@@ -202,6 +205,7 @@ impl Tun {
             Self::FarbWahl => "Farbe und Größe, Auswahl zeigen",
             Self::VonWahl => "Absender, Auswahl zeigen",
             Self::Von(_) => "Absender wählen",
+            Self::SignaturWahl | Self::Signatur(_) => "Signatur wählen",
             Self::SuchWahl | Self::Suchen(_) => "Suche eingrenzen",
             Self::SortierWahl => "Sortieren, Auswahl zeigen",
             Self::Sortieren(_) => "Sortieren",
@@ -292,11 +296,12 @@ struct Druck {
     rollen: ScrollHandle,
 }
 
-/// Einmal gestaltet: bei welchem Text, und wie es davor und danach aussah.
-struct Gestaltet {
-    text: SharedString,
-    vorher: Vec<gestalt::Marke>,
-    nachher: Vec<gestalt::Marke>,
+/// Ein Bild aus einer Signatur. Es hängt nur an, solange sein Name im Text steht.
+struct Logo {
+    /// Zu welcher Signatur es gehört.
+    nr: u32,
+    pfad: PathBuf,
+    breite: Option<u32>,
 }
 
 struct Schreiben {
@@ -313,9 +318,12 @@ struct Schreiben {
     an: [Entity<InputState>; 3],
     bcc_an: bool,
     dateien: Vec<PathBuf>,
+    /// Auch die der Signaturen von vorhin. Rückgängig holt sie zurück.
+    logos: Vec<Logo>,
+    /// Aus dem Entwurf: wie breit seine Bilder zu sehen sind.
+    breiten: Vec<(String, u32)>,
     /// Woher eine festgehaltene Datei kam.
     quellen: HashMap<PathBuf, PathBuf>,
-    geglaettet: bool,
     /// So viele eingefügte Bilder werden noch gepackt.
     packt: usize,
     wichtig: bool,
@@ -328,12 +336,7 @@ struct Schreiben {
     _warten: Task<()>,
     betreff: Entity<InputState>,
     text: Entity<TextareaState>,
-    /// Hier ohne Auswahl umgeschaltet. Gilt für das nächste Zeichen an dieser Stelle.
-    stift: Option<(usize, gestalt::Stile)>,
-    /// Was die Knöpfe gerade als an zeigen.
-    stile: gestalt::Stile,
-    /// Was an Gestaltung zurück und wieder vor geht. Das Feld selbst merkt sich nur den Text.
-    schritte: [Vec<Gestaltet>; 2],
+    gestalter: feld::Gestalter,
     anfang: Entwurf,
     fehler: Option<String>,
     /// Sollte hinaus und kam zurück.
@@ -588,7 +591,7 @@ pub struct MailSeite {
     /// Die Mail, deren Anhänge gerade alle zu sehen sind.
     anhaenge_auf: Option<String>,
     /// Was unter neue Mails und unter Antworten kommt.
-    pub signatur: [String; 2],
+    pub signaturen: Signaturen,
     pub bausteine: Vec<(String, String)>,
     pub kompakt: bool,
     pub anhang_pruefen: bool,
@@ -794,7 +797,7 @@ impl MailSeite {
             link: None,
             offen_als: Ast::Ordner(0),
             anhaenge_auf: None,
-            signatur: Default::default(),
+            signaturen: Signaturen::default(),
             bausteine: vec![],
             kompakt: false,
             anhang_pruefen: true,
@@ -2023,7 +2026,7 @@ impl MailSeite {
         o.is_some_and(|o| o.art == Ablage::Junk)
     }
 
-    fn eigene_adressen(&self) -> Vec<String> {
+    pub fn eigene_adressen(&self) -> Vec<String> {
         self.postfach.konten.iter().map(|k| k.adresse.clone()).collect()
     }
 
@@ -2297,7 +2300,7 @@ impl MailSeite {
             Tun::Gestalten(stil) => self.gestalten(stil, window, cx),
             Tun::Punkte => self.punkte(window, cx),
             Tun::GestaltWahl => {
-                let stile = self.schreiben.as_ref().map_or_else(Default::default, |s| s.stile);
+                let stile = self.schreiben.as_ref().map_or_else(Default::default, |s| s.gestalter.stile);
                 let je = |(z, name, taste, stil): (&'static str, &'static str, &'static str, gestalt::Stil)| {
                     Punkt::neu(z, name, if stile[stil as usize] { t!("An") } else { taste }, Tun::Gestalten(stil))
                 };
@@ -2305,6 +2308,9 @@ impl MailSeite {
                 p.push(Punkt::neu(zeichen::LISTE, t!("Liste"), "", Tun::Punkte));
                 p.push(Punkt::neu(zeichen::FARBE, t!("Farbe und Größe …"), "", Tun::FarbWahl));
                 p.push(Punkt::neu(zeichen::SPRECHEN, t!("Textbausteine …"), "", Tun::BausteinWahl));
+                if !self.signaturen.liste.is_empty() {
+                    p.push(Punkt::neu(zeichen::SIGNATUR, t!("Signatur …"), "", Tun::SignaturWahl));
+                }
                 self.menue_auf(window.mouse_position(), p, window, cx);
             }
             Tun::EigenesFenster => self.eigenes_fenster(window, cx),
@@ -2378,7 +2384,7 @@ impl MailSeite {
                 let (ganz, wahl) = (f.value(), f.selected_range());
                 let text = match ganz.get(wahl).filter(|t| !t.is_empty()) {
                     Some(t) => t.to_string(),
-                    None => self.ohne_signatur(&Self::entwurf(s, cx)),
+                    None => self.ohne_signatur(s, cx),
                 };
                 if self.bausteine.len() >= BAUSTEINE {
                     return self.melden(t!("Mehr Bausteine passen nicht ins Menü. Lösch erst einen."), false, cx);
@@ -2401,7 +2407,7 @@ impl MailSeite {
                 }
             }
             Tun::FarbWahl => {
-                let stile = self.schreiben.as_ref().map_or_else(Default::default, |s| s.stile);
+                let stile = self.schreiben.as_ref().map_or_else(Default::default, |s| s.gestalter.stile);
                 let je = |(name, stil): (&'static str, gestalt::Stil)| {
                     let z = if stile[stil as usize] { zeichen::HAKEN } else { zeichen::LEER };
                     Punkt::neu(z, name, "", Tun::Gestalten(stil))
@@ -2424,12 +2430,20 @@ impl MailSeite {
                 self.menue_auf(point(ort.x, ort.y.max(px(84.))), p, window, cx);
             }
             Tun::Von(i) => {
-                if let Some(s) = self.schreiben.as_mut().filter(|_| i < self.postfach.konten.len()) {
-                    (s.konto, s.von_weg) = (i, None);
-                    self.nachfrage_pruefen(cx);
-                    cx.notify();
-                }
+                self.absender_wechseln(i, window, cx);
             }
+            Tun::SignaturWahl => {
+                let Some(s) = &self.schreiben else { return };
+                let jetzt = self.signatur_ort(s, cx).map(|(_, nr)| nr);
+                let z = |an: bool| if an { zeichen::HAKEN } else { zeichen::LEER };
+                let je = |s: &deskpulse_kern::signatur::Signatur| {
+                    Punkt::neu(z(jetzt == Some(s.nr)), s.name.clone(), "", Tun::Signatur(Some(s.nr)))
+                };
+                let mut p: Vec<_> = self.signaturen.liste.iter().map(je).collect();
+                p.push(Punkt::neu(z(jetzt.is_none()), t!("Keine"), "", Tun::Signatur(None)));
+                self.menue_auf(window.mouse_position() + point(px(0.), px(20.)), p, window, cx);
+            }
+            Tun::Signatur(nr) => self.signatur_setzen(nr, window, cx),
             Tun::SuchWahl => self.suche_wahl(window, cx),
             Tun::Suchen(art) => self.suche_eingrenzen(art, window, cx),
             Tun::SortierWahl => {
@@ -2896,9 +2910,25 @@ impl MailSeite {
         self.adressbuch_weg(cx);
         self.druck_weg(cx);
         self.link = None;
-        // Ein Entwurf hat seine Signatur schon.
-        if titel != t!("Entwurf") {
-            e.text = unterschreiben(&e.text, &self.signatur[usize::from(e.auf.is_some())]);
+        let mut zutat = feld::Zutat { marken: e.gestalt.clone(), links: e.links.clone(), signatur: None };
+        let mut unterschrift = None;
+        let mut logos = vec![];
+        if titel == t!("Entwurf") {
+            // Ein Entwurf hat seine Signatur schon.
+            zutat.signatur = self.signaturen.wo(&e.text);
+            if let Some((ort, nr)) = &zutat.signatur {
+                let drin = |p: &PathBuf| e.text[ort.clone()].contains(&gestalt::platzhalter(&dateiname(p)));
+                let breite = |p: &PathBuf| e.breiten.iter().find(|(n, _)| *n == dateiname(p)).map(|(_, b)| *b);
+                logos.extend(e.dateien.iter().filter(|p| drin(p)).map(|p| Logo { nr: *nr, breite: breite(p), pfad: p.clone() }));
+                e.dateien.retain(|p| !logos.iter().any(|l| l.pfad == *p));
+            }
+        } else if let Some(s) = self.signaturen.von_allein(self.absender(e.konto), e.auf.is_some()) {
+            let s = s.fertig();
+            let (ort, davor, danach) = deskpulse_kern::signatur::platz(&e.text);
+            let (text, neu) = mit_signatur(&s, davor, danach);
+            zutat.anhaengen(&neu, ort.start);
+            e.text.replace_range(ort, &text);
+            unterschrift = Some(s);
         }
         let an = [
             eingabe(t!("An"), &e.an, t!("Name oder Mailadresse"), window, cx),
@@ -2932,7 +2962,7 @@ impl MailSeite {
             let mut t = TextareaState::new(window, cx).undo_group_interval(pause).default_value(e.text.clone());
             t.set_accessibility(InputAccessibility::new(Some(Role::MultilineTextInput)).with_label(Some(t!("Text").into())));
             feld::mit_menue(&mut t, cx);
-            feld::gestalten(&mut t, &e.gestalt, cx);
+            feld::zutat_setzen(&mut t, &zutat, cx);
             t
         });
         let mut abos: Vec<Subscription> = abos;
@@ -2954,7 +2984,7 @@ impl MailSeite {
         let spaeter = e.spaeter.map(|(t, m)| {
             [eingabe(t!("Senden am"), &t.to_string(), "", window, cx), eingabe(t!("Senden um"), &uhr(m), "", window, cx)]
         });
-        self.schreiben = Some(Schreiben {
+        let mut s = Schreiben {
             titel,
             konto: e.konto,
             von_weg: None,
@@ -2965,28 +2995,32 @@ impl MailSeite {
             an,
             bcc_an: !e.bcc.is_empty(),
             dateien: e.dateien.clone(),
+            logos,
+            breiten: e.breiten.clone(),
             quellen: HashMap::new(),
-            geglaettet: false,
             packt: 0,
             wichtig: e.wichtig,
             quittung: e.quittung,
             spaeter,
-            schritte: Default::default(),
             vorschlag: None,
             _abos: abos,
             _warten: Task::ready(()),
             betreff,
             text,
-            stift: None,
-            stile: gestalt::Stile::default(),
-            anfang: e,
+            gestalter: Default::default(),
+            anfang: Entwurf::default(),
             fehler: None,
             gescheitert: false,
             gefragt: None,
             alte_auf: None,
             alte_text: Default::default(),
             geprueft_fuer: None,
-        });
+        };
+        if let Some(neu) = unterschrift {
+            self.logos_dazu(&mut s, &neu, cx);
+        }
+        s.anfang = Self::entwurf(&s, cx);
+        self.schreiben = Some(s);
         cx.notify();
     }
 
@@ -3271,6 +3305,8 @@ impl MailSeite {
             betreff: e.betreff,
             text: e.text,
             gestalt: e.gestalt,
+            links: e.links,
+            breiten: e.breiten,
             wichtig: e.wichtig,
             quittung: s.quittung,
             spaeter: self.spaeter(&s, cx).ok().flatten().map(|(t, m)| zeit::Zeit::neu(t, m)),
@@ -3404,18 +3440,6 @@ impl MailSeite {
         offen.map(|s| s.betreff.read(cx).value().trim().to_string()).or_else(|| self.liegt.clone())
     }
 
-    /// Was an der Schreibmarke oder in der Auswahl gilt.
-    fn stile(s: &Schreiben, f: &TextareaState) -> gestalt::Stile {
-        let ort = f.selected_range();
-        match s.stift {
-            Some((stelle, stile)) if ort == (stelle..stelle) => stile,
-            _ => {
-                let marken = feld::gestalt(f);
-                gestalt::STILE.map(|s| gestalt::traegt(&marken, &ort, s))
-            }
-        }
-    }
-
     /// Wann sie hinausgehen soll, wenn nicht gleich.
     fn spaeter(&self, s: &Schreiben, cx: &App) -> Result<Option<frei::Punkt>, String> {
         let Some([tag, um]) = &s.spaeter else { return Ok(None) };
@@ -3431,52 +3455,98 @@ impl MailSeite {
 
     fn stile_zeigen(&mut self, feld: &Entity<TextareaState>, cx: &mut Context<Self>) {
         let Some(s) = self.schreiben.as_mut().filter(|s| s.text == *feld) else { return };
-        let neu = Self::stile(s, feld.read(cx));
-        if s.stile != neu {
-            s.stile = neu;
+        if s.gestalter.nachsehen(feld, cx) {
             cx.notify();
         }
     }
 
     fn gestalten(&mut self, stil: gestalt::Stil, window: &mut Window, cx: &mut Context<Self>) {
         let Some(s) = &mut self.schreiben else { return };
-        let mut stile = Self::stile(s, s.text.read(cx));
-        let an = !stile[stil as usize];
-        let feld = s.text.clone();
-        let ort = feld.read(cx).selected_range();
-        if ort.is_empty() {
-            stil.statt().iter().for_each(|s| stile[*s as usize] = false);
-            stile[stil as usize] = an;
-            s.stift = Some((ort.start, stile));
-        }
-        let schritt = feld.update(cx, |f, cx| {
-            f.focus(window, cx);
-            (!ort.is_empty()).then(|| {
-                let vorher = feld::gestalt(f);
-                let marken = gestalt::setzen(&vorher, ort, stil, an);
-                feld::gestalten(f, &marken, cx);
-                Gestaltet { text: f.value(), vorher, nachher: feld::gestalt(f) }
-            })
-        });
-        if let Some(n) = schritt {
-            s.schritte[0].push(n);
-            s.schritte[1].clear();
-        }
-        self.stile_zeigen(&feld, cx);
+        s.gestalter.gestalten(&s.text.clone(), stil, window, cx);
+        cx.notify();
     }
 
-    /// Nimmt die letzte Gestaltung zurück oder setzt sie wieder. Kam danach noch Text dazu, ist erst der dran.
     fn gestalt_schritt(&mut self, zurueck: bool, cx: &mut Context<Self>) -> bool {
         let Some(s) = &mut self.schreiben else { return false };
-        let feld = s.text.clone();
-        let (text, jetzt) = (feld.read(cx).value(), feld::gestalt(feld.read(cx)));
-        let (von, nach) = if zurueck { (0, 1) } else { (1, 0) };
-        let passt = |n: &Gestaltet| n.text == text && *(if zurueck { &n.nachher } else { &n.vorher }) == jetzt;
-        let Some(n) = s.schritte[von].pop_if(|n| passt(n)) else { return false };
-        feld.update(cx, |f, cx| feld::gestalten(f, if zurueck { &n.vorher } else { &n.nachher }, cx));
-        s.schritte[nach].push(n);
-        self.stile_zeigen(&feld, cx);
-        true
+        // Vielleicht steht danach eine andere Signatur da.
+        s.geprueft_fuer = None;
+        cx.notify();
+        s.gestalter.schritt(&s.text.clone(), zurueck, cx)
+    }
+
+    /// Aus welchem Postfach diese Mail kommt.
+    fn absender(&self, konto: usize) -> &str {
+        self.postfach.konten.get(konto).map_or("", |k| &k.adresse)
+    }
+
+    /// Wo die Signatur steht, und welche. Auch, wenn das Feld es nach dem Zurücknehmen nicht mehr weiß.
+    fn signatur_ort(&self, s: &Schreiben, cx: &App) -> Option<(std::ops::Range<usize>, u32)> {
+        let f = s.text.read(cx);
+        feld::zutat(f).signatur.or_else(|| self.signaturen.wo(&f.value()))
+    }
+
+    /// Setzt eine andere Signatur an die Stelle der jetzigen, oder keine.
+    fn signatur_setzen(&mut self, nr: Option<u32>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut s) = self.schreiben.take() else { return };
+        let neu = nr.and_then(|n| self.signaturen.eine(n)).map(deskpulse_kern::signatur::Signatur::fertig);
+        let (ort, davor, danach) = match self.signatur_ort(&s, cx) {
+            Some((ort, _)) => (ort, "", ""),
+            None => deskpulse_kern::signatur::platz(&s.text.read(cx).value()),
+        };
+        if let Some(neu) = &neu {
+            self.logos_dazu(&mut s, neu, cx);
+        }
+        let da = neu.is_some() || davor.is_empty();
+        if da {
+            let (text, zutat) = neu.map_or_else(Default::default, |n| mit_signatur(&n, davor, danach));
+            s.gestalter.ersetzen(&s.text.clone(), ort, &text, &zutat, window, cx);
+        }
+        s.geprueft_fuer = None;
+        self.schreiben = Some(s);
+        self.nachfrage_pruefen(cx);
+        cx.notify();
+    }
+
+    /// Legt die Bilder der Signatur bereit. Zum Senden müssen sie Dateien sein, wie alle anderen auch.
+    fn logos_dazu(&mut self, s: &mut Schreiben, neu: &deskpulse_kern::signatur::Signatur, cx: &mut Context<Self>) {
+        for b in &neu.bilder {
+            let da = |l: &Logo| {
+                (l.nr, l.breite) == (neu.nr, b.breite)
+                    && dateiname(&l.pfad) == b.name
+                    && std::fs::read(&l.pfad).is_ok_and(|d| d == *b.daten)
+            };
+            if s.logos.iter().any(da) {
+                continue;
+            }
+            match datei::ablegen(&b.name, &b.daten) {
+                Ok(pfad) => {
+                    s.quellen.insert(pfad.clone(), pfad.clone());
+                    // Vorn, denn inzwischen kann in den Einstellungen ein anderes Logo stehen.
+                    s.logos.insert(0, Logo { nr: neu.nr, pfad, breite: b.breite });
+                }
+                Err(_) => self.melden(t!("Das Logo aus deiner Signatur fehlt, es ließ sich nicht ablegen."), false, cx),
+            }
+        }
+    }
+
+    /// Wer den Absender wechselt, bekommt auch dessen Signatur. Außer, er hat sie selbst gewählt oder geändert.
+    fn absender_wechseln(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(s) = self.schreiben.as_ref().filter(|_| i < self.postfach.konten.len()) else { return };
+        let antwort = s.auf.is_some() || s.art.is_some();
+        let von_allein = |konto| self.signaturen.von_allein(self.absender(konto), antwort).map(|s| s.nr);
+        let (alt, neu) = (von_allein(s.konto), von_allein(i));
+        let da = self.signatur_ort(s, cx);
+        let text = s.text.read(cx).value();
+        let unberuehrt = da.as_ref().is_none_or(|(ort, nr)| self.signaturen.eine(*nr).is_some_and(|x| x.ist(&text[ort.clone()])));
+        let wechselt = alt != neu && da.map(|(_, nr)| nr) == alt && unberuehrt;
+        if let Some(s) = &mut self.schreiben {
+            (s.konto, s.von_weg) = (i, None);
+        }
+        if wechselt {
+            self.signatur_setzen(neu, window, cx);
+        }
+        self.nachfrage_pruefen(cx);
+        cx.notify();
     }
 
     fn punkte(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -3498,7 +3568,6 @@ impl MailSeite {
         });
     }
 
-    /// Was man tippt, sieht aus wie das Zeichen davor. In einer Liste beginnt die nächste Zeile wieder mit einem Punkt.
     fn getippt(&mut self, feld: &Entity<TextareaState>, e: &InputEditsEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(s) = self.schreiben.as_mut().filter(|s| s.text == *feld) else { return };
         // Ragt das Feld im kleinen Fenster unten hinaus, wäre die Zeile nicht zu sehen, in der man tippt.
@@ -3506,47 +3575,22 @@ impl MailSeite {
         if zu_tief > px(0.) {
             r.set_offset(point(r.offset().x, r.offset().y - zu_tief - px(ABSTAND_S)));
         }
-        let stift = s.stift.take();
-        // Eingefügtes und Zurückgeholtes bleibt, wie es ist.
-        let [(e, _)] = e.edits() else { return };
-        let (von, bis) = (e.start_byte, e.new_end_byte);
-        let text = feld.read(cx).value();
-        // Nur Zellen aus Excel verlieren ihre Anführungszeichen. Was dabei herauskommt, ist fertig.
-        let fertig = std::mem::take(&mut s.geglaettet);
-        if let Some(neu) = text.get(von..bis).filter(|_| !fertig).and_then(gestalt::zellen_glaetten) {
-            s.geglaettet = true;
-            return feld.update(cx, |f, cx| {
-                f.set_selected_range(von..bis, cx);
-                f.replace(neu, window, cx);
-            });
-        }
-        let Some(neu) = text.get(von..bis).filter(|n| e.old_end_byte == von && n.chars().count() == 1) else { return };
-        let vorher = feld::gestalt(feld.read(cx));
-        let gewollt = stift.filter(|(i, _)| *i == von).map(|(_, s)| s);
-        let mut marken = vorher.clone();
-        for stil in gestalt::STILE {
-            let an = gewollt.map_or_else(|| gestalt::traegt(&vorher, &(von..von), stil), |g| g[stil as usize]);
-            marken = gestalt::setzen(&marken, von..bis, stil, an);
-        }
-        let weiter = if neu == "\n" { gestalt::nach_umbruch(&text, von) } else { None };
-        feld.update(cx, |f, cx| {
-            if marken != vorher {
-                feld::gestalten(f, &marken, cx);
-            }
-            let (ort, neu) = match weiter {
-                Some(gestalt::Weiter::Punkt(i, p)) => (i..i, p),
-                Some(gestalt::Weiter::Ende(o)) => (o, ""),
-                None => return,
-            };
-            // Nur, wenn die Schreibmarke noch dort steht.
-            if f.selected_range() == (bis..bis) {
-                f.set_selected_range(ort, cx);
-                f.replace(neu, window, cx);
-            }
-        });
+        s.gestalter.getippt(feld, e, window, cx);
     }
 
     fn entwurf(s: &Schreiben, cx: &App) -> Entwurf {
+        let text = s.text.read(cx).value().to_string();
+        let zutat = feld::zutat(s.text.read(cx));
+        // Zuerst die Logos: Hängt noch eine Datei an, die genauso heißt, bekommt die den Platz nicht.
+        let mut logos: Vec<&Logo> =
+            s.logos.iter().filter(|l| text.contains(&gestalt::platzhalter(&dateiname(&l.pfad)))).collect();
+        let nr = zutat.signatur.as_ref().map(|(_, nr)| *nr);
+        // Von mehreren mit demselben Namen gilt das der Signatur, die dasteht.
+        logos.sort_by_key(|l| nr != Some(l.nr));
+        let mut namen = HashSet::new();
+        logos.retain(|l| namen.insert(dateiname(&l.pfad)));
+        let breiten = logos.iter().filter_map(|l| Some((dateiname(&l.pfad), l.breite?)));
+        let andere = s.breiten.iter().filter(|(n, _)| !namen.contains(n) && text.contains(&gestalt::platzhalter(n)));
         Entwurf {
             konto: s.konto,
             auf: s.auf,
@@ -3555,7 +3599,8 @@ impl MailSeite {
             an: s.an[0].read(cx).value().to_string(),
             cc: s.an[1].read(cx).value().to_string(),
             bcc: s.an[2].read(cx).value().to_string(),
-            dateien: s.dateien.clone(),
+            breiten: breiten.chain(andere.cloned()).collect(),
+            dateien: logos.iter().map(|l| l.pfad.clone()).chain(s.dateien.iter().cloned()).collect(),
             wichtig: s.wichtig,
             quittung: s.quittung,
             spaeter: s.spaeter.as_ref().and_then(|[tag, um]| {
@@ -3563,8 +3608,9 @@ impl MailSeite {
                 Some((Datum::lesen(&tag.read(cx).value(), heute)?, uhr_lesen(&um.read(cx).value())?))
             }),
             betreff: s.betreff.read(cx).value().to_string(),
-            text: s.text.read(cx).value().to_string(),
-            gestalt: feld::gestalt(s.text.read(cx)),
+            text,
+            gestalt: zutat.marken,
+            links: zutat.links,
         }
     }
 
@@ -3622,7 +3668,9 @@ impl MailSeite {
         let name = |a: &str| if a.contains('<') { None } else { self.postfach.name_von(a) }.unwrap_or(a).to_string();
         let an = an.split([';', ',']).map(str::trim).filter(|a| !a.is_empty()).map(name).collect();
         let heute = if self.draht.is_some() { zeit::heute(zeit::windows_zone) } else { demo::HEUTE };
-        let u = Umfeld { an, namen: HashSet::new(), signatur: self.signatur[usize::from(s.auf.is_some())].clone(), heute };
+        let ort = feld::zutat(s.text.read(cx)).signatur.map(|(ort, _)| ort);
+        let signatur = ort.and_then(|o| s.text.read(cx).value().get(o).map(str::to_string)).unwrap_or_default();
+        let u = Umfeld { an, namen: HashSet::new(), signatur, heute };
         feld::umfeld(&feld::Feld::Text(s.text.downgrade()), u, cx);
     }
 
@@ -3663,20 +3711,23 @@ impl MailSeite {
     }
 
     /// In einer Signatur steht oft etwas wie „Diese Mail und ihre Anhänge sind vertraulich“.
-    fn ohne_signatur(&self, e: &Entwurf) -> String {
-        let signatur = self.signatur[usize::from(e.auf.is_some())].trim();
-        if signatur.is_empty() { e.text.clone() } else { e.text.replacen(signatur, "", 1) }
+    fn ohne_signatur(&self, s: &Schreiben, cx: &App) -> String {
+        let mut text = s.text.read(cx).value().to_string();
+        if let Some((ort, _)) = self.signatur_ort(s, cx) {
+            text.replace_range(ort, "");
+        }
+        text
     }
 
     /// Was vor dem Senden noch auffällt. Leer, wenn alles passt.
     fn nachfrage(&self, s: &Schreiben, e: &Entwurf, cx: &App) -> String {
         // Was weitergeleitet wird, bringt seine Anhänge selbst mit.
-        let hat = !e.dateien.is_empty() || e.art == Some(Antwort::Weiter);
+        let hat = !s.dateien.is_empty() || e.art == Some(Antwort::Weiter);
         let mut fragen: Vec<String> = vec![];
         if let Some(v) = &s.von_weg {
             fragen.push(tf!("„{v}“ ist gerade nicht erreichbar, die Mail ginge von deinem eigenen Postfach aus."; v));
         }
-        if self.anhang_pruefen && !hat && nennt_anhang(&self.ohne_signatur(e)) {
+        if self.anhang_pruefen && !hat && nennt_anhang(&self.ohne_signatur(s, cx)) {
             fragen.push(t!("Du schreibst von einem Anhang, es hängt aber keiner dran.").into());
         }
         let stellen = feld::stellen(&feld::Feld::Text(s.text.downgrade()), cx);
@@ -6044,21 +6095,33 @@ impl MailSeite {
                 .zip(["fett", "kursiv", "unterstrichen"])
                 .map(|((z, name, taste, stil), id)| {
                     let (name, taste) = (t!(name), t!(taste));
-                    let an = x.stile[stil as usize];
+                    let an = x.gestalter.stile[stil as usize];
                     leisten_knopf(id, z, name, taste, false, an, cx)
                         .role(Role::Switch)
                         .aria_toggled(schalter(an))
                         .on_click(Self::klick(Tun::Gestalten(stil), cx))
                 })
                 .collect();
-            let bunt = FARBEN.iter().any(|(_, f)| x.stile[*f as usize]);
+            let bunt = FARBEN.iter().any(|(_, f)| x.gestalter.stile[*f as usize]);
             alle.push(zum_menue("farbe", zeichen::FARBE, t!("Farbe und Größe"), bunt, Tun::FarbWahl, cx));
             alle.push(zum_menue("liste-an", zeichen::LISTE, t!("Liste"), false, Tun::Punkte, cx));
             alle
         };
+        let unterschrift = |cx: &mut Context<Self>| {
+            (!self.signaturen.liste.is_empty()).then(|| {
+                let da = self.signatur_ort(x, cx).and_then(|(_, nr)| self.signaturen.eine(nr));
+                let name = da.map_or(t!("Keine").to_string(), |s| s.name.clone());
+                leisten_knopf("signatur", zeichen::SIGNATUR, t!("Signatur wählen"), "", false, false, cx)
+                    .gap(px(ABSTAND_XS))
+                    .accessibility_label(tf!("Signatur: {name}"; name))
+                    .child(div().max_w(px(140.)).truncate().child(name))
+                    .child(kleinzeichen(zeichen::AUF, 9.).text_color(s.soft))
+                    .on_click(Self::klick(Tun::SignaturWahl, cx))
+            })
+        };
         let textfeld = feld::Feld::Text(x.text.downgrade());
         let inhalt = x.text.read(cx).value();
-        let groessen = feld::gestalt(x.text.read(cx)).iter().any(|m| gestalt::Stil::Gross.statt().contains(&m.stil));
+        let groessen = feld::zutat(x.text.read(cx)).marken.iter().any(|m| gestalt::Stil::Gross.statt().contains(&m.stil));
         let stellen = feld::stellen(&textfeld, cx).len();
         let rechtschreibung = |cx: &mut Context<Self>| {
             let f = textfeld.clone();
@@ -6334,7 +6397,8 @@ impl MailSeite {
                                 .border_color(s.hairline)
                                 .children(schrift(cx))
                                 .child(trenner(s))
-                                .child(datei_dazu(true, cx))
+                                // Mit der Signatur daneben reicht der Platz nicht für das Wort.
+                                .child(datei_dazu(self.signaturen.liste.is_empty(), cx))
                                 .child(zum_menue(
                                     "bausteine",
                                     zeichen::SPRECHEN,
@@ -6343,6 +6407,7 @@ impl MailSeite {
                                     Tun::BausteinWahl,
                                     cx,
                                 ))
+                                .children(unterschrift(cx))
                                 .child(trenner(s))
                                 .child(wichtig(cx))
                                 .child(senden_wie(cx))
@@ -6661,6 +6726,13 @@ pub fn punkte(n: usize) -> String {
         o.push(c);
         o
     })
+}
+
+/// Der Text einer Signatur mit Abstand darum, und was dazugehört.
+fn mit_signatur(s: &deskpulse_kern::signatur::Signatur, davor: &str, danach: &str) -> (String, feld::Zutat) {
+    let mut z = feld::Zutat { signatur: Some((davor.len()..davor.len() + s.text.len(), s.nr)), ..Default::default() };
+    z.anhaengen(&feld::Zutat { marken: s.gestalt.clone(), links: s.links.clone(), signatur: None }, davor.len());
+    (format!("{davor}{}{danach}", s.text), z)
 }
 
 /// Bilder aus dem Netz verraten dem Absender, dass die Mail gelesen wurde. Darum nur eingebettete.

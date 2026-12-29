@@ -12,7 +12,6 @@ use base64::prelude::*;
 use deskpulse_kern::{
     datum::Datum,
     frei::Zeitraum,
-    gestalt,
     kategorie::Kategorie,
     mail::{Anhang, Art, Einladung, Fahne, Inhalt, Reihe, Tat, Wer},
 };
@@ -244,21 +243,16 @@ impl Probe {
             unterhaltung: String::new(),
         };
         let leute = |l: &[String]| l.iter().map(|a| Wer::from(a.clone())).collect();
-        let mut html = gestalt::als_html(&a.text, &a.gestalt);
-        let mut im_text = vec![];
-        for (n, d) in &a.dateien {
+        let (html, im_text) = a.html(|n, d| {
             let art = if n.ends_with(".png") { "png" } else { "jpeg" };
-            let quelle = format!("data:image/{art};base64,{}", BASE64_STANDARD.encode(d));
-            if let Some(h) = gestalt::bild_hinein(&html, n, &quelle, gestalt::png_breite(d)) {
-                html = h;
-                im_text.push(n);
-            }
-        }
+            format!("data:image/{art};base64,{}", BASE64_STANDARD.encode(d))
+        });
         let anhaenge = a
             .dateien
             .iter()
-            .filter(|(n, _)| !im_text.contains(&n))
-            .map(|(n, d)| Anhang { id: "x".into(), name: n.clone(), byte: d.len() as u64 })
+            .enumerate()
+            .filter(|(i, _)| !im_text.contains(i))
+            .map(|(_, (n, d))| Anhang { id: "x".into(), name: n.clone(), byte: d.len() as u64 })
             .collect();
         let b = Brief {
             adresse: a.absender.clone().or(a.postfach.clone()).unwrap_or(ich.adresse),

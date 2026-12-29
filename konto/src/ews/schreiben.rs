@@ -9,7 +9,6 @@ use crate::{
 use base64::prelude::*;
 use deskpulse_kern::t;
 use deskpulse_kern::{
-    gestalt,
     kategorie::Kategorie,
     mail::{Antwort, Fahne, Tat},
     text::zeigbar,
@@ -39,11 +38,7 @@ fn stelle(name: &str, (id, stand): &Marke) -> String {
 
 /// Text aus dem Schreibfeld, wie Outlook ihn sonst auch schickt.
 pub(crate) fn html(a: &Ausgang) -> String {
-    let mut innen = gestalt::als_html(&a.text, &a.gestalt).replace("<p>", deskpulse_kern::html::ABSATZ);
-    for (name, daten) in &a.dateien {
-        let quelle = format!("cid:{}", kennung(name, daten));
-        innen = gestalt::bild_hinein(&innen, name, &quelle, gestalt::png_breite(daten)).unwrap_or(innen);
-    }
+    let innen = a.html(|name, daten| format!("cid:{}", kennung(name, daten))).0.replace("<p>", deskpulse_kern::html::ABSATZ);
     format!(r#"<div style="font-family:'Segoe UI',Calibri,sans-serif;font-size:11pt">{innen}</div>"#)
 }
 
@@ -449,7 +444,7 @@ mod tests {
     use super::super::tests::ews;
     use super::*;
     use crate::Server;
-    use deskpulse_kern::datum::Datum;
+    use deskpulse_kern::{datum::Datum, gestalt};
 
     fn antwort(was: &str, innen: &str) -> String {
         format!(
@@ -635,6 +630,8 @@ mod tests {
             betreff: "Schlüssel & <Tür>".into(),
             text: "Hallo\n<b>Jana</b>\u{1}\n\nGruß".into(),
             gestalt: vec![gestalt::Marke { ort: 0..5, stil: gestalt::Stil::Fett }],
+            links: vec![],
+            breiten: vec![],
             dateien: vec![],
             auf: None,
             alt: None,

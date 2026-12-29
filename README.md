@@ -39,7 +39,7 @@ Try it without an account: `DeskPulse.exe --demo` shows everything with made-up 
 | | |
 | --- | --- |
 | **Mail** | Folders, conversations, search, rules, categories, flags, shared mailboxes (also those with their own user and password), out of office |
-| **Writing** | Send later, undo send, text snippets, signatures, spell check on your PC, a reminder when the attachment is missing |
+| **Writing** | Send later, undo send, text snippets, signatures with logo and links for each mailbox, spell check on your PC, a reminder when the attachment is missing |
 | **Calendar** | Recurring events, invitations, colleagues' calendars, find a time that suits everyone |
 | **Rooms** | See which rooms are free and book a gap with one click |
 | **Tasks and contacts** | Tasks with due dates, an address book that includes your company's directory |
@@ -106,7 +106,7 @@ Every release is scanned automatically. Click the tile for the full report:
 Just want to look around? `.\DeskPulse.exe --demo` uses made-up data and never touches the network.
 
 > [!NOTE]
-> DeskPulse is new and a hobby project. Keep your current mail app installed at first. It is developed on Windows 11 and not yet tested on Windows 10.
+> DeskPulse is new and a hobby project. Keep your current mail app installed at first.
 
 ### For company IT
 

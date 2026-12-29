@@ -9,6 +9,7 @@ use crate::{
     draussen,
     echt::Fehlend,
     feld, protokoll,
+    signatur::{SignaturKarte, SignaturenNeu},
     stil::*,
     system::{self, Vorgabe},
     teile::*,
@@ -168,8 +169,7 @@ pub struct EinstellungsSeite {
     ohne_exchange: bool,
     /// Der Mailserver ist jetzt ein anderer als beim Start.
     neustart: bool,
-    signatur: Entity<TextareaState>,
-    signatur_wartet: Option<Task<()>>,
+    pub signaturen: Entity<SignaturKarte>,
     lizenzen: bool,
     rollen: ScrollHandle,
     reiter: Reiter,
@@ -326,14 +326,7 @@ impl EinstellungsSeite {
                 abbrechen: cx.focus_handle().tab_stop(true),
             }
         };
-        let signatur = cx.new(|cx| {
-            let mut t =
-                TextareaState::new(window, cx).placeholder(t!("Viele Grüße\nDein Name")).default_value(wahl.signatur.clone());
-            t.set_accessibility(InputAccessibility::new(Some(Role::MultilineTextInput)).with_label(Some(t!("Signatur").into())));
-            feld::mit_menue(&mut t, cx);
-            t
-        });
-        feld::pruefen(&signatur, cx);
+        let signaturen = cx.new(|cx| SignaturKarte::neu(wahl.signaturen.clone(), window, cx));
         let was = cx.new(|cx| {
             let mut t = TextareaState::new(window, cx).placeholder(t!("Was wolltest du tun, und was ist passiert?"));
             t.set_accessibility(
@@ -353,15 +346,7 @@ impl EinstellungsSeite {
                 cx.notify();
             }
         });
-        let abo = cx.subscribe(&signatur, |this, _, e: &InputEvent, cx| {
-            if matches!(e, InputEvent::Change) {
-                // Nicht bei jedem Buchstaben auf die Platte.
-                this.signatur_wartet = Some(cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(Duration::from_millis(600)).await;
-                    let _ = this.update(cx, |this, cx| this.signatur_merken(cx));
-                }));
-            }
-        });
+        let abo = cx.subscribe(&signaturen, |this, _, SignaturenNeu(neu), cx| this.aendern(|w| w.signaturen = neu.clone(), cx));
         let neues_postfach = eingabe(t!("Geteiltes Postfach"), "", "info@firma.example", window, cx);
         let abo_postfach = cx.subscribe_in(&neues_postfach, window, |this, _, e: &InputEvent, window, cx| match e {
             InputEvent::Change => {
@@ -395,8 +380,7 @@ impl EinstellungsSeite {
             regeln: cx.new(crate::regeln::RegelKarte::neu),
             kategorien: cx.new(|cx| crate::regeln::KategorieKarte::neu(window, cx)),
             karten,
-            signatur,
-            signatur_wartet: None,
+            signaturen,
             lizenzen: false,
             rollen: ScrollHandle::new(),
             reiter: Reiter::Zugaenge,
@@ -580,10 +564,9 @@ impl EinstellungsSeite {
 
     /// Nimmt die Signatur aus dem Feld, auch wenn die App gleich zugeht.
     pub fn signatur_merken(&mut self, cx: &mut Context<Self>) {
-        self.signatur_wartet = None;
-        let text = self.signatur.read(cx).value().to_string();
-        if text != self.wahl.signatur {
-            self.aendern(|w| w.signatur = text, cx);
+        let neu = self.signaturen.update(cx, |k, cx| k.fertig(cx));
+        if neu != self.wahl.signaturen {
+            self.aendern(|w| w.signaturen = neu, cx);
         }
     }
 
@@ -1670,27 +1653,6 @@ impl EinstellungsSeite {
             .into_any_element()
     }
 
-    fn mails(&self, s: Stil, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let w = &self.wahl;
-        let aktiv = self.signatur.focus_handle(cx).is_focused(window);
-        karte("signatur", t!("Signatur"), cx)
-            .child(textfeld(&self.signatur, 120., aktiv, s))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        haken("signatur-neu", t!("Unter neue Mails"), "", w.signatur_neu, s)
-                            .on_click(cx.listener(|this, _, _, cx| this.aendern(|w| w.signatur_neu ^= true, cx))),
-                    )
-                    .child(
-                        haken("signatur-antwort", t!("Unter Antworten und Weitergeleitetes"), "", w.signatur_antwort, s)
-                            .on_click(cx.listener(|this, _, _, cx| this.aendern(|w| w.signatur_antwort ^= true, cx))),
-                    ),
-            )
-            .into_any_element()
-    }
-
     fn hinweise(&self, s: Stil, cx: &mut Context<Self>) -> AnyElement {
         const { assert!(VORLAUF == 15) };
         let w = &self.wahl;
@@ -1816,7 +1778,7 @@ impl Render for EinstellungsSeite {
                     .when(self.wahl.zeigt(SYSTEME), |d| d.child(self.zugang(2, s, window, cx))),
             ),
             Reiter::Mails => (
-                spalte().child(self.mails(s, window, cx)).child(self.abwesend.clone()),
+                spalte().child(self.signaturen.clone()).child(self.abwesend.clone()),
                 spalte().child(self.umgang(s, cx)).child(self.regeln.clone()).child(self.kategorien.clone()),
             ),
             Reiter::Allgemein => {

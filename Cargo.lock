@@ -1177,6 +1177,7 @@ dependencies = [
 name = "deskpulse-kern"
 version = "1.3.0"
 dependencies = [
+ "base64",
  "serde",
  "serde_json",
 ]

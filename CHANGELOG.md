@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Signatures like in Outlook.** Create several with a name: bold, italic, colors, links and your logo. Pick one for new messages and one for replies, separately for each mailbox, and switch while you write. If you change the sender, the signature changes with it
+- "Import from Outlook" brings over the signatures from this PC, with links and logo. Tables become plain text
+- Your current signature stays, in the same places as before
+
 ## 1.3.0
 
 - **A new first start.** DeskPulse welcomes you and gets your mailbox: on its own if your company uses Exchange, otherwise with your email address and password. You can also look around with made-up mail first

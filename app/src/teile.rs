@@ -244,6 +244,8 @@ pub mod zeichen {
     pub const SEITE: &str = "\u{E90D}";
     /// Hält in einem Menü den Platz frei.
     pub const LEER: &str = "";
+    pub const BILD: &str = "\u{E8B9}";
+    pub const SIGNATUR: &str = "\u{E76D}";
     pub const KATEGORIE: &str = "\u{E8EC}";
 }
 

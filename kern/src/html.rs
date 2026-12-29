@@ -1,7 +1,7 @@
 //! HTML-Mails sind Daten von Fremden. Hier werden sie eingesperrt.
 
 use crate::farbe::{Farbe, Rolle, css};
-use crate::gestalt::{Marke, STILE, Stil, ordnen};
+use crate::gestalt::{Link, Marke, STILE, Stil, ordnen};
 use crate::tf;
 use std::borrow::Cow;
 
@@ -768,7 +768,7 @@ fn text_aus(html: &str) -> String {
     // Leerraum im Quelltext zählt nicht, und höchstens eine leere Zeile bleibt.
     let (mut fertig, mut war_leer) = (String::new(), true);
     for zeile in aus.lines().map(|z| z.split_whitespace().collect::<Vec<_>>().join(" ")) {
-        let leer = zeile.chars().all(|c| matches!(c, ' ' | FEST | LEER) || STELLEN.contains(&c));
+        let leer = zeile.chars().all(|c| matches!(c, ' ' | FEST | LEER) || STELLEN.contains(&c) || fuer_link(c));
         let gewollt = zeile.contains(LEER);
         if leer {
             fertig.extend(zeile.chars().filter(|c| !matches!(*c, ' ' | FEST | LEER)));
@@ -807,9 +807,84 @@ pub fn bildname(n: usize, art: &str) -> String {
     tf!("Bild {}.{art}", n + 1; art)
 }
 
-/// Wie `als_text`, dazu was fett, farbig oder größer ist. Von Bildern bleibt der Name. Zum Weiterschreiben.
+/// Eine Mail zum Weiterschreiben.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Gelesen {
+    pub text: String,
+    pub marken: Vec<Marke>,
+    pub links: Vec<Link>,
+    /// Wie breit ein Bild gezeigt wird, wo die Mail es sagt. Mit dem Namen, der im Text steht.
+    pub breiten: Vec<(String, u32)>,
+}
+
+/// Wie `als_text`, dazu was fett, farbig oder größer ist. Von Bildern bleibt der Name, hinter Links steht das Ziel.
 pub fn mit_marken(html: &str) -> (String, Vec<Marke>) {
-    let html = glatt(&ohne_kommentare(html)).replace(STELLEN, "").replace([ZELLE, FEST, LEER], "");
+    let g = gelesen(html, false, &bildname);
+    (g.text, g.marken)
+}
+
+/// Dasselbe, aber Links bleiben hinter ihren Wörtern.
+pub fn lesen(html: &str) -> Gelesen {
+    gelesen(html, true, &bildname)
+}
+
+/// Hier endet ein Link. Vorn steht `LINKS` mit seiner Nummer.
+const LINK_ZU: char = '\u{E014}';
+const LINKS: std::ops::RangeInclusive<char> = '\u{F0000}'..='\u{FFFFD}';
+
+fn fuer_link(c: char) -> bool {
+    c == LINK_ZU || LINKS.contains(&c)
+}
+
+/// Punkte wie `150`, `150px` oder `112.5pt`. Prozente sagen hier nichts.
+fn punktbreite(marke: &str) -> Option<u32> {
+    let css = attribut(marke, "style").into_iter().flat_map(|s| s.split(';')).filter_map(|a| a.split_once(':'));
+    let mut werte = css.filter(|(n, _)| n.trim().eq_ignore_ascii_case("width")).map(|(_, w)| w).chain(attribut(marke, "width"));
+    werte.find_map(|w| {
+        let w = w.trim().to_ascii_lowercase();
+        let (zahl, mal) = w.strip_suffix("pt").map_or((w.strip_suffix("px").unwrap_or(&w), 1.), |z| (z, 4. / 3.));
+        zahl.trim().parse::<f32>().ok().map(|z| (z * mal).round()).filter(|b| (1. ..=2000.).contains(b)).map(|b| b as u32)
+    })
+}
+
+/// Jeder Absatz wird zu einer Zeile. Signaturen aus Outlook haben keinen Abstand dazwischen.
+pub(crate) fn absatz_als_zeile(html: &str) -> String {
+    let (mut aus, mut bis) = (String::with_capacity(html.len()), 0);
+    for (von, name, ende) in marken(html) {
+        let neu = match name.as_str() {
+            "p" | "div" => "",
+            "/p" | "/div" => "<br>",
+            _ => continue,
+        };
+        if von >= bis {
+            aus.push_str(&html[bis..von]);
+            aus.push_str(neu);
+            bis = ende;
+        }
+    }
+    aus + &html[bis..]
+}
+
+/// Gibt jedem Bild eine andere Quelle, wenn `neu` eine nennt.
+pub(crate) fn bildquellen(html: &str, mut neu: impl FnMut(&str) -> Option<String>) -> String {
+    let (mut aus, mut bis) = (String::with_capacity(html.len()), 0);
+    for (von, name, ende) in marken(html) {
+        if name != "img" || von < bis {
+            continue;
+        }
+        let marke = &html[von..ende];
+        let Some(q) = attribut(marke, "src").and_then(|q| neu(&zeichen_lesen(q))) else { continue };
+        aus.push_str(&html[bis..von]);
+        let breit = punktbreite(marke).map_or(String::new(), |b| format!(r#" width="{b}""#));
+        aus.push_str(&format!(r#"<img src="{q}"{breit}>"#));
+        bis = ende;
+    }
+    aus + &html[bis..]
+}
+
+pub(crate) fn gelesen(html: &str, eigene_links: bool, bildname: &dyn Fn(usize, &str) -> String) -> Gelesen {
+    let html = glatt(&ohne_kommentare(html)).replace(STELLEN, "").replace([ZELLE, FEST, LEER], "").replace(fuer_link, "");
+    let (mut ziele, mut breiten): (Vec<String>, Vec<(String, u32)>) = (vec![], vec![]);
     let html = ["&nbsp;", "&#160;", "&#xA0;", "&#xa0;", "\u{a0}"].iter().fold(html, |h, n| h.replace(n, "\u{E017}"));
     let html =
         html.replace(ABSATZ, "<p>").replace("<p>\u{E017}</p>", "<p>\u{E018}</p>").replace("<p>\u{E017}<br>", "<p>\u{E018}<br>");
@@ -833,6 +908,9 @@ pub fn mit_marken(html: &str) -> (String, Vec<Marke>) {
             mit.push_str(&html[bis..von]);
             bis = ende;
             // Links trägt der Text selbst. Steht das Ziel nicht schon da, kommt es dahinter.
+            if let Some((_, _)) = link.take_if(|_| eigene_links) {
+                mit.push(LINK_ZU);
+            }
             if let Some((ziel, ab)) = link.take() {
                 let da = text_aus(&mit[ab..]);
                 let kurz = |t: &str| {
@@ -846,6 +924,17 @@ pub fn mit_marken(html: &str) -> (String, Vec<Marke>) {
             }
             let ziel = attribut(&html[von..ende], "href").map(str::trim).filter(|_| name == "a");
             let netz = |z: &&str| ["http://", "https://", "mailto:"].iter().any(|n| z.to_ascii_lowercase().starts_with(n));
+            if eigene_links {
+                let ziel = ziel
+                    .and_then(|z| crate::gestalt::ziel(&zeichen_lesen(z)).filter(|n| n.eq_ignore_ascii_case(&zeichen_lesen(z))));
+                let nummer = char::from_u32(*LINKS.start() as u32 + ziele.len() as u32).filter(|c| LINKS.contains(c));
+                if let Some((z, c)) = ziel.zip(nummer) {
+                    mit.push(c);
+                    link = Some((String::new(), 0));
+                    ziele.push(z);
+                }
+                continue;
+            }
             link = ziel.filter(netz).map(|z| (z.replace('<', "&lt;"), mit.len()));
             continue;
         }
@@ -865,7 +954,13 @@ pub fn mit_marken(html: &str) -> (String, Vec<Marke>) {
             "img" => attribut(&html[von..ende], "src")
                 .and_then(|q| bilder_im_text(q).first().copied())
                 .and_then(|b| bilder.iter().position(|a| *a == b))
-                .map(|i| crate::gestalt::platzhalter(&bildname(i, bilder[i].0))),
+                .map(|i| {
+                    let name = bildname(i, bilder[i].0);
+                    if let Some(b) = punktbreite(&html[von..ende]).filter(|_| !breiten.iter().any(|(n, _)| *n == name)) {
+                        breiten.push((name.clone(), b));
+                    }
+                    crate::gestalt::platzhalter(&name)
+                }),
             _ => None,
         };
         if let Some(neu) = zusatz {
@@ -931,7 +1026,17 @@ pub fn mit_marken(html: &str) -> (String, Vec<Marke>) {
     // Leere Zellen halten nur ihr festes Leerzeichen fest.
     let roh = roh.replace("\u{E017}\u{E016}", "\u{E016}").replace("\u{E016}\u{E017}", "\u{E016}");
     let roh = roh.replace(ZELLE, "\t").replace(FEST, " ");
+    let (mut links, mut link): (Vec<Link>, Option<(usize, usize)>) = (vec![], None);
     for c in roh.chars() {
+        if fuer_link(c) {
+            if let Some((n, ab)) = link.take() {
+                links.push(Link { ort: ab..text.len(), ziel: ziele[n].clone() });
+            }
+            if c != LINK_ZU {
+                link = Some(((c as u32 - *LINKS.start() as u32) as usize, text.len()));
+            }
+            continue;
+        }
         match STELLEN.iter().position(|s| *s == c) {
             None => text.push(c),
             Some(n) if n % 2 == 0 => offen[n / 2].push(text.len()),
@@ -947,7 +1052,16 @@ pub fn mit_marken(html: &str) -> (String, Vec<Marke>) {
         gefunden.push(Marke { ort: ab..text.len(), stil: STILE[i] });
     }
     gefunden.iter_mut().for_each(|m| m.ort.end = m.ort.end.min(text.len()));
-    (text, ordnen(gefunden))
+    links.extend(link.map(|(n, ab)| Link { ort: ab..text.len(), ziel: ziele[n].clone() }));
+    for l in &mut links {
+        l.ort.end = l.ort.end.min(text.len());
+        l.ort.start = l.ort.start.min(l.ort.end);
+        let da = &text[l.ort.clone()];
+        l.ort = l.ort.start + (da.len() - da.trim_start().len())
+            ..l.ort.start + da.trim_end().len().max(da.len() - da.trim_start().len());
+    }
+    links.retain(|l| !l.ort.is_empty() && !crate::gestalt::von_selbst(&text[l.ort.clone()], &l.ziel));
+    Gelesen { text, marken: ordnen(gefunden), links, breiten }
 }
 
 /// `&uuml;` und `&#252;` werden zu ü. In einem Durchgang, damit aus `&amp;lt;` nicht `<` wird.

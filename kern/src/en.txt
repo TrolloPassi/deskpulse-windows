@@ -193,8 +193,6 @@ Zeigen	Show
 Echtes Postfach	Real mailbox
 Gilt ab dem nächsten Start.	Applies from the next start.
 Mit Windows starten	Start with Windows
-Unter neue Mails	Below new messages
-Unter Antworten und Weitergeleitetes	Below replies and forwards
 Hinweise von Windows	Windows notifications
 Bei neuen Mails	For new mail
 Vor Terminen	Before events
@@ -2058,3 +2056,38 @@ Mit Microsoft anmelden	Sign in with Microsoft
 Melde dich im Browser an. Hier geht es dann von allein weiter.	Sign in in the browser. It continues here on its own.
 Lieber mit App-Passwort	Use an app password instead
 Microsoft lässt dein Konto gerade nichts senden. Öffne outlook.com im Browser und bestätige es dort.	Microsoft is not letting your account send right now. Open outlook.com in your browser and verify it there.
+Alle Postfächer	All mailboxes
+Alle anderen	All others
+Als Logo geht nur ein Bild als PNG, JPG oder GIF.	A logo has to be a PNG, JPG or GIF image.
+Antworten und Weiterleiten	Replies and forwards
+Aus Outlook holen	Import from Outlook
+Das Bild ist größer als 1 MB. Es ginge mit jeder Mail hinaus, nimm ein kleineres.	This image is larger than 1 MB. It would go out with every email, so pick a smaller one.
+Das Logo aus deiner Signatur fehlt, es ließ sich nicht ablegen.	The logo from your signature is missing because it could not be stored.
+Das ist keine Adresse für einen Link. Schreib sie so: https://firma.example	That isn't an address for a link. Write it like https://firma.example
+Dieses Bild lässt sich nicht lesen.	This image can't be read.
+Eine Signatur übernommen.	Imported one signature.
+Größer	Larger
+In Outlook auf diesem PC liegt keine neue Signatur.	Outlook on this PC has no new signature.
+Kein Link	No link
+Kleiner	Smaller
+Link	Link
+Logo	Logo
+Manche Bilder ließen sich nicht mitnehmen, füg sie von Hand ein.	Some images could not be imported. Add them by hand.
+Markier erst das Wort, das zum Link werden soll.	First select the word that should become a link.
+Mehr Signaturen passen nicht ins Menü. Lösch erst eine.	No more signatures fit in the menu. Delete one first.
+Meine Signatur	My signature
+Name der Signatur	Signature name
+Neue Mails	New emails
+Neue Signatur	New signature
+Noch keine Signatur. Leg eine an oder hol deine aus Outlook.	No signature yet. Create one or import yours from Outlook.
+Signatur wählen	Choose signature
+Signatur …	Signature …
+Signatur: {name}	Signature: {name}
+Signaturen	Signatures
+So kommt sie an	How it arrives
+Strg+K	Ctrl+K
+Verlinken	Add link
+Welche wo von allein steht	Which one is added automatically
+Wohin der Link führt	Where the link goes
+Zum Beispiel Firma	For example Company
+{n} Signaturen übernommen.	Imported {n} signatures.

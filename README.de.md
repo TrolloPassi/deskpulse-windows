@@ -37,7 +37,7 @@
 | | |
 | --- | --- |
 | **Mails** | Ordner, Unterhaltungen, Suche, Regeln, Kategorien, Fahnen, geteilte Postfächer (auch mit eigenem Benutzer und Passwort), Abwesenheit |
-| **Schreiben** | Später senden, Senden zurückholen, Textbausteine, Signaturen, Rechtschreibung auf dem PC, Hinweis bei fehlendem Anhang |
+| **Schreiben** | Später senden, Senden zurückholen, Textbausteine, Signaturen mit Logo und Links je Postfach, Rechtschreibung auf dem PC, Hinweis bei fehlendem Anhang |
 | **Kalender** | Serien, Einladungen, Kalender von Kollegen, „Da können alle“ |
 | **Räume** | Freie Räume sehen und mit einem Klick in die Lücke buchen |
 | **Aufgaben und Kontakte** | Aufgaben mit Termin, Adressbuch samt Verzeichnis der Firma |
@@ -104,7 +104,7 @@ Jede Fassung wird von selbst geprüft. Ein Klick auf die Kachel zeigt den ganzen
 Erst nur ansehen? Mit `.\DeskPulse.exe --demo` ist alles erfunden und nichts geht ins Netz.
 
 > [!NOTE]
-> DeskPulse ist neu und ein Hobbyprojekt. Lass dein bisheriges Mailprogramm am Anfang noch installiert. Entwickelt wird auf Windows 11, auf Windows 10 ist es noch nicht getestet.
+> DeskPulse ist neu und ein Hobbyprojekt. Lass dein bisheriges Mailprogramm am Anfang noch installiert.
 
 ### Für die Firmen-IT
 

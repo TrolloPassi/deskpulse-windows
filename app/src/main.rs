@@ -24,6 +24,7 @@ mod nutzer;
 mod protokoll;
 mod putty;
 mod regeln;
+mod signatur;
 mod start;
 mod stil;
 mod symbolzahl;
@@ -454,6 +455,7 @@ impl Fenster {
             melder.laden(d);
         }
         let einstellungen = cx.new(|cx| EinstellungsSeite::neu(netz, wahl, datei, window, cx));
+        einstellungen.read(cx).signaturen.clone().update(cx, |k, _| k.mail = Some(mail.downgrade()));
         let (nach, spalten) = (einstellungen.read(cx).wahl.sortierung, einstellungen.read(cx).wahl.spalten);
         mail.update(cx, |m, _| {
             m.postfach.sortieren(nach);
@@ -1113,7 +1115,7 @@ impl Fenster {
         }
         self.symbolzahl_zeigen(cx);
         let w = &self.einstellungen.read(cx).wahl;
-        let signatur = [w.signatur_neu, w.signatur_antwort].map(|an| if an { w.signatur.clone() } else { String::new() });
+        let signaturen = w.signaturen.clone();
         let ganz = w.clone();
         let postfaecher = w.postfaecher.clone();
         let bausteine = w.bausteine.clone();
@@ -1125,7 +1127,7 @@ impl Fenster {
         self.systeme.update(cx, |s, cx| s.schalten(systeme, cx));
         self.start.update(cx, |s, cx| s.systeme_zeigen(systeme, cx));
         self.mail.update(cx, |m, cx| {
-            m.signatur = signatur;
+            m.signaturen = signaturen;
             m.bausteine = bausteine;
             m.anhang_pruefen = anhang;
             m.lesen_wie(lesen, weiter);

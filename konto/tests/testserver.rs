@@ -5,10 +5,11 @@
 use deskpulse_kern::{
     datum::Datum,
     frei::Lage,
-    gestalt::{Marke, Stil},
+    gestalt::{Link, Marke, Stil},
     kategorie::Kategorie,
     mail::{Antwort, Art, Fahne, Filter, Inhalt, Sortierung, Tat, Wer},
     serie::{Ende, Serie, Takt},
+    signatur::aus_outlook,
 };
 use deskpulse_konto::{
     Abwesend, AufgabeTat, Ausgang, Aussen, Erg, Fehler, Kontakt, KontaktTat, Kopf, Meldung, Ordner, Server,
@@ -125,6 +126,8 @@ fn mail(an: String, betreff: &str) -> Ausgang {
         betreff: betreff.into(),
         text: "Hallo,\n\nGrüße & <Küsse> aus Köln\n\nName\tStück\nMaus\t3".into(),
         gestalt: vec![Marke { ort: 0..5, stil: Stil::Fett }],
+        links: vec![],
+        breiten: vec![],
         wichtig: false,
         quittung: false,
         spaeter: None,
@@ -1343,6 +1346,67 @@ fn schwierige_mails_mit(art: Weg) {
 }
 
 /// Termine, die es in sich haben. Läuft in der Test-VM, braucht dort `rechte.ps1`: Pascal darf Janas Kalender lesen.
+/// Eine gestaltete Signatur mit Links und Logo, so wie sie beim Empfänger und in den Entwürfen ankommt.
+#[test]
+#[ignore = "braucht den Testserver, siehe oben"]
+fn signaturen() {
+    let schlecht: Vec<String> = [("EWS", Weg::Exchange), ("JMAP", Weg::Jmap), ("IMAP", Weg::Imap)]
+        .into_iter()
+        .flat_map(|(name, art)| signaturen_mit(name, art).into_iter().map(move |f| format!("{name}: {f}")))
+        .collect();
+    assert!(schlecht.is_empty(), "{schlecht:?}");
+}
+
+fn signaturen_mit(weg: &str, art: Weg) -> Vec<String> {
+    println!("\nSignaturen über {weg}");
+    let (mut ich, mut jana, mut b) = (als("pascal", art), als("jana", art), Bericht::default());
+    let m = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
+    let roh = r#"<p>Viele Grüße</p><p>&nbsp;</p><p><b style="color:#c00000">Pascal Beispiel</b></p>
+        <p><a href="https://firma.example/?a=1&amp;b=2">Unsere Seite</a>, <a href="tel:+4930123">Büro</a></p>
+        <p><img src="Logo/image001.png" width=123></p>"#;
+    let (s, fehlen) = aus_outlook("Firma", roh.as_bytes(), |_| Some(bild(77)));
+    assert_eq!((fehlen, s.bilder.len(), s.links.len()), (0, 1, 2));
+    let vorn = "Hallo Jana,\n\n";
+    let hin = |o: &std::ops::Range<usize>| o.start + vorn.len()..o.end + vorn.len();
+    let a = Ausgang {
+        text: format!("{vorn}{}", s.text),
+        gestalt: s.gestalt.iter().map(|m| Marke { ort: hin(&m.ort), stil: m.stil }).collect(),
+        links: s.links.iter().map(|l| Link { ort: hin(&l.ort), ziel: l.ziel.clone() }).collect(),
+        breiten: vec![(s.bilder[0].name.clone(), 123)],
+        dateien: vec![(s.bilder[0].name.clone(), bild(77))],
+        ..mail(an("jana"), &format!("Signatur {weg} {m}"))
+    };
+    let pruefen = |x: &deskpulse_konto::Brief| {
+        let Inhalt::Html(h) = &x.inhalt else { return Err(format!("kein HTML: {:?}", x.inhalt)) };
+        let g = deskpulse_kern::html::lesen(h);
+        let ort = s.finden(&g.text).map(|o| o.start);
+        let ziele: Vec<_> = g.links.iter().map(|l| l.ziel.as_str()).collect();
+        let bunt = g.marken == a.gestalt;
+        soll(
+            ort == Some(vorn.len())
+                && bunt
+                && ziele == ["https://firma.example/?a=1&b=2", "tel:+4930123"]
+                && h.contains(&als_quelle(&bild(77)))
+                && matches!(g.breiten.as_slice(), [(_, 123)])
+                && x.anhaenge.is_empty(),
+            (ort, &g, &x.anhaenge),
+        )
+    };
+    let brief = |s: &mut S, wo: &str| {
+        let k = warten(|| finden(s, wo, &a.betreff))?;
+        t(s.mail(&k.id)).map(|x| (k, x))
+    };
+    let jein = ordner(&mut jana, Art::Eingang).unwrap().id;
+    let entwuerfe = ordner(&mut ich, Art::Entwuerfe).unwrap().id;
+    let r = t(ich.entwurf(&a)).and_then(|()| brief(&mut ich, &entwuerfe));
+    if let Some((k, x)) = b.schritt("Entwurf gesichert", r) {
+        b.schritt("Im Entwurf ist die Signatur wiederzufinden", pruefen(&x));
+        let r = t(ich.senden(&Ausgang { alt: Some(k.id), ..a.clone() })).and_then(|()| brief(&mut jana, &jein));
+        b.schritt("Kommt mit Farbe, Links und Logo an", r.and_then(|(_, x)| pruefen(&x)));
+    }
+    b.schlecht
+}
+
 #[test]
 #[ignore = "braucht den Exchange in der Test-VM"]
 fn schwierige_termine() {

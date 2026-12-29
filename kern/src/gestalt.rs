@@ -84,6 +84,46 @@ pub struct Marke {
     pub stil: Stil,
 }
 
+/// Ein Wort, das woandershin führt. Was im Text selbst eine Adresse ist, braucht das nicht.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Link {
+    pub ort: Range<usize>,
+    pub ziel: String,
+}
+
+/// Macht aus dem, was jemand als Ziel eintippt, eine Adresse. Nichts, wenn es keine ist, die in eine Mail gehört.
+pub fn ziel(eingabe: &str) -> Option<String> {
+    let e = eingabe.trim();
+    if e.is_empty() || e.chars().any(|c| c.is_whitespace() || c.is_control() || "<>\"".contains(c)) {
+        return None;
+    }
+    let klein = e.to_ascii_lowercase();
+    if let Some(kopf) = ["https://", "http://", "mailto:", "tel:"].iter().find(|k| klein.starts_with(**k)) {
+        return (e.len() > kopf.len()).then(|| e.to_string());
+    }
+    // `javascript:` und `file:` nicht, `firma.example:8080` schon.
+    let art = e.split(['/', '?', '#']).next().unwrap_or("").split_once(':');
+    if art.is_some_and(|(_, port)| port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()))
+        || e.starts_with(['/', '\\', '.'])
+    {
+        return None;
+    }
+    if e.contains('@') && !e.contains('/') {
+        return Some(format!("mailto:{e}"));
+    }
+    e.split('/').next().is_some_and(|h| h.contains('.')).then(|| format!("https://{e}"))
+}
+
+/// Wird aus diesem Text beim Senden von selbst genau dieser Link?
+pub(crate) fn von_selbst(text: &str, ziel: &str) -> bool {
+    adressen(text) == [0..text.len()] && von_selbst_ziel(text).trim_end_matches('/') == ziel.trim_end_matches('/')
+}
+
+fn von_selbst_ziel(adresse: &str) -> String {
+    let kurz = adresse.get(..4).is_some_and(|w| w.eq_ignore_ascii_case("www."));
+    if kurz { format!("https://{adresse}") } else { adresse.into() }
+}
+
 /// Was vor einem Punkt einer Liste steht.
 const PUNKT: &str = "• ";
 
@@ -208,8 +248,21 @@ fn sicher(c: char, aus: &mut String) {
     }
 }
 
-fn zeile_html(zeile: &str, stile: &[u8]) -> String {
-    let links = adressen(zeile);
+/// `ab` ist die Stelle der Zeile im ganzen Text, dort zählen die `eigenen` Links.
+fn zeile_html(zeile: &str, stile: &[u8], eigene: &[Link], ab: usize) -> String {
+    let bis = ab + zeile.len();
+    let mut links: Vec<(Range<usize>, String)> = eigene
+        .iter()
+        .map(|l| (l.ort.start.max(ab)..l.ort.end.min(bis), &l.ziel))
+        .filter(|(o, _)| o.start < o.end && zeile.is_char_boundary(o.start - ab) && zeile.is_char_boundary(o.end - ab))
+        .filter_map(|(o, z)| Some((o.start - ab..o.end - ab, ziel(z)?)))
+        .collect();
+    links.sort_by_key(|(o, _)| o.start);
+    links.dedup_by(|b, a| b.0.start < a.0.end);
+    let frei: Vec<_> =
+        adressen(zeile).into_iter().filter(|a| !links.iter().any(|(o, _)| o.start < a.end && a.start < o.end)).collect();
+    links.extend(frei.into_iter().map(|a| (a.clone(), von_selbst_ziel(&zeile[a]))));
+    links.sort_by_key(|(o, _)| o.start);
     let (mut aus, mut offen, mut link) = (String::with_capacity(zeile.len()), 0u8, None);
     let ist = |stile: u8, s: Stil| stile & 1 << s as u8 != 0;
     let zu = |aus: &mut String, stile: u8| {
@@ -224,10 +277,10 @@ fn zeile_html(zeile: &str, stile: &[u8]) -> String {
         if c.is_control() && c != '\t' {
             continue;
         }
-        while links.get(naechster).is_some_and(|l| l.end <= i) {
+        while links.get(naechster).is_some_and(|(l, _)| l.end <= i) {
             naechster += 1;
         }
-        let hier = links.get(naechster).filter(|l| l.start <= i).map(|_| naechster);
+        let hier = links.get(naechster).filter(|(l, _)| l.start <= i).map(|_| naechster);
         if hier != link || stile[i] != offen {
             zu(&mut aus, offen);
             offen = stile[i];
@@ -236,12 +289,8 @@ fn zeile_html(zeile: &str, stile: &[u8]) -> String {
                     aus.push_str("</a>");
                 }
                 if let Some(n) = hier {
-                    let ziel = &zeile[links[n].clone()];
                     aus.push_str(r#"<a href=""#);
-                    if ziel.get(..4).is_some_and(|w| w.eq_ignore_ascii_case("www.")) {
-                        aus.push_str("https://");
-                    }
-                    ziel.chars().for_each(|c| sicher(c, &mut aus));
+                    links[n].1.chars().for_each(|c| sicher(c, &mut aus));
                     aus.push_str(r#"">"#);
                 }
                 link = hier;
@@ -275,8 +324,8 @@ pub fn ist_bild(name: &str) -> bool {
 }
 
 /// Setzt ein Bild dorthin, wo sein Name in eckigen Klammern steht. Nichts, wenn er nirgends steht.
-/// `breite` ist die des Bilds, soweit bekannt: Outlook zeigt sonst auch riesige in voller Größe.
-pub fn bild_hinein(html: &str, name: &str, quelle: &str, breite: Option<u32>) -> Option<String> {
+/// `breite` ist die des Bilds, soweit bekannt: Outlook zeigt sonst auch riesige in voller Größe. `soll` gilt immer.
+pub fn bild_hinein(html: &str, name: &str, quelle: &str, breite: Option<u32>, soll: Option<u32>) -> Option<String> {
     const BREITE: u32 = 900;
     let mut platz = String::new();
     platzhalter(name).chars().for_each(|c| sicher(c, &mut platz));
@@ -285,7 +334,7 @@ pub fn bild_hinein(html: &str, name: &str, quelle: &str, breite: Option<u32>) ->
     }
     let mut alt = String::new();
     name.chars().for_each(|c| sicher(c, &mut alt));
-    let eng = breite.filter(|b| *b > BREITE).map_or(String::new(), |_| format!(r#" width="{BREITE}""#));
+    let eng = soll.or(breite.filter(|b| *b > BREITE)).map_or(String::new(), |b| format!(r#" width="{}""#, b.min(BREITE)));
     Some(html.replace(&platz, &format!(r#"<img src="{quelle}" alt="{alt}"{eng}>"#)))
 }
 
@@ -368,6 +417,11 @@ pub fn hat_tabelle(text: &str) -> bool {
 
 /// Die Mail als HTML. Nichts aus dem Text gilt darin als Marke, eine leere Zeile trennt Absätze.
 pub fn als_html(text: &str, marken: &[Marke]) -> String {
+    als_html_mit(text, marken, &[])
+}
+
+/// Wie `als_html`, mit Links hinter Wörtern.
+pub fn als_html_mit(text: &str, marken: &[Marke], links: &[Link]) -> String {
     // Leere Zellen am Ende einer Tabelle zählen mit.
     let text = text.trim_end_matches(|c: char| c.is_whitespace() && c != '\t');
     let mut stile = vec![0u8; text.len()];
@@ -394,7 +448,7 @@ pub fn als_html(text: &str, marken: &[Marke]) -> String {
         let Some(r) = tabellen.get(t).filter(|r| r.contains(&i)) else {
             // Den Abstand hinter einer Tabelle bringt sie selbst mit.
             if !(z.trim().is_empty() && zeilen.is_empty() && t > 0 && tabellen[t - 1].end == i) {
-                zeilen.push(zeile_html(z, &stile[von..von + z.len()]));
+                zeilen.push(zeile_html(z, &stile[von..von + z.len()], links, von));
             }
             continue;
         };
@@ -406,7 +460,7 @@ pub fn als_html(text: &str, marken: &[Marke]) -> String {
         aus.push_str("<tr>");
         let mut zelle = von;
         for c in z.split('\t') {
-            let innen = zeile_html(c, &stile[zelle..zelle + c.len()]);
+            let innen = zeile_html(c, &stile[zelle..zelle + c.len()], links, zelle);
             aus.push_str(&format!("<td>{}</td>", if innen.trim().is_empty() { "&nbsp;" } else { &innen }));
             zelle += c.len() + 1;
         }
@@ -555,6 +609,56 @@ mod tests {
     }
 
     #[test]
+    fn links_hinter_woertern() {
+        let l = |ort: Range<usize>, ziel: &str| Link { ort, ziel: ziel.into() };
+        let t = "Grüße\nfirma.example, Büro\nhttps://a.example";
+        let (von, buero) = (t.find("firma").unwrap(), t.find("Büro").unwrap());
+        let links = vec![l(von..von + 13, "https://firma.example/?a=1&b=2"), l(buero..buero + 5, "tel:+4930000")];
+        let marken = [m(von..von + 5, Stil::Fett)];
+        let h = als_html_mit(t, &marken, &links);
+        assert!(
+            h.contains(
+                r#"<a href="https://firma.example/?a=1&amp;b=2"><b>firma</b>.example</a>, <a href="tel:+4930000">Büro</a>"#
+            ),
+            "{h}"
+        );
+        assert!(h.contains(r#"<a href="https://a.example">https://a.example</a>"#), "{h}");
+        // Ein Entwurf kommt genau so zurück. Was von selbst ein Link ist, steht nicht noch einmal da.
+        let g = html::lesen(&h);
+        assert_eq!((g.text.as_str(), g.marken.as_slice(), g.links.as_slice()), (t, marken.as_slice(), links.as_slice()));
+        // Ein eigenes Ziel gewinnt gegen die Adresse, die dasteht. Gefährliches bleibt Text.
+        assert!(als_html_mit("https://a.example", &[], &[l(0..17, "https://b.example")]).contains(r#"href="https://b.example""#));
+        assert!(!als_html_mit("Klick", &[], &[l(0..5, "javascript:alert(1)")]).contains("<a"));
+        // Stellen daneben, mitten im Zeichen oder übereinander schaden nicht.
+        for ort in [0..99, 50..60, 1..3, 3..3] {
+            als_html_mit("aüb\nc", &[], &[l(ort, "https://a.example"), l(0..2, "https://b.example")]);
+        }
+        assert_eq!(als_html_mit("a\nb", &[], &[l(0..3, "https://x.example")]).matches("<a ").count(), 2);
+    }
+
+    #[test]
+    fn ziele() {
+        for (ein, aus) in [
+            (" firma.example/a ", Some("https://firma.example/a")),
+            ("firma.example:8080", Some("https://firma.example:8080")),
+            ("jana@firma.example", Some("mailto:jana@firma.example")),
+            ("HTTPS://firma.example", Some("HTTPS://firma.example")),
+            ("tel:+4930", Some("tel:+4930")),
+            ("javascript:alert(1)", None),
+            ("file://a/b.exe", None),
+            ("\\\\server\\x.exe", None),
+            ("C:\\x.exe", None),
+            ("data:text/html,x", None),
+            ("https://", None),
+            ("firma", None),
+            ("a b.example", None),
+            ("", None),
+        ] {
+            assert_eq!(ziel(ein).as_deref(), aus, "{ein}");
+        }
+    }
+
+    #[test]
     fn fremde_entwuerfe() {
         use Stil::*;
         let h = "<style>b{x:y}</style><p><STRONG class=x>Fett </STRONG>und <em>schr&auml;g</em></p><p><b>&nbsp;</b></p><p><b>&nbsp;</b></p><p>Ende</b></u>";
@@ -607,12 +711,13 @@ mod tests {
     #[test]
     fn bilder_im_text() {
         let h = als_html("Siehe [Bild 1.png] & [Plan.pdf]", &[]);
-        let mit = bild_hinein(&h, "Bild 1.png", "cid:a@b", Some(2560)).unwrap();
+        let mit = bild_hinein(&h, "Bild 1.png", "cid:a@b", Some(2560), None).unwrap();
         assert_eq!(mit, r#"<p>Siehe <img src="cid:a@b" alt="Bild 1.png" width="900"> &amp; [Plan.pdf]</p>"#);
-        assert_eq!(bild_hinein(&h, "Plan.pdf", "x", None), None);
-        assert_eq!(bild_hinein(&h, "Bild 2.png", "x", None), None);
+        assert_eq!(bild_hinein(&h, "Plan.pdf", "x", None, None), None);
+        assert!(bild_hinein(&h, "Bild 1.png", "x", Some(2560), Some(120)).unwrap().contains(r#" width="120""#));
+        assert_eq!(bild_hinein(&h, "Bild 2.png", "x", None, None), None);
         // Beim Weiterschreiben steht der Name wieder da, gezählt wie in `bilder_im_text`.
-        let fertig = bild_hinein(&h, "Bild 1.png", "data:image/png;base64,QUJD", None).unwrap();
+        let fertig = bild_hinein(&h, "Bild 1.png", "data:image/png;base64,QUJD", None, None).unwrap();
         assert_eq!(html::mit_marken(&fertig).0, "Siehe [Bild 1.png] & [Plan.pdf]");
         assert_eq!(png_breite(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x0a\0"), Some(2560));
         assert_eq!(png_breite(b"GIF89a"), None);

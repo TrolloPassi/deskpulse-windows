@@ -3,6 +3,7 @@
 use crate::{
     ablage,
     mail::{Lesen, Sortierung},
+    signatur::Signaturen,
     sprache::Wahl as Sprache,
 };
 use serde_json::{Value, json};
@@ -93,9 +94,7 @@ pub struct Einstellungen {
     pub echt: bool,
     /// Der Bildschirm vom ersten Start ist durch. Nur wer noch keine Datei hat, sieht ihn.
     pub begruesst: bool,
-    pub signatur: String,
-    pub signatur_neu: bool,
-    pub signatur_antwort: bool,
+    pub signaturen: Signaturen,
     /// Texte, die man in Mails immer wieder braucht: Name und Text.
     pub bausteine: Vec<(String, String)>,
     /// Ohne Angabe so groß wie die Textgröße in Windows.
@@ -146,9 +145,7 @@ impl Default for Einstellungen {
             systeme: None,
             echt: false,
             begruesst: true,
-            signatur: String::new(),
-            signatur_neu: true,
-            signatur_antwort: true,
+            signaturen: Signaturen::default(),
             bausteine: vec![],
             groesse: None,
             kompakt: false,
@@ -194,9 +191,7 @@ impl Einstellungen {
             echt: ja("echt", s.echt),
             // Ältere Fassungen kannten das nicht. Wer von dort kommt, ist längst eingerichtet.
             begruesst: ja("begruesst", s.begruesst),
-            signatur: v["signatur"].as_str().unwrap_or_default().into(),
-            signatur_neu: ja("signatur_neu", s.signatur_neu),
-            signatur_antwort: ja("signatur_antwort", s.signatur_antwort),
+            signaturen: Signaturen::lesen(&v),
             bausteine: v["bausteine"].as_array().map_or(vec![], |l| {
                 let je = |b: &Value| Some((b[0].as_str()?.to_string(), b[1].as_str()?.to_string()));
                 l.iter().filter_map(je).filter(|(n, t)| !n.is_empty() && !t.is_empty()).take(BAUSTEINE).collect()
@@ -272,9 +267,7 @@ impl Einstellungen {
             "systeme": self.systeme,
             "echt": self.echt,
             "begruesst": self.begruesst,
-            "signatur": self.signatur,
-            "signatur_neu": self.signatur_neu,
-            "signatur_antwort": self.signatur_antwort,
+            "signaturen": self.signaturen.json(),
             "bausteine": self.bausteine,
             "groesse": self.groesse,
             "kompakt": self.kompakt,
@@ -322,6 +315,7 @@ pub fn adresse_ordnen(text: &str, port: Option<u16>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::signatur::{Signatur, Vorgabe};
 
     #[test]
     fn groesse_und_fenster() {
@@ -344,9 +338,15 @@ mod tests {
             systeme: Some(false),
             echt: true,
             begruesst: true,
-            signatur: "Viele Grüße\n„Pascal“ 🌿".into(),
-            signatur_neu: false,
-            signatur_antwort: false,
+            signaturen: Signaturen {
+                liste: vec![Signatur {
+                    nr: 3,
+                    name: "Firma".into(),
+                    text: "Viele Grüße\n„Pascal“ 🌿".into(),
+                    ..Default::default()
+                }],
+                vorgaben: vec![Vorgabe { postfach: "support@firma.example".into(), neu: Some(3), antwort: None }],
+            },
             bausteine: vec![("Dank".into(), "Danke,\nPascal".into())],
             groesse: Some(125),
             kompakt: true,

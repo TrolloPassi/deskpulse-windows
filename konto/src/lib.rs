@@ -38,7 +38,7 @@ pub mod zeit;
 
 use deskpulse_kern::{
     datum::Datum,
-    gestalt::Marke,
+    gestalt::{self, Link, Marke},
     mail::{Anhang, Antwort, Art, Einladung, Fahne, Inhalt, Reihe, Tat},
 };
 use deskpulse_kern::{frei::Zeitraum, mail::Wer};
@@ -157,6 +157,9 @@ pub struct Ausgang {
     pub text: String,
     /// Was darin fett, kursiv oder unterstrichen ist.
     pub gestalt: Vec<Marke>,
+    pub links: Vec<Link>,
+    /// Wie breit ein Bild im Text zu sehen sein soll, nach dem Namen der Datei.
+    pub breiten: Vec<(String, u32)>,
     pub wichtig: bool,
     /// Wer sie liest, soll das bestätigen.
     pub quittung: bool,
@@ -172,6 +175,21 @@ pub struct Ausgang {
     pub postfach: Option<String>,
     /// Nur beim Sichern: Von wem sie kommen soll, wenn dieses Postfach gerade fehlt. Der Entwurf liegt dann im eigenen.
     pub absender: Option<String>,
+}
+
+impl Ausgang {
+    /// Der Text als HTML, mit den Bildern darin. `quelle` sagt, wo eins liegt. Dazu die Stellen derer, die im Text stehen.
+    pub(crate) fn html(&self, quelle: impl Fn(&str, &[u8]) -> String) -> (String, Vec<usize>) {
+        let (mut html, mut drin) = (gestalt::als_html_mit(&self.text, &self.gestalt, &self.links), vec![]);
+        for (i, (name, daten)) in self.dateien.iter().enumerate() {
+            let soll = self.breiten.iter().find(|(n, _)| n == name).map(|(_, b)| *b);
+            if let Some(h) = gestalt::bild_hinein(&html, name, &quelle(name, daten), gestalt::png_breite(daten), soll) {
+                html = h;
+                drin.push(i);
+            }
+        }
+        (html, drin)
+    }
 }
 
 /// Wer außerhalb der Firma eine automatische Antwort bekommt.

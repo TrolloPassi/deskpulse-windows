@@ -8,15 +8,15 @@ use crate::{
     teile::{Punkt, zeichen},
 };
 use deskpulse_kern::{
-    gestalt::{Marke, Stil, ordnen},
+    gestalt::{self, Link, Marke, Stil, Stile, ordnen},
     schreibhilfe::{self, Sprache, Umfeld, Wort},
 };
 use deskpulse_kern::{t, tf};
 use futures::{StreamExt as _, channel::mpsc};
 use gpui_kit::{
     base::input::{
-        Copy, Cut, InputBaseState, InputMode, InputModeKind, InputState, Paste, SelectAll, SpellChecker, TextDecoration,
-        TextareaMode, TextareaState,
+        Copy, Cut, InputBaseState, InputEditsEvent, InputMode, InputModeKind, InputState, Paste, SelectAll, SpellChecker,
+        TextDecoration, TextareaMode, TextareaState,
     },
     *,
 };
@@ -224,33 +224,64 @@ pub fn mit_menue<M: Feldart>(f: &mut InputBaseState<M>, cx: &Context<InputBaseSt
     }));
 }
 
-/// Was im Feld fett, kursiv oder unterstrichen ist. Beim Tippen wandert es mit.
-pub fn gestalt(f: &TextareaState) -> Vec<Marke> {
-    let art = |h: &HighlightStyle| match h {
-        HighlightStyle { font_weight: Some(_), .. } => Stil::Fett,
-        HighlightStyle { font_style: Some(_), .. } => Stil::Kursiv,
-        HighlightStyle { background_color: Some(_), .. } => Stil::Gross,
-        HighlightStyle { fade_out: Some(_), .. } => Stil::Klein,
-        // Welche es ist, sagt der Farbton. Die Helligkeit hängt vom Aussehen ab.
-        HighlightStyle { color: Some(f), .. } if f.h < 0.2 => Stil::Rot,
-        HighlightStyle { color: Some(f), .. } if f.h < 0.5 => Stil::Gruen,
-        HighlightStyle { color: Some(_), .. } => Stil::Blau,
-        _ => Stil::Unterstrichen,
+/// Was in einem Feld neben dem Text steht. Beim Tippen wandert es mit.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Zutat {
+    pub marken: Vec<Marke>,
+    pub links: Vec<Link>,
+    /// Wo beim Schreiben die Signatur steht, und welche es ist.
+    pub signatur: Option<(Range<usize>, u32)>,
+}
+
+impl Zutat {
+    /// Nimmt dazu, was zu einem Text gehört, der bei `ab` beginnt.
+    pub fn anhaengen(&mut self, neu: &Zutat, ab: usize) {
+        let hin = |o: &Range<usize>| o.start + ab..o.end + ab;
+        self.marken.extend(neu.marken.iter().map(|m| Marke { ort: hin(&m.ort), stil: m.stil }));
+        self.marken = ordnen(std::mem::take(&mut self.marken));
+        self.links.extend(neu.links.iter().map(|l| Link { ort: hin(&l.ort), ziel: l.ziel.clone() }));
+        self.signatur = neu.signatur.as_ref().map(|(o, nr)| (hin(o), *nr)).or(self.signatur.take());
+    }
+}
+
+thread_local! {
+    /// Wohin die Links in den Feldern führen. Das Feld selbst merkt sich nur eine Zahl.
+    static ZIELE: RefCell<Vec<String>> = const { RefCell::new(vec![]) };
+}
+
+/// Die Zahl steckt in der Dicke des Strichs unter dem Link. Zu sehen ist der Unterschied nicht.
+const FEIN: f32 = 4096.;
+
+pub fn linkstil(ziel: &str, s: crate::stil::Stil) -> HighlightStyle {
+    let nummer = ZIELE.with_borrow_mut(|z| {
+        z.iter().position(|x| x == ziel).unwrap_or_else(|| {
+            z.push(ziel.into());
+            z.len() - 1
+        })
+    });
+    let strich = UnderlineStyle { thickness: px(1. + nummer as f32 / FEIN), ..Default::default() };
+    HighlightStyle { color: Some(farbe(Stil::Blau, s)), underline: Some(strich), ..Default::default() }
+}
+
+/// Ein Hintergrund, den niemand sieht. Sein Farbton ist die Nummer der Signatur.
+fn signaturstil(nr: u32) -> HighlightStyle {
+    HighlightStyle { background_color: Some(Hsla { h: nr as f32 / 65536., s: 0., l: 0., a: 0. }), ..Default::default() }
+}
+
+/// Rot, Grün und Blau, so wie sie auf diesem Grund zu lesen sind.
+pub fn farbe(art: Stil, s: crate::stil::Stil) -> Hsla {
+    let ton = match art {
+        Stil::Rot => 0.,
+        Stil::Gruen => 0.35,
+        _ => 0.6,
     };
-    ordnen(f.decorations().iter().map(|d| Marke { ort: d.range.clone(), stil: art(&d.style) }).collect())
+    hsla(ton, 0.75, if s.ground.l < 0.5 { 0.72 } else { 0.32 }, 1.)
 }
 
 /// Größer oder kleiner schreiben kann das Feld nicht, darum sind solche Stellen hinterlegt oder blasser.
-pub fn gestalten(f: &mut TextareaState, marken: &[Marke], cx: &mut Context<TextareaState>) {
-    let s = *cx.global::<crate::stil::Stil>();
-    let farbe = |ton: f32| HighlightStyle {
-        color: Some(hsla(ton, 0.75, if s.ground.l < 0.5 { 0.72 } else { 0.32 }, 1.)),
-        ..Default::default()
-    };
-    let wie = |art: Stil| match art {
-        Stil::Rot => farbe(0.),
-        Stil::Gruen => farbe(0.35),
-        Stil::Blau => farbe(0.6),
+pub fn wie(art: Stil, s: crate::stil::Stil) -> HighlightStyle {
+    match art {
+        Stil::Rot | Stil::Gruen | Stil::Blau => HighlightStyle { color: Some(farbe(art, s)), ..Default::default() },
         Stil::Gross => HighlightStyle { background_color: Some(s.hauch(0.16)), ..Default::default() },
         Stil::Klein => HighlightStyle { fade_out: Some(0.3), ..Default::default() },
         Stil::Fett => HighlightStyle { font_weight: Some(FontWeight::BOLD), ..Default::default() },
@@ -258,8 +289,253 @@ pub fn gestalten(f: &mut TextareaState, marken: &[Marke], cx: &mut Context<Texta
         Stil::Unterstrichen => {
             HighlightStyle { underline: Some(UnderlineStyle { thickness: px(1.), ..Default::default() }), ..Default::default() }
         }
-    };
-    f.set_decorations(marken.iter().map(|m| TextDecoration::new(m.ort.clone(), wie(m.stil))).collect(), cx);
+    }
+}
+
+pub fn zutat(f: &TextareaState) -> Zutat {
+    let mut z = Zutat::default();
+    for d in f.decorations() {
+        let ort = d.range.clone();
+        let stil = match &d.style {
+            HighlightStyle { color: Some(_), underline: Some(u), .. } => {
+                let nummer = ((f32::from(u.thickness) - 1.) * FEIN).round() as usize;
+                let ziel = ZIELE.with_borrow(|z| z.get(nummer).cloned());
+                z.links.extend(ziel.map(|ziel| Link { ort, ziel }));
+                continue;
+            }
+            HighlightStyle { background_color: Some(b), .. } if b.a == 0. => {
+                z.signatur = Some((ort, (b.h * 65536.).round() as u32));
+                continue;
+            }
+            HighlightStyle { font_weight: Some(_), .. } => Stil::Fett,
+            HighlightStyle { font_style: Some(_), .. } => Stil::Kursiv,
+            HighlightStyle { background_color: Some(_), .. } => Stil::Gross,
+            HighlightStyle { fade_out: Some(_), .. } => Stil::Klein,
+            // Welche es ist, sagt der Farbton. Die Helligkeit hängt vom Aussehen ab.
+            HighlightStyle { color: Some(f), .. } if f.h < 0.2 => Stil::Rot,
+            HighlightStyle { color: Some(f), .. } if f.h < 0.5 => Stil::Gruen,
+            HighlightStyle { color: Some(_), .. } => Stil::Blau,
+            _ => Stil::Unterstrichen,
+        };
+        z.marken.push(Marke { ort, stil });
+    }
+    z.marken = ordnen(z.marken);
+    z.links.sort_by_key(|l| l.ort.start);
+    z
+}
+
+pub fn zutat_setzen(f: &mut TextareaState, z: &Zutat, cx: &mut Context<TextareaState>) {
+    let s = *cx.global::<crate::stil::Stil>();
+    // Was weiter hinten steht, liegt oben.
+    let alle = z.signatur.iter().map(|(ort, nr)| TextDecoration::new(ort.clone(), signaturstil(*nr)));
+    let alle = alle.chain(z.links.iter().map(|l| TextDecoration::new(l.ort.clone(), linkstil(&l.ziel, s))));
+    let alle = alle.chain(z.marken.iter().map(|m| TextDecoration::new(m.ort.clone(), wie(m.stil, s)))).collect();
+    f.set_decorations(alle, cx);
+}
+
+/// Wer etwas markiert und überschreibt, meint nicht mehr den Link und nicht mehr die Signatur, die dort standen.
+fn ueberschrieben(feld: &Entity<TextareaState>, neu: Range<usize>, cx: &mut App) {
+    let vorher = zutat(feld.read(cx));
+    let mut z = vorher.clone();
+    z.links.retain(|l| l.ort != neu);
+    if let Some((ort, _)) = z.signatur.as_mut().filter(|(ort, _)| ort.start == neu.start) {
+        ort.start = neu.end.min(ort.end);
+    }
+    z.signatur.take_if(|(ort, _)| ort.is_empty());
+    if z != vorher {
+        feld.update(cx, |f, cx| zutat_setzen(f, &z, cx));
+    }
+}
+
+/// Einmal gestaltet oder ersetzt: wie es davor und danach aussah.
+struct Schritt {
+    vorher: (SharedString, Zutat),
+    nachher: (SharedString, Zutat),
+}
+
+/// Gestaltet den Text in einem Feld. Das Feld selbst merkt sich zum Zurücknehmen nur den Text.
+#[derive(Default)]
+pub struct Gestalter {
+    /// Hier ohne Auswahl umgeschaltet. Gilt für das nächste Zeichen an dieser Stelle.
+    stift: Option<(usize, Stile)>,
+    /// Was die Knöpfe gerade als an zeigen.
+    pub stile: Stile,
+    /// Was zurück und was wieder vor geht.
+    schritte: [Vec<Schritt>; 2],
+    /// Steht dieser Text gleich wieder da, gehört das dazu.
+    kommt: Option<(SharedString, Zutat)>,
+    geglaettet: bool,
+}
+
+impl Gestalter {
+    /// Was an der Schreibmarke oder in der Auswahl gilt.
+    fn gilt(&self, f: &TextareaState) -> Stile {
+        let ort = f.selected_range();
+        match self.stift {
+            Some((stelle, stile)) if ort == (stelle..stelle) => stile,
+            _ => {
+                let marken = zutat(f).marken;
+                gestalt::STILE.map(|s| gestalt::traegt(&marken, &ort, s))
+            }
+        }
+    }
+
+    /// Sagt, ob die Knöpfe jetzt anders aussehen.
+    pub fn nachsehen(&mut self, feld: &Entity<TextareaState>, cx: &App) -> bool {
+        let neu = self.gilt(feld.read(cx));
+        std::mem::replace(&mut self.stile, neu) != neu
+    }
+
+    fn dazu(&mut self, vorher: (SharedString, Zutat), nachher: (SharedString, Zutat)) {
+        self.schritte[0].push(Schritt { vorher, nachher });
+        self.schritte[1].clear();
+    }
+
+    pub fn gestalten(&mut self, feld: &Entity<TextareaState>, stil: Stil, window: &mut Window, cx: &mut App) {
+        let mut stile = self.gilt(feld.read(cx));
+        let an = !stile[stil as usize];
+        let ort = feld.read(cx).selected_range();
+        feld.update(cx, |f, cx| f.focus(window, cx));
+        if ort.is_empty() {
+            stil.statt().iter().for_each(|s| stile[*s as usize] = false);
+            stile[stil as usize] = an;
+            self.stift = Some((ort.start, stile));
+        } else {
+            self.aendern(feld, |z| z.marken = gestalt::setzen(&z.marken, ort, stil, an), cx);
+        }
+        self.nachsehen(feld, cx);
+    }
+
+    /// Macht aus der Stelle einen Link, oder ohne Ziel wieder Text.
+    pub fn link(&mut self, feld: &Entity<TextareaState>, ort: Range<usize>, ziel: Option<String>, cx: &mut App) {
+        self.aendern(
+            feld,
+            |z| {
+                z.links.retain(|l| l.ort.end <= ort.start || ort.end <= l.ort.start);
+                z.links.extend(ziel.map(|ziel| Link { ort, ziel }));
+            },
+            cx,
+        );
+    }
+
+    fn aendern(&mut self, feld: &Entity<TextareaState>, wie: impl FnOnce(&mut Zutat), cx: &mut App) {
+        let (vorher, nachher) = feld.update(cx, |f, cx| {
+            let vorher = zutat(f);
+            let mut z = vorher.clone();
+            wie(&mut z);
+            zutat_setzen(f, &z, cx);
+            ((f.value(), vorher), (f.value(), zutat(f)))
+        });
+        self.dazu(vorher, nachher);
+    }
+
+    /// Setzt an diese Stelle einen anderen Text und was zu ihm gehört.
+    pub fn ersetzen(
+        &mut self,
+        feld: &Entity<TextareaState>,
+        ort: Range<usize>,
+        text: &str,
+        neu: &Zutat,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let (vorher, nachher) = feld.update(cx, |f, cx| {
+            let (wo, vorher) = (f.selected_range(), (f.value(), zutat(f)));
+            f.begin_undo_group();
+            f.set_selected_range(ort.clone(), cx);
+            f.replace(text.to_string(), window, cx);
+            f.end_undo_group();
+            let mut z = zutat(f);
+            // Was darüber lag, gilt für den neuen Text nicht.
+            for stil in gestalt::STILE {
+                z.marken = gestalt::setzen(&z.marken, ort.start..ort.start + text.len(), stil, false);
+            }
+            let bis = ort.start + text.len();
+            z.links.retain(|l| l.ort.end <= ort.start || bis <= l.ort.start);
+            z.signatur = None;
+            z.anhaengen(neu, ort.start);
+            zutat_setzen(f, &z, cx);
+            // Wer gerade schreibt, schreibt dort weiter.
+            let wandert = |i: usize| match i {
+                i if i <= ort.start => i,
+                i if i >= ort.end => i - ort.end + ort.start + text.len(),
+                _ => ort.start,
+            };
+            f.set_selected_range(wandert(wo.start)..wandert(wo.end), cx);
+            (vorher, (f.value(), zutat(f)))
+        });
+        self.kommt = Some(nachher.clone());
+        self.dazu(vorher, nachher);
+    }
+
+    /// Nimmt die letzte Gestaltung zurück oder setzt sie wieder. Kam danach noch Text dazu, ist erst der dran.
+    /// Sagt, ob das Feld nichts mehr zu tun hat.
+    pub fn schritt(&mut self, feld: &Entity<TextareaState>, zurueck: bool, cx: &mut App) -> bool {
+        let jetzt = (feld.read(cx).value(), zutat(feld.read(cx)));
+        let (von, nach) = if zurueck { (0, 1) } else { (1, 0) };
+        let passt = |n: &mut Schritt| *(if zurueck { &n.nachher } else { &n.vorher }) == jetzt;
+        let Some(n) = self.schritte[von].pop_if(passt) else { return false };
+        let (text, z) = if zurueck { n.vorher.clone() } else { n.nachher.clone() };
+        self.schritte[nach].push(n);
+        // Den Text holt das Feld selbst zurück, danach fehlt nur noch, wie er aussah.
+        if text != jetzt.0 {
+            self.kommt = Some((text, z));
+            return false;
+        }
+        feld.update(cx, |f, cx| zutat_setzen(f, &z, cx));
+        self.nachsehen(feld, cx);
+        true
+    }
+
+    /// Was man tippt, sieht aus wie das Zeichen davor. In einer Liste beginnt die nächste Zeile wieder mit einem Punkt.
+    pub fn getippt(&mut self, feld: &Entity<TextareaState>, e: &InputEditsEvent, window: &mut Window, cx: &mut App) {
+        let text = feld.read(cx).value();
+        if let Some((_, z)) = self.kommt.take().filter(|(t, _)| *t == text) {
+            return feld.update(cx, |f, cx| zutat_setzen(f, &z, cx));
+        }
+        let stift = self.stift.take();
+        if let [(e, _)] = e.edits()
+            && e.old_end_byte > e.start_byte
+        {
+            ueberschrieben(feld, e.start_byte..e.new_end_byte, cx);
+        }
+        // Eingefügtes und Zurückgeholtes bleibt, wie es ist.
+        let [(e, _)] = e.edits() else { return };
+        let (von, bis) = (e.start_byte, e.new_end_byte);
+        // Nur Zellen aus Excel verlieren ihre Anführungszeichen. Was dabei herauskommt, ist fertig.
+        let fertig = std::mem::take(&mut self.geglaettet);
+        if let Some(neu) = text.get(von..bis).filter(|_| !fertig).and_then(gestalt::zellen_glaetten) {
+            self.geglaettet = true;
+            return feld.update(cx, |f, cx| {
+                f.set_selected_range(von..bis, cx);
+                f.replace(neu, window, cx);
+            });
+        }
+        let Some(neu) = text.get(von..bis).filter(|n| e.old_end_byte == von && n.chars().count() == 1) else { return };
+        let vorher = zutat(feld.read(cx));
+        let gewollt = stift.filter(|(i, _)| *i == von).map(|(_, s)| s);
+        let mut nachher = vorher.clone();
+        for stil in gestalt::STILE {
+            let an = gewollt.map_or_else(|| gestalt::traegt(&vorher.marken, &(von..von), stil), |g| g[stil as usize]);
+            nachher.marken = gestalt::setzen(&nachher.marken, von..bis, stil, an);
+        }
+        let weiter = if neu == "\n" { gestalt::nach_umbruch(&text, von) } else { None };
+        feld.update(cx, |f, cx| {
+            if nachher != vorher {
+                zutat_setzen(f, &nachher, cx);
+            }
+            let (ort, neu) = match weiter {
+                Some(gestalt::Weiter::Punkt(i, p)) => (i..i, p),
+                Some(gestalt::Weiter::Ende(o)) => (o, ""),
+                None => return,
+            };
+            // Nur, wenn die Schreibmarke noch dort steht.
+            if f.selected_range() == (bis..bis) {
+                f.set_selected_range(ort, cx);
+                f.replace(neu, window, cx);
+            }
+        });
+    }
 }
 
 /// Prüft ab jetzt die Rechtschreibung in diesem Feld.
