@@ -67,6 +67,8 @@ impl Fehler {
             Self::Netz(s) => tf!("Keine Verbindung: {s}"; s),
             Self::Unsicher(s) => tf!("Nicht sicher: {s}"; s),
             Self::Anmeldung => t!("Der Server nimmt diese Anmeldung nicht an.").into(),
+            // Diese Sätze stehen für sich, es ging ja nicht um etwas, das es nicht gibt.
+            Self::Fehlt(s) if [domino::vielleicht_gesendet(), domino::schon_abgelehnt()].contains(&s.as_str()) => s.clone(),
             Self::Fehlt(s) => tf!("Geht hier nicht: {s}"; s),
             Self::Antwort(s) => tf!("Unerwartete Antwort: {s}"; s),
             Self::Abgelehnt(k, s) => tf!("Der Server lehnt ab: {k} {s}"; k, s),

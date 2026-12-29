@@ -93,6 +93,29 @@ impl Schluessel {
         was(n, h.finish())
     }
 
+    /// Jemand gibt ein abgelehntes Passwort selbst noch einmal ein, vielleicht war nur das Konto gesperrt. Beim ersten Mal
+    /// fragt die App nach, beim zweiten darf es wieder hinaus. Von allein tut sie das nie.
+    pub fn von_hand(&self) -> Erg<()> {
+        static GEFRAGT: Mutex<Vec<u64>> = Mutex::new(vec![]);
+        if !self.abgelehnt() {
+            return Ok(());
+        }
+        let mut gefragt = GEFRAGT.lock().unwrap_or_else(PoisonError::into_inner);
+        let ich = self.mit_nein(|_, ich| ich);
+        if !gefragt.contains(&ich) {
+            gefragt.push(ich);
+            return Err(Fehler::Fehlt(super::schon_abgelehnt().into()));
+        }
+        gefragt.retain(|g| *g != ich);
+        self.mit_nein(|n, ich| {
+            n.weg.retain(|w| *w != ich);
+            if let Some(d) = DATEI.get() {
+                let _ = lager::geheim_sichern(d, n);
+            }
+        });
+        Ok(())
+    }
+
     pub fn abgelehnt(&self) -> bool {
         self.mit_nein(|n, ich| n.weg.contains(&ich))
     }
@@ -218,6 +241,13 @@ mod tests {
         assert!(mit("Jana@firma.example", "alt-und-falsch").abgelehnt());
         assert_eq!(mit("jana@firma.example", "alt-und-falsch").ausweis(None).map(|_| ()), Err(Fehler::Anmeldung));
         assert!(!mit("jana@firma.example", "neu").abgelehnt() && !mit("tom@firma.example", "alt-und-falsch").abgelehnt());
+        // Nur wer es selbst zweimal will, schickt es noch einmal. Ein neues Nein gilt danach wieder.
+        let jana = || mit("jana@firma.example", "alt-und-falsch");
+        assert!(matches!(jana().von_hand(), Err(Fehler::Fehlt(_))) && jana().abgelehnt());
+        assert!(jana().von_hand().is_ok() && !jana().abgelehnt());
+        jana().ablehnen();
+        assert!(jana().von_hand().is_err() && jana().abgelehnt());
+        assert!(mit("tom@firma.example", "neu").von_hand().is_ok());
         let roh = std::fs::read(&datei).unwrap();
         assert!(!String::from_utf8_lossy(&roh).contains("falsch"));
         let _ = std::fs::remove_file(datei);

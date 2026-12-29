@@ -2111,3 +2111,6 @@ Dieses Postfach ist auf dem Domino-Server nicht für dich freigegeben.	This mail
 Im Namen eines geteilten Postfachs schreibt DeskPulse bei Domino noch nicht.	DeskPulse can't write on behalf of a shared mailbox on Domino yet.
 Zwischen zwei Postfächern verschiebt DeskPulse bei Domino noch nichts.	DeskPulse can't move mail between two mailboxes on Domino yet.
 Auf Mails aus einem geteilten Postfach antwortet DeskPulse bei Domino noch nicht.	DeskPulse can't reply to mail from a shared mailbox on Domino yet.
+Vielleicht gesendet.	Maybe sent.
+Vielleicht ist die Mail schon hinaus. Sieh unter „Gesendete Elemente“ nach, bevor du sie noch einmal schickst.	The message may already be on its way. Check “Sent Items” before you send it again.
+Dieses Passwort hat der Server schon abgelehnt. War nur dein Konto gesperrt, versuch es noch einmal.	The server already rejected this password. If your account was only locked, try again.

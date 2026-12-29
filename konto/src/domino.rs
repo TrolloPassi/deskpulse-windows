@@ -108,6 +108,15 @@ fn nie_endgueltig() -> Fehler {
     Fehler::Fehlt(t!("Die Domino REST API löscht nichts endgültig. Domino leert den Papierkorb nach einiger Zeit selbst.").into())
 }
 
+/// Die Antwort auf das Senden ging verloren. Die App sagt dann nicht, die Mail sei nicht gesendet.
+pub fn vielleicht_gesendet() -> &'static str {
+    t!("Vielleicht ist die Mail schon hinaus. Sieh unter „Gesendete Elemente“ nach, bevor du sie noch einmal schickst.")
+}
+
+pub fn schon_abgelehnt() -> &'static str {
+    t!("Dieses Passwort hat der Server schon abgelehnt. War nur dein Konto gesperrt, versuch es noch einmal.")
+}
+
 fn nicht_deins() -> Fehler {
     Fehler::Fehlt(t!("Dieses Postfach ist auf dem Domino-Server nicht für dich freigegeben.").into())
 }
@@ -216,10 +225,20 @@ pub struct Domino {
     beantwortet: bool,
 }
 
-pub fn anmelden(z: &Zugang, zone: Zone) -> Erg<(Domino, Ich)> {
+fn ziel_von(z: &Zugang) -> Erg<(Adresse, &str)> {
     let ganz = z.adresse.strip_prefix(DOMINO).unwrap_or(&z.adresse);
     let (host, dazu) = ganz.split_once('?').unwrap_or((ganz, ""));
-    let ziel = Adresse::lesen(&format!("https://{}", host.trim_end_matches('/')))?;
+    Ok((Adresse::lesen(&format!("https://{}", host.trim_end_matches('/')))?, dazu))
+}
+
+/// Jemand gibt den Zugang gerade selbst ein.
+pub fn einrichten(z: &Zugang, zone: Zone) -> Erg<(Domino, Ich)> {
+    Schluessel::neu(ziel_von(z)?.0, name_und_anmeldung(&z.name).1, &z.geheim).von_hand()?;
+    anmelden(z, zone)
+}
+
+pub fn anmelden(z: &Zugang, zone: Zone) -> Erg<(Domino, Ich)> {
+    let (ziel, dazu) = ziel_von(z)?;
     let (name, login) = name_und_anmeldung(&z.name);
     let (mut d, mut ich) = anmelden_bei(ziel, login, &z.geheim, &suchen::buch_aus(dazu), zone, true)?;
     if !name.is_empty() && name != login {
@@ -796,7 +815,8 @@ impl Domino {
             }
             // Eine Antwort, die niemand versteht, ist auch keine Absage.
             self.stand().listen.clear();
-            return Err(f);
+            let ungewiss = senden && matches!(f, Fehler::Netz(_) | Fehler::Antwort(_));
+            return Err(if ungewiss { Fehler::Fehlt(vielleicht_gesendet().into()) } else { f });
         }
         // Ab hier ist sie hinaus oder gesichert. Klappt der Rest nicht, bleibt nur der alte Entwurf liegen.
         if let Some(alt) = &a.alt {

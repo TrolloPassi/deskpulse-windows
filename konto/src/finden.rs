@@ -98,6 +98,9 @@ pub enum Eingerichtet {
 
 /// Probiert einen neuen Zugang aus. Steht darin nur die Domäne der Mailadresse, sucht die App den Server.
 pub fn einrichten(z: &Zugang, zone: Zone) -> Erg<Eingerichtet> {
+    if z.adresse.starts_with(DOMINO) {
+        return domino::einrichten(z, zone).map(|(_, ich)| Eingerichtet::Fertig(ich, z.clone()));
+    }
     einrichten_mit(z, |z| pruefen(z, zone), wegweiser::suchen)
 }
 

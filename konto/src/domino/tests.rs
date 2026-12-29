@@ -287,7 +287,7 @@ fn nie_zweimal_senden() {
     let da = format!(r#"{{"unid":"{U}"}}"#);
     // Die Verbindung reißt ab: Vielleicht ist sie draußen. Kein zweiter Versuch, und der Entwurf bleibt liegen.
     let (mut a, g) = d(&[(201, &da)]);
-    assert!(matches!(a.senden(&mail("tom@firma.example")), Err(Fehler::Netz(_))));
+    assert_eq!(a.senden(&mail("tom@firma.example")), Err(Fehler::Fehlt(vielleicht_gesendet().into())));
     assert_eq!(g.borrow().len(), 2);
     // Eine klare Absage: Dann räumt die App ihren Entwurf weg.
     let (mut a, g) = d(&[(201, &da), (400, r#"{"message":"nein"}"#), (200, "{}")]);
@@ -434,4 +434,12 @@ fn geteiltes_postfach_steht_in_jeder_frage() {
     assert!(g.borrow()[0].contains("/inbox?count=1&mailboxid=info%2Ba%40firma.example"), "{:?}", g.borrow());
     assert!(g.borrow()[1].contains("/mime?mailboxid=") && g.borrow()[2].contains("/messages?mailboxid="));
     assert!(matches!(d.senden(&Ausgang::default()), Err(Fehler::Fehlt(_))));
+}
+
+#[test]
+fn eigene_saetze_ohne_vorsatz() {
+    for satz in [vielleicht_gesendet(), schon_abgelehnt()] {
+        assert_eq!(Fehler::Fehlt(satz.into()).text(), satz);
+    }
+    assert!(nicht_deins().text().starts_with("Geht hier nicht: "));
 }

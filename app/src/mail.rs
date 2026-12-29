@@ -3354,10 +3354,17 @@ impl MailSeite {
                 self.herzeigen |= wartete;
                 self.zu_trotzdem = schloss.then(Instant::now).or(self.zu_trotzdem);
                 s.gescheitert |= senden;
-                let was = if senden { t!("Nicht gesendet.") } else { t!("Der Entwurf ließ sich nicht sichern.") };
+                let ungewiss = senden && f == deskpulse_konto::domino::vielleicht_gesendet();
+                let was = if ungewiss {
+                    t!("Vielleicht gesendet.")
+                } else if senden {
+                    t!("Nicht gesendet.")
+                } else {
+                    t!("Der Entwurf ließ sich nicht sichern.")
+                };
                 let dann =
                     if schloss { t!(" Schließt du DeskPulse trotzdem, geht er beim nächsten Start wieder auf.") } else { "" };
-                s.fehler = Some(format!("{was} {f}{dann}"));
+                s.fehler = Some(if ungewiss { f } else { format!("{was} {f}{dann}") });
                 self.melden(was, false, cx);
                 if self.schreiben.is_none() {
                     self.adressbuch_weg(cx);

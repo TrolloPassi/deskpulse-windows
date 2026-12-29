@@ -8,7 +8,11 @@
 
 use deskpulse_kern::mail::{Antwort, Art, Fahne, Inhalt, Tat};
 use deskpulse_konto::{
-    Ausgang, Erg, Fehler, Kopf, Meldung, Server, domino::Domino, mehrere::Mehrere, netz::Geheim, ruhe, testserver,
+    Ausgang, Erg, Fehler, Kopf, Meldung, Server,
+    domino::{self, Domino},
+    mehrere::Mehrere,
+    netz::Geheim,
+    ruhe, testserver,
     zeit::windows_zone,
 };
 use serde_json::{Value, json};
@@ -353,7 +357,7 @@ fn stoerungen() {
         let betreff = neu(stoerung);
         let mut ich = als("pascal");
         steuern(json!({"stoerung": {stoerung: true}}));
-        assert!(matches!(ich.senden(&mail("tom", &betreff)), Err(Fehler::Netz(_))));
+        assert_eq!(ich.senden(&mail("tom", &betreff)), Err(Fehler::Fehlt(domino::vielleicht_gesendet().into())));
         normal();
         std::thread::sleep(Duration::from_millis(500));
         assert_eq!(liste(&mut als("tom"), EIN).iter().filter(|k| k.betreff == betreff).count(), soll);
