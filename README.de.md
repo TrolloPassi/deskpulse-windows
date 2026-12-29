@@ -122,11 +122,14 @@ Zwei Einstellungen lassen sich für alle festlegen, etwa mit einer Gruppenrichtl
 | Exchange im eigenen Haus | EWS, Anmeldung über Windows | Exchange 2019 |
 | Ohne Exchange | JMAP, Aufgaben über CalDAV | Stalwart 1.3.2 |
 | iCloud, Gmail, GMX, WEB.DE und andere | IMAP und SMTP, nur Mails | Stalwart 1.3.2, Lesen mit iCloud und Gmail |
+| HCL Domino (Versuch) | Domino REST API | nur nachgestellter Server, noch nicht mit einem echten Server geprüft |
 | Tickets | Zammad | erfundener Server |
 | Server | Proxmox VE | erfundener Server |
 | Fernzugriff | RDP direkt in der App, SSH mit PuTTY oder dem Programm von Windows | |
 
 Gib deine Mailadresse ein, DeskPulse findet den Server. Gmail und iCloud brauchen ein App-Passwort. Bei GMX und WEB.DE erlaubst du vorher IMAP in den Einstellungen des Postfachs im Browser.
+
+HCL Domino ist ein Versuch, noch nicht mit einem echten Server geprüft. Der Domino-Admin muss die Domino REST API einschalten. Danach schreibst du `domino://` vor den Server, etwa `domino://mail.firma.example`. Serien, ganze Tage und Termine mit Gästen sind dort nur lesbar. Hast du einen Domino-Server, zeigt [diese Liste](docs/entwickeln.md#mit-einem-echten-domino-prüfen), wie du es mit einem eigenen Testpostfach prüfst.
 
 Microsoft 365 und Outlook.com gehen noch nicht, siehe [Kommt noch](#kommt-noch).
 

@@ -124,11 +124,14 @@ Two settings can be fixed for everyone, for example with a group policy. They ar
 | Exchange on-premises | EWS, Windows sign-in | Exchange 2019 |
 | Without Exchange | JMAP, tasks via CalDAV | Stalwart 1.3.2 |
 | iCloud, Gmail, GMX, WEB.DE and others | IMAP and SMTP, mail only | Stalwart 1.3.2, reading with iCloud and Gmail |
+| HCL Domino (experimental) | Domino REST API | mock server only, not yet tested with a real server |
 | Tickets | Zammad | mock server |
 | Servers | Proxmox VE | mock server |
 | Remote access | RDP inside the app, SSH with PuTTY or the program built into Windows | |
 
 Enter your email address and DeskPulse finds the server. Gmail and iCloud need an app password. For GMX and WEB.DE, first allow IMAP in the mailbox settings in the browser.
+
+HCL Domino is an experiment and has not been tested with a real server yet. Your Domino admin has to switch on the Domino REST API. Then put `domino://` in front of the server, for example `domino://mail.firma.example`. Recurring events, all-day events and events with guests are read-only there. If you have a Domino server, [this checklist](docs/entwickeln.md#mit-einem-echten-domino-prüfen) (in German) shows how to test it with a mailbox of its own.
 
 Microsoft 365 and Outlook.com do not work yet, see [Coming soon](#coming-soon).
 

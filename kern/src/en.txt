@@ -2114,3 +2114,13 @@ Auf Mails aus einem geteilten Postfach antwortet DeskPulse bei Domino noch nicht
 Vielleicht gesendet.	Maybe sent.
 Vielleicht ist die Mail schon hinaus. Sieh unter „Gesendete Elemente“ nach, bevor du sie noch einmal schickst.	The message may already be on its way. Check “Sent Items” before you send it again.
 Dieses Passwort hat der Server schon abgelehnt. War nur dein Konto gesperrt, versuch es noch einmal.	The server already rejected this password. If your account was only locked, try again.
+Diesen Termin kann DeskPulse bei Domino noch nicht ändern. Beim Speichern könnte etwas verloren gehen.	DeskPulse can't change this event on Domino yet. Saving it could lose something.
+Andere einladen kann DeskPulse bei Domino noch nicht.	DeskPulse can't invite others on Domino yet.
+Serien und ganze Tage kann DeskPulse bei Domino noch nicht anlegen.	DeskPulse can't create recurring or all-day events on Domino yet.
+Termine über Mitternacht kann DeskPulse bei Domino noch nicht anlegen.	DeskPulse can't create events past midnight on Domino yet.
+Erinnerung und „Anzeigen als“ kennt DeskPulse bei Domino noch nicht. Lass sie auf „15 Minuten vorher“ und „Beschäftigt“.	DeskPulse can't set the reminder or “Show as” on Domino yet. Leave them at “15 minutes before” and “Busy”.
+Domino hat den Termin auf {} bis {} gelegt. Prüf ihn im Kalender.	Domino saved the event as {} to {}. Check it in the calendar.
+Domino hat den Text des Termins verändert. Prüf ihn im Kalender.	Domino changed the event's text. Check it in the calendar.
+Bei Domino gilt eine Antwort immer für die ganze Serie. Wähl „Ganze Serie“.	On Domino, a response always covers the whole series. Choose “Whole series”.
+Domino hat die Antwort nicht behalten. Sieh in der Einladung nach.	Domino didn't keep your response. Check the invitation.
+Vielleicht lässt er sich nicht zurückholen.	You may not be able to get it back.

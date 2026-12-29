@@ -57,6 +57,14 @@ STOERUNGEN = {
     "ohne_umlaut": (True, "Umlaute im JSON kommen kaputt an, wie beobachtet"),
     "volltext": (False, "Das Postfach hat einen Volltextindex, beobachtet ist es ohne"),
     "viele_leute": (0, "So viele erfundene Leute stehen zusätzlich im Adressbuch"),
+    "liste_zeiten": (True, "Die Terminliste nennt als Beginn den Augenblick der Anfrage, wie beobachtet"),
+    "termin_spaet": (120, "So viele Sekunden fehlt ein neuer Termin in der Liste, beobachtet sind einige Minuten"),
+    "ohne_serien": (True, "In der Terminliste fehlen Serien, wie beobachtet"),
+    "zone_falsch": (True, "Termine, die nicht in UTC kommen, werden still eine Stunde daneben gespeichert, wie beobachtet"),
+    "termin_daneben": (False, "Auch Termine in UTC landen eine Stunde daneben"),
+    "ohne_dokumente": (False, "Die Suche nach Dokumenten wird abgelehnt"),
+    "antwort_vergessen": (False, "Eine Antwort auf eine Einladung wird bestätigt, aber nicht behalten"),
+    "weg_nach_termin": (False, "Der Termin ist gespeichert oder beantwortet, aber die Antwort des Servers kommt nicht an"),
     "zustellen": (1.0, "So viele Sekunden braucht eine Mail zum Empfänger, beobachtet sind etwa 3"),
 }
 
@@ -227,12 +235,74 @@ def anzeige(kopfzeile):
     return [n or a for n, a in email.utils.getaddresses([str(kopfzeile or "")]) if n or a]
 
 
+def sonntag(jahr, monat, welcher):
+    """Der wievielte Sonntag im Monat, -1 ist der letzte."""
+    alle = [t for t in range(1, 32) if (monat, t) <= (monat, 31 if monat in (3, 10) else 30) and datetime.date(jahr, monat, t).weekday() == 6]
+    return datetime.datetime(jahr, monat, alle[welcher])
+
+
+def versatz(z, zone):
+    """Stunden vor UTC zu dieser Ortszeit. Nur die Zonen, die hier vorkommen."""
+    if "Manila" in zone:
+        return 8
+    if "Berlin" in zone or "ZN=W. Europe" in zone:
+        return 2 if sonntag(z.year, 3, -1) + STUNDE * 2 <= z < sonntag(z.year, 10, -1) + STUNDE * 3 else 1
+    if "New_York" in zone or "ZN=Eastern" in zone:
+        return -4 if sonntag(z.year, 3, 1) + STUNDE * 2 <= z < sonntag(z.year, 11, 0) + STUNDE * 2 else -5
+    if zone in ("UTC", "Etc/UTC"):
+        return 0
+    raise Nein(400, f"Die Zone {zone} ist nicht nachgestellt")
+
+
+STUNDE = datetime.timedelta(hours=1)
+DAUER = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?|P(\d+)D")
+
+
+def dauer(t):
+    m = DAUER.fullmatch(t)
+    if not m or not any(m.groups()):
+        raise Nein(400, f"duration {t} ist nicht nachgestellt")
+    return datetime.timedelta(hours=int(m[1] or 0), minutes=int(m[2] or 0), days=int(m[3] or 0))
+
+
+def in_utc(z, zone):
+    return (z - STUNDE * versatz(z, zone)).replace(tzinfo=datetime.timezone.utc)
+
+
+def zeiten(e):
+    """Alle Zeiten eines Termins in UTC, bei Serien die ersten 200. Einzeln geänderte und gelöschte sind schon verrechnet."""
+    ab = datetime.datetime.fromisoformat(e["start"].removesuffix("Z"))
+    zone, tage = "UTC" if e["start"].endswith("Z") else e["timeZone"], [ab]
+    for regel in e.get("recurrenceRules", [])[:1]:
+        schritt, z, tage = regel.get("interval", 1), ab, []
+        bis = datetime.datetime.fromisoformat(regel["until"]) if "until" in regel else ab + datetime.timedelta(days=365)
+        while z <= bis and len(tage) < min(200, regel.get("count", 200)):
+            woche = ((z - ab).days + ab.weekday()) // 7
+            if regel["frequency"] == "daily":
+                gut = (z - ab).days % schritt == 0
+            elif regel["frequency"] == "weekly":
+                gut = woche % schritt == 0 and "mo tu we th fr sa su".split()[z.weekday()] in [t["day"] for t in regel["byDay"]]
+            else:
+                gut = z.day == ab.day
+            tage += [z] if gut else []
+            z += datetime.timedelta(days=1)
+    aus = []
+    for z in tage:
+        w = e.get("recurrenceOverrides", {}).get(z.isoformat(), {})
+        if not w.get("excluded"):
+            v = in_utc(datetime.datetime.fromisoformat(w.get("start", z.isoformat())), zone)
+            aus.append((v, v + dauer(w.get("duration", e["duration"]))))
+    return aus
+
+
 class Mail:
     def __init__(self, roh, zeit, ordner=(), **mehr):
         self.unid, self.noteid = kennung(), secrets.randbelow(90000) + 2000
         self.roh, self.zeit, self.ordner = roh, zeit, set(ordner)
         self.ungelesen, self.fahne, self.weg, self.entwurf, self.gesendet = False, False, False, False, False
         self.an, self.cc, self.bcc = [], [], []
+        # Eine Einladung ist bei Notes ein Dokument mit mehr Feldern, dazu der Termin, von dem sie spricht.
+        self.felder, self.termin = {}, None
         self.sichtbar = 0.0
         self.__dict__.update(mehr)
 
@@ -250,6 +320,8 @@ class Mail:
 class Postfach:
     def __init__(self, name, ganz):
         self.name, self.ganz, self.mails = name, ganz, {}
+        # Kennung zu {"e": Termin in HCLs Form, "art": AppointmentType, "ab": seit wann er in der Liste steht}
+        self.termine = {}
         self.ordner = {EINGANG: ("($Inbox)", "Inbox", None), JUNK: ("($JunkMail)", "Junk", None)}
 
     def dazu(self, mail):
@@ -277,7 +349,7 @@ class Domino:
         if not self.ort:
             return
         stand = {"passwort": self.passwort, "steuer": self.steuer,
-                 "faecher": {n: {"ordner": f.ordner, "mails": [m.als_json() for m in f.mails.values()]} for n, f in self.faecher.items()}}
+                 "faecher": {n: {"ordner": f.ordner, "termine": f.termine, "mails": [m.als_json() for m in f.mails.values()]} for n, f in self.faecher.items()}}
         daneben = self.ort / "stand.neu"
         daneben.write_text(json.dumps(stand, ensure_ascii=False), "utf-8")
         os.replace(daneben, self.ort / "stand.json")
@@ -287,6 +359,7 @@ class Domino:
         self.passwort, self.steuer = stand["passwort"], stand["steuer"]
         for n, f in stand["faecher"].items():
             self.faecher[n].ordner = {i: tuple(o) for i, o in f["ordner"].items()}
+            self.faecher[n].termine = f.get("termine", {})
             for j in f["mails"]:
                 self.faecher[n].dazu(Mail.aus_json(j))
 
@@ -400,7 +473,18 @@ class Domino:
         if m.fahne:
             # [beobachtet] diese beiden kommen dazu. angenommen: ihre Werte.
             d |= {"FollowUpStatus": "2", "quickFlagStatus": True}
-        return d
+        return d | self.terminfelder(m.termin) | m.felder
+
+    def terminfelder(self, e):
+        """Womit Notes einen Termin im Kalender hält. [beobachtet] CalendarDateTime, NoticeType, ApptUNID, RepeatInstanceDates.
+        angenommen: Die übrigen Felder heißen wie seit jeher in Notes, und Zeiten kommen in UTC."""
+        if not e:
+            return {}
+        z = zeiten(e)
+        wer = lambda rolle: [p["email"] for p in e.get("participants", {}).values() if p["roles"].get(rolle)]
+        return {"StartDateTime": [iso(v) for v, _ in z], "EndDateTime": [iso(b) for _, b in z], "CalendarDateTime": [iso(v) for v, _ in z],
+                "subject": e["title"], "Location": next((o["name"] for o in e.get("locations", {}).values()), ""),
+                "Chair": (wer("chair") or [""])[0], "RequiredAttendees": [a for a in wer("attendee") if a not in wer("chair")]}
 
     # -- die Aufrufe, benannt wie bei HCL
 
@@ -445,8 +529,8 @@ class Domino:
         return [p for p in self.buch() if trifft(p)][ab:ab + a.get("count", 10 ** 9)]
 
     def searchPIM(self, wer, a, was):
-        if was["type"] != "FT":
-            raise Nein(501, "DQL ist bei /search nicht nachgestellt")
+        if was["type"] == "DQL":
+            return self.dokumente(self.fach(wer, a), was)
         if not self.stoerung["volltext"]:
             # [beobachtet] FT schlägt ohne Index fehl. angenommen: mit 500 und einem Satz dazu.
             raise Nein(500, "Database is not full-text indexed")
@@ -469,6 +553,116 @@ class Domino:
         da = [m for m in reversed(self.fach(wer, a).da()) if passt_(m)]
         # angenommen: Jeder Treffer sieht aus wie ein Dokument mit @meta. Bei [HCL] steht nur „object“. Auch der Papierkorb kommt mit [beobachtet].
         return {"count": len(da), "result": [self.dokument(m) for m in da[ab:ab + was.get("count", 1000)]]}
+
+    def dokumente(self, f, was):
+        # @dt('…') steht so in HCLs Beschreibung von DQL.
+        w = re.fullmatch(r"Form in \('Appointment', 'Notice'\) and CalendarDateTime >= @dt\('([^']+)'\)", was["query"])
+        if self.stoerung["ohne_dokumente"]:
+            raise Nein(500, "Sorry pal, we screwed up")  # angenommen: der Code. [beobachtet] ist nur, dass die Suche abgelehnt werden kann
+        if not w:
+            raise Nein(400, "Diese Abfrage ist nicht nachgestellt")
+        da = [self.dokument(m) | {"Form": "Notice"} for m in f.da() if m.felder]
+        for i, t in f.termine.items():
+            if i not in f.mails:
+                da.append({"@meta": {"unid": i, "created": t["e"]["created"]}, "Form": "Appointment", "ApptUNID": i,
+                           "AppointmentType": t["art"]} | self.terminfelder(t["e"]))
+        da = [d for d in da if any(z >= w[1] for z in d["CalendarDateTime"])]
+        ab = was.get("skip", 0)
+        return {"count": len(da), "result": da[ab:ab + was.get("count", 1000)]}
+
+    # -- Kalender
+
+    def eintrag(self, wer, a):
+        if a["calid"] != "default":
+            raise Nein(404, "This is not the data you seek!")
+        f = self.fach(wer, a)
+        if a["calentryid"] not in f.termine:
+            raise Nein(404, "This is not the data you seek!")
+        return f, f.termine[a["calentryid"]]
+
+    def getOneCalendar(self, wer, a, _):
+        if a["calid"] != "default":
+            raise Nein(404, "This is not the data you seek!")
+        von, bis = a.get("startdate", "0001-01-01"), a.get("enddate", "9999-12-31")
+        aus = []
+        for t in self.fach(wer, a).termine.values():
+            e = t["e"]
+            if t["ab"] > time.time() or "recurrenceRules" in e and self.stoerung["ohne_serien"]:
+                continue
+            if any(iso(v)[:10] <= bis and iso(b)[:10] >= von for v, b in zeiten(e)):
+                aus.append(e | ({"start": iso(jetzt()).removesuffix("Z")} if self.stoerung["liste_zeiten"] else {}))
+        return aus
+
+    def getCalendarEntry(self, wer, a, _):
+        return self.eintrag(wer, a)[1]["e"]
+
+    def annehmen(self, was):
+        """So kommt ein Termin an, mit allem, was dabei schiefgehen kann."""
+        for n in ("title", "start", "duration", "timeZone"):
+            if n not in was:
+                raise Nein(400, f"{n} fehlt")
+        e = json.loads(json.dumps(was))
+        # angenommen: Auch hier kommen Umlaute im JSON kaputt an, solange sie nicht als \\u im Text stehen. Siehe antworten.
+        if e["timeZone"] not in ("UTC", "Etc/UTC") and self.stoerung["zone_falsch"] or self.stoerung["termin_daneben"]:
+            e["start"] = (datetime.datetime.fromisoformat(e["start"].removesuffix("Z")) + STUNDE).isoformat()
+        zeiten(e)
+        return e | {"updated": iso(jetzt())}
+
+    def gespeichert(self, aus):
+        if self.stoerung["weg_nach_termin"]:
+            self.sichern()
+            raise Abbruch
+        return aus
+
+    def createCalendarEntry(self, wer, a, was):
+        if a.get("send") is not False:
+            self.fehler.append("Ein Termin ohne send=false")
+        i = kennung()
+        e = self.annehmen(was) | {"uid": i, "created": iso(jetzt())}
+        self.fach(wer, a).termine[i] = {"e": e, "art": "0", "ab": time.time() + self.stoerung["termin_spaet"]}
+        # angenommen: Zurück kommt der Termin mit seiner Kennung. [HCL] sagt nur „Successful calendar entry creation“.
+        return self.gespeichert(e)
+
+    def updateCalendarEntry(self, wer, a, was):
+        if a.get("send") is not False:
+            self.fehler.append("Ein Termin ohne send=false")
+        f, t = self.eintrag(wer, a)
+        t["e"] = self.annehmen(was) | {"uid": a["calentryid"], "created": t["e"]["created"]}
+        return self.gespeichert(t["e"])
+
+    def deleteCalendarEntry(self, wer, a, _):
+        f, _t = self.eintrag(wer, a)
+        del f.termine[a["calentryid"]]
+        return self.gespeichert({"status": "OK", "statusCode": 200})
+
+    def createCalendarResponse(self, wer, a, was):
+        f, tat = self.fach(wer, a), was["participantAction"]
+        m, t = f.mails.get(a["calentryid"]), f.termine.get(a["calentryid"])
+        if not t and not (m and m.felder.get("NoticeType") in ("I", "U", "A", "T", "D")):
+            raise Nein(404, "This is not the data you seek!")
+        if tat == "counter" and not {"proposedStart", "proposedEnd"} <= set(was):
+            raise Nein(400, "Required for participantAction: counter")
+        if tat in ("delegated", "cancel"):
+            raise Nein(501, f"{tat} ist nicht nachgestellt")
+        e = t["e"] if t else m.termin
+        chef = next(p["email"] for p in e["participants"].values() if p["roles"].get("chair"))
+        self.antworten_an = getattr(self, "antworten_an", [])
+        self.antworten_an.append([chef, tat, was.get("participantComment", ""), was.get("proposedStart", ""), was.get("proposedEnd", "")])
+        if tat != "counter" and not self.stoerung["antwort_vergessen"]:
+            for p in e["participants"].values():
+                if p["email"] == adresse(wer):
+                    p["participationStatus"] = tat
+            if m:
+                # [beobachtet] A steht für zugesagt. angenommen: T für Vorbehalt und D für abgesagt.
+                m.felder["NoticeType"] = {"accepted": "A", "tentative": "T", "declined": "D"}[tat]
+            ziel = m.felder["ApptUNID"] if m and m.felder["ApptUNID"] in f.termine else a["calentryid"]
+            if tat == "declined":
+                f.termine.pop(ziel, None)
+            elif m and m.felder.get("RepeatInstanceDates"):
+                pass
+            else:
+                f.termine[ziel] = {"e": e | {"uid": ziel, "updated": iso(jetzt())}, "art": "3", "ab": 0}
+        return self.gespeichert({"status": "OK", "statusCode": 200})
 
     def getInbox(self, wer, a, _):
         # angenommen: Nach $70 lässt sich auch mit unread=true sortieren.
@@ -608,6 +802,17 @@ class Domino:
 
     def einwerfen(self, wer, roh, warten=0.0, zeit=None, ungelesen=True):
         return self.faecher[wer].dazu(Mail(roh, zeit or jetzt(), [EINGANG], ungelesen=ungelesen, sichtbar=time.time() + warten if warten else 0.0))
+
+    def einladen(self, wer, art, e, zu=None, tag=None, zeit=None):
+        """I lädt ein, U verlegt, C sagt ab. `zu` ist der Titel des Termins, um den es geht, `tag` der eine Tag einer Serie."""
+        f = self.faecher[wer]
+        satz = {"I": "Einladung", "U": "Neue Zeit", "C": "Abgesagt"}[art]
+        chef = next(p["email"] for p in e["participants"].values() if p["roles"].get("chair"))
+        m = f.dazu(Mail(brief(f"{LEUTE[nur_adresse(chef).split('@')[0]]} <{chef}>", wer, f"{satz}: {e['title']}", e.get("description", "Kommst du?")), zeit or jetzt(), [EINGANG]))
+        alt = next((i for i, t in f.termine.items() if t["e"]["title"] == zu), None) or next((i for i, x in f.mails.items() if x.termin and x.termin["title"] == zu and i != m.unid), m.unid)
+        m.termin = {"@type": "jsevent", "uid": alt, "created": iso(m.zeit), "updated": iso(m.zeit)} | e
+        m.felder = {"NoticeType": art, "ApptUNID": alt, "AppointmentType": "3"} | ({"RepeatInstanceDates": [tag]} if tag else {})
+        return m
 
     def updateMessageProperties(self, wer, a, was):
         f = self.fach(wer, a)
@@ -791,6 +996,16 @@ class Domino:
                 for _ in range(e.get("anzahl", 1)):
                     roh = e["mime"].encode() if "mime" in e else brief(e.get("von", "Jana Weber <jana@firma.example>"), e["an"], e.get("betreff", "Neu"), e.get("text", "Hallo"))
                     self.einwerfen(e["an"], roh)
+            for wer, e, art in was.get("termine", []):
+                i = kennung()
+                self.faecher[wer].termine[i] = {"e": {"@type": "jsevent", "uid": i, "created": iso(jetzt()), "updated": iso(jetzt())} | e, "art": art, "ab": 0}
+            if was.get("termine_neu"):  # Die Beispiele wieder rund um heute
+                for f in self.faecher.values():
+                    f.termine = {}
+                    f.mails = {i: m for i, m in f.mails.items() if not m.felder}
+                termine_fuellen(self)
+            for wer, art, e, zu, tag in was.get("einladen", []):
+                self.einladen(wer, art, e, zu, tag)
             # Als hätte jemand die Mail in Notes angefasst: Betreff, was geschehen soll, Wert.
             for wer, betreff, tat, wert in was.get("woanders", []):
                 f = self.faecher[wer]
@@ -802,11 +1017,11 @@ class Domino:
                 else:
                     setattr(m, tat, wert)
             if was.get("vergessen"):
-                self.gefragt, self.abgelehnt, self.fehler = [], {}, []
+                self.gefragt, self.abgelehnt, self.fehler, self.antworten_an = [], {}, [], []
             if len(was) > 0:
                 self.sichern()
             return {"gefragt": self.gefragt[-500:], "abgelehnt": sum(self.abgelehnt.values()),
-                    "doppelt": sum(n > 1 for n in self.abgelehnt.values()), "fehler": self.fehler, "stoerung": self.stoerung,
+                    "antworten": getattr(self, "antworten_an", []), "doppelt": sum(n > 1 for n in self.abgelehnt.values()), "fehler": self.fehler, "stoerung": self.stoerung,
                     "passwort": self.passwort, "faecher": {n: [{"betreff": str(lesen(m.roh)["subject"]), "an": m.an, "cc": m.cc, "bcc": m.bcc,
                     "ordner": [f.ordner[i][0] for i in m.ordner], "ungelesen": m.ungelesen, "fahne": m.fahne, "weg": m.weg, "entwurf": m.entwurf, "gesendet": m.gesendet}
                     for m in f.da()] for n, f in self.faecher.items()} if was.get("zeigen") else {}}
@@ -868,7 +1083,49 @@ def fuellen(d):
     g.an = [adresse("tom")]
     e = p.dazu(Mail(brief(f"Pascal Beispiel <{adresse('pascal')}>", "mia", "Mappe, Antwort offen", "A4 passt besser, weil", zeit=vor(hours=1)), vor(hours=1), entwurf=True))
     e.an, e.bcc = [adresse("mia")], [adresse("tom")]
+    termine_fuellen(d)
     dazu(tom, "Drucker im Lager", "Der Drucker im Lager klemmt.", an="support", ungelesen=True, zeit=vor(hours=2))
+
+
+OSTEN = "Z=5$DO=1$DL=3 2 1 11 1 1$ZX=40$ZN=Eastern"  # [HCL] wörtlich
+
+
+def runde(**leute):
+    """Wer dabei ist: name="chair" leitet, sonst steht da die Antwort."""
+    return {hashlib.md5(n.encode()).hexdigest(): {"@type": "Participant", "email": adresse(n), "participationStatus": "accepted" if w == "chair" else w,
+            "roles": {"chair": True, "owner": True} if w == "chair" else {"attendee": True}} for n, w in leute.items()}
+
+
+def termine_fuellen(d):
+    heute = datetime.datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    montag = heute - datetime.timedelta(days=heute.weekday())
+    p = d.faecher["pascal"]
+
+    def termin(titel, tag, stunde, laenge="PT1H", ort="", zone="Europe/Berlin", art="0", **mehr):
+        i, z = kennung(), heute + datetime.timedelta(days=tag, hours=stunde)
+        e = {"@type": "jsevent", "uid": i, "title": titel, "start": z.isoformat(), "duration": laenge, "timeZone": zone, "privacy": "public",
+             "description": "", "created": iso(jetzt()), "updated": iso(jetzt())} | mehr
+        if ort:
+            e["locations"] = {"o1": {"@type": "Location", "name": ort}}
+        return i, {"e": e, "art": art, "ab": 0}
+
+    p.termine |= dict([
+        termin("Werkstattrunde", 0, 9, ort="Halle 1"),
+        termin("Telefonat mit New York", 1, 10, zone=OSTEN, art="3", participants=runde(jana="chair", pascal="accepted")),
+        termin("Abstimmung mit Manila", 1, 15, zone="Asia/Manila", art="3", participants=runde(pascal="chair", tom="accepted", mia="needs-action")),
+        # angenommen: Ganze Tage tragen showWithoutTime wie in RFC 8984.
+        termin("Betriebsferien", 3, 0, "P2D", art="2", showWithoutTime=True),
+        termin("Abnahme Halle 3", 2, 14, art="3", participants=runde(tom="chair", pascal="accepted")),
+        termin("Kaffee mit Mia", 0, 15, art="3", participants=runde(mia="chair", pascal="accepted")),
+    ])
+    # angenommen: Serien stehen im Termin wie in RFC 8984. [HCL] zeigt keine.
+    i, t = termin("Morgenrunde", (montag - heute).days - 14, 8, "PT15M", art="3", participants=runde(jana="chair", pascal="accepted"),
+                  recurrenceRules=[{"@type": "RecurrenceRule", "frequency": "weekly", "interval": 1, "byDay": [{"day": "mo"}, {"day": "we"}]}])
+    p.termine[i] = t
+    neu = lambda titel, tag, stunde, **mehr: termin(titel, tag, stunde, art="3", **mehr)[1]["e"]
+    d.einladen("pascal", "I", neu("Probefahrt", 2, 11, ort="Anleger 4", participants=runde(jana="chair", pascal="needs-action", tom="accepted")), zeit=jetzt() - 9 * STUNDE)
+    d.einladen("pascal", "U", neu("Abnahme Halle 3", 2, 16, participants=runde(tom="chair", pascal="needs-action")), "Abnahme Halle 3", zeit=jetzt() - 10 * STUNDE)
+    d.einladen("pascal", "C", neu("Kaffee mit Mia", 0, 15, participants=runde(mia="chair", pascal="accepted")), "Kaffee mit Mia", zeit=jetzt() - 11 * STUNDE)
 
 
 # ---- Der Webserver

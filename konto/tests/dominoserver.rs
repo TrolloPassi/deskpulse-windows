@@ -6,14 +6,19 @@
 //! cargo test -p deskpulse-konto --test dominoserver -- --ignored --test-threads=1
 //! ```
 
-use deskpulse_kern::mail::{Antwort, Art, Fahne, Inhalt, Tat};
+use deskpulse_kern::{
+    frei::Lage,
+    mail::{Antwort, Art, Fahne, Inhalt, Tat, Zusage},
+};
 use deskpulse_konto::{
-    Ausgang, Erg, Fehler, Kopf, Meldung, Server,
+    Ausgang, Eintrag, Erg, Fehler, Kopf, Meldung, Server,
     domino::{self, Domino},
     mehrere::Mehrere,
     netz::Geheim,
-    ruhe, testserver,
-    zeit::windows_zone,
+    ruhe,
+    termin::{Planung, Tun, Umfang},
+    testserver,
+    zeit::{Zeit, heute, windows_zone},
 };
 use serde_json::{Value, json};
 use std::{
@@ -464,5 +469,164 @@ fn geteiltes_postfach() {
     // Nicht freigegeben, und das eigene Postfach merkt davon nichts.
     assert!(matches!(m.ordner_von("tom@firma.example"), Err(Fehler::Fehlt(t)) if t.contains("nicht für dich freigegeben")));
     assert!(m.anmeldung_fehlt("tom@firma.example").is_none() && m.ordner().is_ok());
+    sauber();
+}
+
+/// Der Kalender von gestern bis in drei Wochen, mit einer Verbindung, die noch nichts weiß.
+fn kalender(d: &mut Domino) -> Vec<Eintrag> {
+    let h = heute(windows_zone);
+    d.termine(h + -1, h + 21).unwrap()
+}
+
+fn der<'a>(l: &'a [Eintrag], titel: &str) -> &'a Eintrag {
+    l.iter().find(|e| e.titel == titel).unwrap_or_else(|| panic!("{titel} fehlt"))
+}
+
+fn plan(titel: &str, tag: i32, stunde: u16) -> Planung {
+    let t = heute(windows_zone) + tag;
+    Planung {
+        titel: titel.into(),
+        ort: "Büro Süd".into(),
+        text: "Bitte pünktlich, für alle Fälle.\nZweite Zeile".into(),
+        von: Zeit::neu(t, stunde * 60),
+        bis: Zeit::neu(t, stunde * 60 + 45),
+        ganztags: false,
+        gaeste: vec![],
+        zeigen: Lage::Beschaeftigt,
+        erinnerung: Some(15),
+        privat: false,
+        serie: None,
+        kalender: 0,
+        wo: String::new(),
+    }
+}
+
+#[test]
+#[ignore = "braucht werkzeug/dominoserver.py"]
+fn kalender_lesen() {
+    normal();
+    steuern(json!({"termine_neu": true}));
+    let mut d = als("pascal");
+    let l = kalender(&mut d);
+    let h = heute(windows_zone);
+    // Die Liste nennt falsche Zeiten, die App trotzdem die richtigen.
+    let w = der(&l, "Werkstattrunde");
+    assert_eq!((w.von, w.bis, w.ort.as_str()), (Zeit::neu(h, 540), Zeit::neu(h, 600), "Halle 1"));
+    let f = der(&l, "Betriebsferien");
+    assert_eq!((f.ganztags, f.von, f.bis), (true, Zeit::neu(h + 3, 0), Zeit::neu(h + 5, 0)));
+    // 15 Uhr in Manila ist morgens, im Winter um 8 und im Sommer um 9.
+    assert!([480, 540].contains(&der(&l, "Abstimmung mit Manila").von.minute));
+    assert!([900, 960].contains(&der(&l, "Telefonat mit New York").von.minute));
+    // Zweimal in der Woche, montags und mittwochs, immer um acht.
+    let m: Vec<_> = l.iter().filter(|e| e.titel == "Morgenrunde").collect();
+    assert!((5..=7).contains(&m.len()), "{}", m.len());
+    assert!(m.iter().all(|e| e.serie && e.von.minute == 480 && [0, 2].contains(&e.von.tag.wochentag())));
+    // Die Einladung fehlt in der Liste des Servers, Verlegtes steht an der neuen Zeit, Abgesagtes gar nicht mehr.
+    assert!(der(&l, "Probefahrt").offen);
+    let a: Vec<_> = l.iter().filter(|e| e.titel == "Abnahme Halle 3").collect();
+    assert_eq!((a.len(), a[0].von.minute, a[0].offen), (1, 960, true));
+    assert!(!l.iter().any(|e| e.titel == "Kaffee mit Mia"));
+    let s = d.termin(&m[0].id).unwrap();
+    assert!(s.in_serie && s.plan.von == m[0].von && s.plan.serie.is_some() && !s.ich_leite);
+    let g = d.termin(&der(&l, "Abstimmung mit Manila").id).unwrap();
+    assert!(g.ich_leite && !g.darf_aendern && g.nur_lesen.is_some() && g.plan.gaeste.len() == 2);
+    // Ohne die Suche geht der Kalender auch, nur mit weniger.
+    steuern(json!({"stoerung": {"ohne_dokumente": true, "ohne_serien": false}}));
+    let l = kalender(&mut als("pascal"));
+    assert!(l.iter().any(|e| e.titel == "Morgenrunde") && !l.iter().any(|e| e.titel == "Probefahrt"));
+    let mut d = als("pascal");
+    steuern(json!({"stoerung": {"ohne_dokumente": null, "ohne_serien": null, "mail_gesperrt": true}}));
+    let r = d.termine(h, h + 7);
+    assert!(matches!(r, Err(Fehler::Fehlt(_))));
+    steuern(json!({"stoerung": {"mail_gesperrt": null}}));
+    sauber();
+}
+
+#[test]
+#[ignore = "braucht werkzeug/dominoserver.py"]
+fn kalender_schreiben() {
+    normal();
+    let mut d = als("pascal");
+    let titel = neu("Übergabe");
+    d.termin_tun(&Tun::Anlegen(plan(&titel, 4, 10).into())).unwrap();
+    // Die Liste kennt ihn erst in zwei Minuten, die App sofort.
+    let e = der(&kalender(&mut d), &titel).clone();
+    assert_eq!((e.von.minute, e.bis.minute), (600, 645));
+    let da = d.termin(&e.id).unwrap();
+    assert!(da.darf_aendern && da.nur_lesen.is_none() && da.plan.text == plan("", 0, 0).text);
+    let mehr =
+        Planung { ort: "Halle 2".into(), von: Zeit::neu(e.von.tag, 700), bis: Zeit::neu(e.von.tag, 760), ..da.plan.clone() };
+    let tun = Tun::Aendern { id: e.id.clone(), umfang: Umfang::Dieser, vorher: da.plan.into(), neu: mehr.into() };
+    d.termin_tun(&tun).unwrap();
+    let e = der(&kalender(&mut d), &titel).clone();
+    assert_eq!((e.von.minute, e.ort.as_str()), (700, "Halle 2"));
+    d.termin_tun(&Tun::Loeschen { id: e.id.clone(), umfang: Umfang::Dieser, absagen: false }).unwrap();
+    assert!(!kalender(&mut d).iter().any(|e| e.titel == titel));
+    assert!(matches!(d.termin(&e.id), Err(Fehler::Fehlt(_))));
+
+    // Legt der Server ihn still daneben, sagt es die App.
+    steuern(json!({"stoerung": {"termin_daneben": true}}));
+    let r = d.termin_tun(&Tun::Anlegen(plan(&neu("Daneben"), 4, 10).into()));
+    assert!(matches!(r, Err(Fehler::Antwort(t)) if t.contains("Domino hat den Termin")));
+    // Geht die Antwort verloren, versucht es niemand ein zweites Mal.
+    steuern(json!({"stoerung": {"termin_daneben": null, "weg_nach_termin": true}, "vergessen": true}));
+    let r = d.termin_tun(&Tun::Anlegen(plan(&neu("Weg"), 4, 12).into()));
+    assert!(matches!(r, Err(Fehler::Netz(t)) if t.contains("Vielleicht")));
+    let g = steuern(json!({"stoerung": {"weg_nach_termin": null}}))["gefragt"].as_array().unwrap().clone();
+    assert_eq!(g.iter().filter(|f| f[1] == "POST" && f[2].as_str().unwrap().contains("/calendar/")).count(), 1);
+    sauber();
+}
+
+#[test]
+#[ignore = "braucht werkzeug/dominoserver.py"]
+fn einladungen() {
+    normal();
+    let tag = heute(windows_zone) + 6;
+    let einladen = |titel: &str| {
+        let leute = json!({"a": {"email": "jana@firma.example", "roles": {"chair": true}, "participationStatus": "accepted"},
+            "b": {"email": "pascal@firma.example", "roles": {"attendee": true}, "participationStatus": "needs-action"}});
+        let e = json!({"title": titel, "start": format!("{}T14:00:00", tag.iso()), "duration": "PT1H", "timeZone": "Europe/Berlin",
+            "participants": leute, "description": "Passt das?"});
+        steuern(json!({"einladen": [["pascal", "I", e, null, null]]}));
+    };
+    let titel = neu("Besuch");
+    einladen(&titel);
+    let mut d = als("pascal");
+    // Sie steht in der Mail und im Kalender, mit derselben Kennung.
+    let k = finden(&mut d, EIN, &format!("Einladung: {titel}")).unwrap();
+    let e = d.mail(&k.id).unwrap().einladung.unwrap();
+    assert!(e.meine == Zusage::Offen && !e.selbst && !e.abgesagt);
+    assert_eq!(der(&kalender(&mut d), &titel).id, e.termin);
+    assert_eq!(d.termin(&e.termin).unwrap().plan.text.trim(), "Passt das?");
+    let antwort = |zusage, vorschlag| Tun::Antworten {
+        id: e.termin.clone(),
+        umfang: Umfang::Dieser,
+        zusage,
+        text: "Bin da, Grüße".into(),
+        vorschlag,
+    };
+    let neue_zeit = (Zeit::neu(tag, 900), Zeit::neu(tag, 960));
+    d.termin_tun(&antwort(Zusage::Vorbehalt, Some(neue_zeit))).unwrap();
+    assert!(der(&kalender(&mut d), &titel).offen, "Ein Vorschlag ist noch keine Zusage");
+    d.termin_tun(&antwort(Zusage::Ja, None)).unwrap();
+    assert!(!der(&kalender(&mut d), &titel).offen);
+    assert_eq!(d.mail(&k.id).unwrap().einladung.unwrap().meine, Zusage::Ja);
+    // Es sich anders überlegen geht auch.
+    d.termin_tun(&antwort(Zusage::Nein, None)).unwrap();
+    assert!(!kalender(&mut d).iter().any(|e| e.titel == titel));
+    let a = steuern(json!({}))["antworten"].as_array().unwrap().clone();
+    let taten: Vec<_> = a.iter().map(|a| a[1].as_str().unwrap()).collect();
+    assert_eq!(taten, ["counter", "accepted", "declined"]);
+    assert!(a[1][2] == "Bin da, Grüße" && a[0][3].as_str().unwrap().ends_with('Z'));
+
+    // Der Server sagt ja und merkt sich nichts.
+    steuern(json!({"stoerung": {"antwort_vergessen": true}}));
+    let titel = neu("Vergessen");
+    einladen(&titel);
+    let mut d = als("pascal");
+    let id = der(&kalender(&mut d), &titel).id.clone();
+    let ja = Tun::Antworten { id, umfang: Umfang::Dieser, zusage: Zusage::Ja, text: String::new(), vorschlag: None };
+    assert!(matches!(d.termin_tun(&ja), Err(Fehler::Antwort(t)) if t.contains("nicht behalten")));
+    steuern(json!({"stoerung": {"antwort_vergessen": null}}));
     sauber();
 }

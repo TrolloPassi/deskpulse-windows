@@ -25,7 +25,7 @@ cargo run --release
 | `--testserver` | der Testserver auf diesem PC, siehe „Testserver“ |
 | `--testserver-jmap` | derselbe ohne Exchange, also über JMAP |
 | `--testserver-imap` | derselbe über IMAP und SMTP, also nur Mails |
-| `--testserver-domino` | der nachgestellte HCL Domino aus `werkzeug/dominoserver.py`, bisher nur Mails. Kein echter Domino |
+| `--testserver-domino` | der nachgestellte HCL Domino aus `werkzeug/dominoserver.py`, Mails und Kalender. Kein echter Domino |
 | `--neue-fassung 9.9.9` | zeigt oben den Hinweis auf eine neue Fassung, ohne jemanden zu fragen |
 | `--fern 127.0.0.1:3390` | öffnet einen RDP-Testserver mit dem Benutzer „test“, mehrere mit Komma, `ssh:127.0.0.1:2222` für SSH mit PuTTY. Das Passwort steht in der Umgebung unter `FERN_WORT` |
 | `--royal DATEI` | liest eine Datei aus Royal TS ein |
@@ -91,11 +91,37 @@ Alle brauchen Python und laufen im obersten Ordner.
 
 **Kein echter Domino.** `python werkzeug/dominoserver.py` spielt die Domino REST API auf `127.0.0.1:18090` nach, mit erfundenen Leuten. Er lädt zwei Beschreibungsdateien von HCL mit fester Prüfsumme nach `%LOCALAPPDATA%\deskpulse-werkzeug\dominoserver` und prüft jede Anfrage dagegen. Was HCL nicht beschreibt, steht im Skript als „angenommen“, die Liste zeigt `--angenommen`. Sag darum „am nachgestellten Server geprüft“, nie „mit Domino getestet“.
 
-- Bisher nur Mails: lesen, schreiben, verschieben, in den Papierkorb, Ordner, neue Mails. Suche, Adressbuch, geteilte Postfächer und Kalender fehlen.
+- Dabei sind Mails, Ordner, Suche, Adressbuch, geteilte Postfächer, Kalender und Einladungen. Es fehlen: andere einladen, Serien und ganze Tage anlegen, Kategorien, später senden, Regeln, Abwesenheit, Räume, freie Zeiten, Aufgaben, Kontakte und Senden im Namen eines geteilten Postfachs.
+- Kalender (`konto/src/domino/kalender.rs`): Die Liste des Servers sagt nur, welche Termine es gibt. Zeiten kommen aus dem einzelnen Termin, Einladungen und Verlegtes aus einer Suche nach Dokumenten. Geschrieben wird in UTC und mit `send=false`, danach liest die App nach. Eigene Änderungen gelten zehn Minuten lang mehr als die Liste.
+- Suche: Volltext, wenn das Postfach einen Index hat. Ohne ihn sucht die App nur in Absender, Betreff und Vorschau und sagt, wie viele Ordner sich nicht durchsuchen ließen.
+- Adressbuch: Der Zugang heißt `directory`. Heißt er anders, steht er hinter dem Server: `domino://mail.firma.example?adressbuch=dominodirectory`.
 - Prüfen: `python werkzeug/dominoserver.py --neu`, dann `cargo test -p deskpulse-konto --test dominoserver -- --ignored --test-threads=1`. Der Server selbst: `python werkzeug/dominoserver_test.py`.
 - Störungen: `--stoerung NAME=WERT`, etwa `api_aus=true` oder `weg_nach_senden=true`.
 - Ansehen: `cargo run --release -- --testserver-domino`.
-- Einrichten: in der App `domino://` vor den Server schreiben. Das Passwort geht nur über https hinaus, und ein abgelehntes nie ein zweites Mal.
+- Einrichten: in der App `domino://` vor den Server schreiben. Das Passwort geht nur über https hinaus. Ein abgelehntes schickt die App nie von selbst noch einmal, nur wenn jemand es selbst zweimal eingibt.
+
+#### Mit einem echten Domino prüfen
+
+Das hat noch niemand getan. Nimm ein **eigenes Testpostfach**, nie dein echtes, und ein zweites als Gegenüber.
+
+Der Domino-Admin muss die HCL Domino REST API installieren, den Task `restapi` starten und sie über https mit gültigem Zertifikat erreichbar machen. Das Testpostfach braucht ein Internet-Kennwort. Fürs Adressbuch muss `names.nsf` für die REST API freigegeben sein.
+
+Hak ab, was ging, und schreib die Fassung von Domino und REST API dazu. Keine Passwörter, Namen oder Mailinhalte in ein Issue.
+
+- [ ] Anmelden mit Mailadresse und mit Kurzname. Ein falsches Passwort einmal, die App fragt danach nicht von selbst weiter.
+- [ ] Posteingang: Absender, Betreff, Zeit und „ungelesen“ stimmen mit Notes überein. Umlaute auch.
+- [ ] Mail mit Anhang und mit Bild öffnen. Sie bleibt in Notes ungelesen, bis die App sie als gelesen markiert.
+- [ ] Neue Mail, Antwort und Weiterleiten kommen genau einmal an, mit Umlauten und Anhang. Heimliche Empfänger sieht niemand.
+- [ ] Entwurf sichern, wieder öffnen, senden. Er liegt danach nicht mehr unter „Entwürfe“.
+- [ ] Verschieben, Löschen, Fahne, Ordner anlegen, umbenennen und löschen. In Notes nachsehen.
+- [ ] Eine neue Mail erscheint nach höchstens einer Minute.
+- [ ] Suche nach einem Wort mitten im Text, mit und ohne Volltextindex.
+- [ ] Adressbuch: Beim Tippen kommen Kollegen, die noch nie geschrieben haben. Sonst steht in den Einstellungen „nicht freigegeben“.
+- [ ] Geteiltes Postfach mit und ohne Freigabe.
+- [ ] Kalender: einfache Termine, eine Serie mit einem verschobenen und einem gelöschten Tag, ein ganzer Tag und ein Termin aus einer anderen Zeitzone stehen wie in Notes.
+- [ ] Termin anlegen, verschieben und löschen. Die Uhrzeit in Notes stimmt auf die Minute, auch nach der Zeitumstellung.
+- [ ] Einladung zusagen, mit Vorbehalt, absagen, andere Zeit vorschlagen. Das Gegenüber bekommt genau eine Antwort.
+- [ ] Das Gegenüber verlegt den Termin und sagt ihn danach ab.
 
 ### Exchange 2019 in einer VM
 

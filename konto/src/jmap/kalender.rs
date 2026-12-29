@@ -442,6 +442,8 @@ impl Jmap {
             abgesagt: t["status"] == "cancelled",
             darf_aendern: darf.0,
             darf_loeschen: darf.1,
+            nur_lesen: None,
+            in_den_korb: true,
         })
     }
 

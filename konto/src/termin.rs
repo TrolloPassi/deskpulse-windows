@@ -133,6 +133,10 @@ pub struct Details {
     /// Was der Server mit dem Termin erlaubt, wichtig bei Kalendern von anderen.
     pub darf_aendern: bool,
     pub darf_loeschen: bool,
+    /// Warum sich der eigene Termin hier nicht ändern lässt.
+    pub nur_lesen: Option<&'static str>,
+    /// Gelöschtes liegt danach bei den gelöschten Elementen. Falsch, wenn das niemand weiß.
+    pub in_den_korb: bool,
 }
 
 impl Details {

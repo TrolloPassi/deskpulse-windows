@@ -281,6 +281,8 @@ impl Graph {
             abgesagt: e["isCancelled"] == true,
             darf_aendern: true,
             darf_loeschen: true,
+            nur_lesen: None,
+            in_den_korb: true,
         })
     }
 

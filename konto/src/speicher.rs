@@ -119,6 +119,8 @@ impl Speicher {
             in_serie,
             darf_aendern: true,
             darf_loeschen: true,
+            nur_lesen: None,
+            in_den_korb: true,
         };
         self.alle.push(Fest { nummer: self.naechste, d, ohne: vec![] });
         self.naechste += 1;

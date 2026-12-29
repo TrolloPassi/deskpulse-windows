@@ -76,7 +76,7 @@ class Test(unittest.TestCase):
         def betreffs(frage):
             return [z["$73"] for z in self.ruf("GET", f"{PIM}/inbox{frage}")[1]]
         alle = betreffs("?count=10000")
-        self.assertEqual(len(alle), 135)
+        self.assertEqual(len(alle), 138)
         self.assertEqual(betreffs("?direction=des"), alle, "direction ohne column wirkt nicht")
         self.assertEqual(betreffs("?column=$70&direction=des&count=50&skip=50"), alle[::-1][50:100])
         self.assertEqual(self.ruf("GET", f"{PIM}/inbox?column=$73&direction=des")[0], 400)
@@ -197,6 +197,42 @@ class Test(unittest.TestCase):
         s, a = self.ruf("POST", PIM + "/search", frage)
         self.assertEqual((s, a["count"], a["result"][0]["subject"]), (200, 1, "Termin in Kiel"))
         self.assertEqual(self.ruf("POST", PIM + "/search", frage | {"query": '[Subject] CONTAINS "gibt es nicht"'})[1]["count"], 0)
+
+    def test_kalender(self):
+        K = PIM + "/calendar/default"
+        s, l = self.ruf("GET", K + "?startdate=2020-01-01&enddate=2040-01-01")
+        namen = {t["title"]: t for t in l}
+        self.assertNotIn("Morgenrunde", namen, "Serien fehlen in der Liste")
+        self.assertNotIn("Probefahrt", namen, "Einladungen auch")
+        echt = self.ruf("GET", f"{K}/{namen['Werkstattrunde']['uid']}")[1]
+        self.assertTrue(echt["start"].endswith("T09:00:00"))
+        self.assertNotEqual(echt["start"], namen["Werkstattrunde"]["start"], "Die Liste nennt die falsche Zeit")
+        neu = {"@type": "jsevent", "title": "Neu", "start": "2026-07-01T08:00:00", "duration": "PT1H", "timeZone": "Etc/UTC"}
+        s, a = self.ruf("POST", K + "?send=false", neu)
+        self.assertEqual((s, a["start"]), (200, "2026-07-01T08:00:00"))
+        self.assertEqual(self.ruf("POST", K + "?send=false", neu | {"timeZone": "Europe/Berlin"})[1]["start"], "2026-07-01T09:00:00")
+        self.assertNotIn("Neu", [t["title"] for t in self.ruf("GET", K)[1]], "Neues steht erst später in der Liste")
+        self.assertEqual(self.ruf("DELETE", f"{K}/{a['uid']}")[0], 200)
+        self.assertEqual(self.ruf("GET", f"{K}/{a['uid']}")[0], 404)
+
+    def test_einladung(self):
+        frage = {"query": "Form in ('Appointment', 'Notice') and CalendarDateTime >= @dt('2020-01-01T00:00:00Z')", "type": "DQL"}
+        doks = {(d["subject"], d.get("NoticeType")): d for d in self.ruf("POST", PIM + "/search", frage)[1]["result"]}
+        self.assertGreater(len(doks["Morgenrunde", None]["StartDateTime"]), 10)
+        i = doks["Probefahrt", "I"]["@meta"]["unid"]
+        self.assertEqual(self.ruf("GET", f"{PIM}/calendar/default/{i}")[0], 404)
+        self.assertEqual(self.ruf("POST", f"{PIM}/calendarresponse/default/{i}", {"participantAction": "accepted"})[0], 200)
+        self.assertEqual(self.ruf("GET", f"{PIM}/calendar/default/{i}")[0], 200)
+        self.assertEqual(self.ruf("GET", f"{PIM}/message/{i}")[1]["NoticeType"], "A")
+
+    def test_zeitzonen(self):
+        von = lambda t, zone: ds.iso(ds.zeiten({"start": t, "timeZone": zone, "duration": "PT1H"})[0][0])
+        self.assertEqual(von("2026-03-28T10:00:00", "Europe/Berlin"), "2026-03-28T09:00:00Z")
+        self.assertEqual(von("2026-03-29T10:00:00", "Europe/Berlin"), "2026-03-29T08:00:00Z")
+        self.assertEqual(von("2026-10-25T10:00:00", "Europe/Berlin"), "2026-10-25T09:00:00Z")
+        self.assertEqual(von("2026-03-08T09:00:00", ds.OSTEN), "2026-03-08T13:00:00Z")
+        self.assertEqual(von("2026-11-01T09:00:00", ds.OSTEN), "2026-11-01T14:00:00Z")
+        self.assertEqual(von("2021-10-13T10:30:00", "Asia/Manila"), "2021-10-13T02:30:00Z")
 
     def test_stoerungen(self):
         def mit(n, w, soll):

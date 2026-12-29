@@ -7,6 +7,7 @@
 
 mod ausweis;
 mod bestand;
+mod kalender;
 mod suchen;
 
 use crate::{
@@ -16,6 +17,7 @@ use crate::{
     mehrere::Mehrere,
     netz::{Adresse, Frage, Geheim, Leitung},
     ruhe,
+    termin::{Details, Tun},
     tresor::Zugang,
     verzeichnis::Ich,
     zeit::{Zone, jetzt},
@@ -179,6 +181,7 @@ struct Gemeinsam {
     buch_name: String,
     buch: Mutex<suchen::Buch>,
     volltext: Mutex<suchen::Volltext>,
+    kalender: Mutex<kalender::Kalender>,
     stand: Mutex<Stand>,
     /// Wer gerade eine Liste holt. Zwei zugleich nützten niemandem.
     holt: Mutex<()>,
@@ -293,6 +296,7 @@ impl Gemeinsam {
             buch_name: String::new(),
             buch: Mutex::default(),
             volltext: Mutex::default(),
+            kalender: Mutex::default(),
             stand: Mutex::default(),
             holt: Mutex::new(()),
             aendert: Mutex::new(()),
@@ -575,6 +579,11 @@ impl Domino {
             Err(f @ (Fehler::Netz(_) | Fehler::Anmeldung)) => return Err(f),
             v => v.ok(),
         };
+        if let Some(v) = &felder
+            && ordner != ENTWUERFE
+        {
+            b.einladung = self.einladung(v);
+        }
         if let Some(v) = &felder
             && ordner == ENTWUERFE
         {
@@ -895,11 +904,6 @@ impl Server for Domino {
         self.g.schluessel.as_ref().map_or(String::new(), |s| s.ziel.host.clone())
     }
 
-    /// Den Kalender gibt es hier noch nicht.
-    fn nur_mails(&self) -> bool {
-        true
-    }
-
     fn ordner(&mut self) -> Erg<Vec<Ordner>> {
         // Auf `/labels` wartet man etwa zwei Sekunden. Das übernimmt sonst die Wache.
         let alt = {
@@ -1135,8 +1139,16 @@ impl Server for Domino {
         self.ordner_aufloesen(id)
     }
 
-    fn termine(&mut self, _: Datum, _: Datum) -> Erg<Vec<Eintrag>> {
-        Err(Fehler::Fehlt(t!("Dieses Postfach hat hier noch keinen Kalender.").into()))
+    fn termine(&mut self, von: Datum, bis: Datum) -> Erg<Vec<Eintrag>> {
+        self.termine_holen(von, bis)
+    }
+
+    fn termin(&mut self, id: &str) -> Erg<Details> {
+        self.termin_holen(id)
+    }
+
+    fn termin_tun(&mut self, was: &Tun) -> Erg<()> {
+        self.termin_aendern(was)
     }
 
     fn raeume(&mut self) -> Erg<Vec<Raum>> {

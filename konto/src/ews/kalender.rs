@@ -388,6 +388,8 @@ impl Ews {
                 abgesagt: t.wahr("IsCancelled"),
                 darf_aendern: darf("Modify"),
                 darf_loeschen: darf("Delete"),
+                nur_lesen: None,
+                in_den_korb: true,
                 in_serie: !matches!(t.wert(&["CalendarItemType"]), "" | "Single"),
             },
         })

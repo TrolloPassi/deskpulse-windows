@@ -1369,6 +1369,7 @@ impl KalenderSeite {
         if e.ich_leite || fremd {
             let weg = if p.gaeste.is_empty() { t!("Löschen") } else { t!("Absagen#leiter") };
             let d = if fremd { d } else { nur_ich(d, cx) };
+            let d = d.children(e.nur_lesen.map(|t| klein("termin-nur-lesen", t.into())));
             return d.child(
                 reihe()
                     .when(e.darf_aendern, |d| {
@@ -1378,7 +1379,7 @@ impl KalenderSeite {
                         )
                     })
                     .children(schreiben)
-                    .when(!fremd && !e.abgesagt, |d| d.child(weiterleiten(cx)))
+                    .when(!fremd && !e.abgesagt && e.nur_lesen.is_none(), |d| d.child(weiterleiten(cx)))
                     .when(e.darf_loeschen, |d| d.child(loeschen(weg, cx))),
             );
         }
@@ -1576,6 +1577,9 @@ impl KalenderSeite {
             ),
             Nachfrage::Loeschen if post => {
                 (t!("Termin absagen?"), tf!("Die Absage geht an {}.", namen(&p.gaeste)), t!("Absage senden"), Art::Riskant)
+            }
+            Nachfrage::Loeschen if !e.in_den_korb => {
+                (t!("Termin löschen?"), t!("Vielleicht lässt er sich nicht zurückholen.").into(), t!("Löschen"), Art::Riskant)
             }
             Nachfrage::Loeschen => {
                 (t!("Termin löschen?"), t!("Er liegt dann bei den gelöschten Elementen.").into(), t!("Löschen"), Art::Riskant)
