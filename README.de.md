@@ -98,7 +98,7 @@ Get-FileHash .\DeskPulse.exe
 
 Jede Fassung wird von selbst geprüft. Ein Klick auf die Kachel zeigt den ganzen Bericht:
 
-<a href="https://www.virustotal.com/gui/file/2c0bc19c6d3532a40f42be4c8ba41f31061ae4f3d727e9ad161e32a66dbf702e"><img src="docs/bilder/virustotal.svg" width="360" alt="VirusTotal"></a>
+<a href="https://www.virustotal.com/gui/file/fc2a448ac8e1a619f886b44a0e553c269e9cdfca4d8fa042bce5191570b48bb7"><img src="docs/bilder/virustotal.svg" width="360" alt="VirusTotal"></a>
 
 
 Erst nur ansehen? Mit `.\DeskPulse.exe --demo` ist alles erfunden und nichts geht ins Netz.
