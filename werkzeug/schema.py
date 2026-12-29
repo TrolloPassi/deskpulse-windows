@@ -27,19 +27,26 @@ def schema():
     return ORT
 
 
+def pruefen(ort, anfragen):
+    return subprocess.run(
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(HIER / "schema.ps1"), "-Schema", str(ort), "-Anfragen", anfragen]
+    ).returncode
+
+
 def main():
     ort = schema()
+    # `pruefen.py` hat die Tests schon laufen lassen und nennt den Ordner mit den Anfragen.
+    if len(sys.argv) > 1:
+        return pruefen(ort, sys.argv[1])
     with tempfile.TemporaryDirectory(prefix="deskpulse-anfragen-") as t:
         r = subprocess.run(
-            ["cargo", "test", "-q", "--release", "-p", "deskpulse-konto", "--target-dir", "target/deskpulse-konto", "--lib"],
+            ["cargo", "test", "-q", "--profile", "schnell", "-p", "deskpulse-konto", "--lib"],
             cwd=HIER.parent, env={**os.environ, "ANFRAGEN_NACH": t}, capture_output=True, text=True, encoding="utf-8",
         )
         if r.returncode:
             print(r.stdout[-3000:], r.stderr[-3000:])
             return r.returncode
-        return subprocess.run(
-            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(HIER / "schema.ps1"), "-Schema", str(ort), "-Anfragen", t]
-        ).returncode
+        return pruefen(ort, t)
 
 
 if __name__ == "__main__":

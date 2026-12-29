@@ -1,34 +1,59 @@
 """Prüft alles, was sich ohne Menschen prüfen lässt, möglichst gleichzeitig. Am Ende steht je Prüfung eine Zeile.
 
-    python werkzeug/pruefen.py            vor jedem Commit
-    python werkzeug/pruefen.py --lang     vor einer neuen Fassung: mehr Nutzer, mehr Läufe
+    python werkzeug/pruefen.py            vor jedem Commit, im Profil `schnell`
+    python werkzeug/pruefen.py --lang     vor einer neuen Fassung: so gebaut wie ausgeliefert, mehr Nutzer, mehr Läufe
+
+`--release` zu bauen dauert Minuten, die Tests selbst nur Sekunden. Mit `--release` testet GitHub jeden Stand auf main.
 """
-import os, pathlib, re, struct, subprocess, sys, time
+import json, os, pathlib, re, struct, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 
 import holen
 
 HIER = pathlib.Path(__file__).resolve().parent.parent
 LANG = "--lang" in sys.argv
+PROFIL = "release" if LANG else "schnell"
+EXE = HIER / "target" / PROFIL / "deskpulse.exe"
 KURZ = re.compile(r"test result: FAILED|panicked|FAILED|^error|^warning: unused|falsch|leaks found|Fehler: [1-9]", re.M)
 
 
-def lauf(name, *befehl, umgebung=None):
+def lauf(name, *befehl, umgebung=None, ordner=HIER):
     beginn = time.time()
-    r = subprocess.run([str(b) for b in befehl], cwd=HIER, capture_output=True, text=True, encoding="utf-8", errors="replace",
+    r = subprocess.run([str(b) for b in befehl], cwd=ordner, capture_output=True, text=True, encoding="utf-8", errors="replace",
                        env=os.environ | {"PYTHONUTF8": "1", "CARGO_TERM_COLOR": "never"} | (umgebung or {}))
     return name, r.returncode == 0, time.time() - beginn, r.stdout + r.stderr
 
 
-def tests(paket):
-    # Eigene Ordner, sonst warten die drei aufeinander.
-    return lauf(f"Tests {paket}", "cargo", "test", "--release", "-p", paket, "--target-dir", f"target/{paket}",
-                umgebung={"NUTZER_LAEUFE": "60000" if LANG else "3000"})
+def bauen():
+    """Baut App und Tests in einem Zug, so teilen sich alle dieselben Bausteine. Zurück kommt auch, wo die Tests liegen."""
+    beginn = time.time()
+    r = subprocess.run(["cargo", "build", "--profile", PROFIL, "--workspace", "--lib", "--bins", "--tests", "--message-format", "json-render-diagnostics"],
+                       cwd=HIER, capture_output=True, text=True, encoding="utf-8", errors="replace", env=os.environ | {"CARGO_TERM_COLOR": "never"})
+    programme = []
+    for zeile in r.stdout.splitlines():
+        m = json.loads(zeile) if zeile.startswith("{") else {}
+        if m.get("reason") == "compiler-artifact" and m["profile"]["test"] and m["executable"]:
+            programme.append((m["target"]["name"], m["target"]["kind"][0], m["executable"], pathlib.Path(m["manifest_path"]).parent))
+    gut = r.returncode == 0 and bool(programme)
+    return ("App und Tests bauen", gut, time.time() - beginn, r.stderr), programme
 
 
-def schutz(exe=None):
+def test(programm, anfragen):
+    name, art, exe, ordner = programm
+    umgebung = {"NUTZER_LAEUFE": "60000" if LANG else "3000", "CARGO_MANIFEST_DIR": str(ordner)}
+    # Diese Tests legen nebenbei ihre Anfragen an Exchange ab, die prüft danach `schema.py`.
+    konto = (name, art) == ("deskpulse_konto", "lib")
+    if konto:
+        umgebung["ANFRAGEN_NACH"] = anfragen
+    ergebnis = [lauf(f"Tests {ordner.name}: {name}", exe, umgebung=umgebung, ordner=ordner)]
+    if konto and ergebnis[0][1]:
+        ergebnis.append(lauf("Anfragen nach dem Schema von Exchange", sys.executable, "werkzeug/schema.py", anfragen))
+    return ergebnis
+
+
+def schutz(exe=EXE):
     """Hat die fertige Datei die Schutzfunktionen von Windows eingeschaltet?"""
-    d = (exe or HIER / "target/release/deskpulse.exe").read_bytes()
+    d = exe.read_bytes()
     kopf = struct.unpack_from("<I", d, 0x3C)[0]
     bits = struct.unpack_from("<H", d, kopf + 24 + 70)[0]
     soll = {"ASLR": 0x40, "ASLR 64 Bit": 0x20, "DEP": 0x100, "CFG": 0x4000}
@@ -63,27 +88,27 @@ def schutz(exe=None):
 def main():
     deny, leaks = holen.holen("cargo-deny"), holen.holen("gitleaks")
     beginn = time.time()
-    # Erst die App. Danach haben Tests und Nutzer den Rechner für sich.
-    ergebnis = [lauf("App bauen", "cargo", "build", "--release", "--workspace")]
-    print(*ergebnis[0][:2], f"{ergebnis[0][2]:.0f} s", flush=True)
-    if ergebnis[0][1]:
+    # Erst bauen. Danach haben Tests und Nutzer den Rechner für sich.
+    gebaut, programme = bauen()
+    ergebnis = [gebaut]
+    print(*gebaut[:2], f"{gebaut[2]:.0f} s", flush=True)
+    if gebaut[1]:
         nutzer = ["--anzahl", "60", "--schritte", "6000"] if LANG else ["--anzahl", "12", "--schritte", "1200", "--gleichzeitig", "6"]
-        with ThreadPoolExecutor(8) as alle:
+        with tempfile.TemporaryDirectory(prefix="deskpulse-anfragen-") as anfragen, ThreadPoolExecutor(8) as alle:
             offen = [
+                alle.submit(lauf, "Virtuelle Nutzer", sys.executable, "werkzeug/nutzer.py", "--exe", EXE, "--start", str(int(time.time()) % 100000), *nutzer),
                 alle.submit(lauf, "Format", "cargo", "fmt", "--check"),
                 alle.submit(lauf, "Bausteine: Lücken, Lizenzen, Herkunft", deny, "check"),
                 alle.submit(lauf, "Lizenztexte", sys.executable, "werkzeug/lizenzen.py", "--pruefen"),
                 alle.submit(lauf, "Geheimnisse im Verlauf", leaks, "git", "--no-banner", "--redact", "."),
                 # Einzeln: Bei mehreren Ordnern nimmt gitleaks den ganzen Ordner samt `target` und sperrt dem Bauen Dateien.
                 *(alle.submit(lauf, f"Geheimnisse in {d}", leaks, "dir", "--no-banner", "--redact", d)
-                  for d in ("app", "kern", "konto", "werkzeug")),
+                  for d in ("app", "kern", "konto", "fern", "werkzeug")),
                 alle.submit(schutz),
-                *(alle.submit(tests, p) for p in ("deskpulse-kern", "deskpulse-konto", "deskpulse-fern", "deskpulse")),
-                alle.submit(lauf, "Virtuelle Nutzer", sys.executable, "werkzeug/nutzer.py", "--start", str(int(time.time()) % 100000), *nutzer),
+                alle.submit(lauf, "Beispiele in der Beschreibung", "cargo", "test", "--profile", PROFIL, "--workspace", "--doc"),
             ]
-            ergebnis += [o.result() for o in offen]
-        # Benutzt denselben Ordner wie die Tests von konto, darum danach.
-        ergebnis.append(lauf("Anfragen nach dem Schema von Exchange", sys.executable, "werkzeug/schema.py"))
+            reihen = [alle.submit(test, p, anfragen) for p in programme]
+            ergebnis += [o.result() for o in offen] + [e for r in reihen for e in r.result()]
         if LANG:
             ergebnis.append(lauf("Angriffe in einer Mail", sys.executable, "werkzeug/angriff.py"))
     print()

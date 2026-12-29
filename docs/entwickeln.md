@@ -52,7 +52,7 @@ Alle brauchen Python und laufen im obersten Ordner.
 
 | Befehl | Was er macht |
 | --- | --- |
-| `python werkzeug/pruefen.py` | Vor jedem Commit: bauen, Format, Tests, bekannte Lücken und Lizenzen (`deny.toml`), Geheimnisse im Verlauf, Schutz der exe, zwölf virtuelle Nutzer. `--lang` vor einer neuen Fassung |
+| `python werkzeug/pruefen.py` | Vor jedem Commit: bauen, Format, Tests, bekannte Lücken und Lizenzen (`deny.toml`), Geheimnisse im Verlauf, Schutz der exe, zwölf virtuelle Nutzer. Dauert rund eine Minute, beim ersten Mal ein paar mehr, weil dann alles gebaut wird. Baut im Profil `schnell`. Mit `--release` testet GitHub jeden Stand auf main, auf dem PC tut es `--lang`, nötig vor einer neuen Fassung |
 | `cargo run --profile schnell` | Zum Ausprobieren zwischendurch: nach einer kleinen Änderung 5 bis 10 Sekunden statt rund 85. Ausgeliefert wird immer `--release` |
 | `python werkzeug/nutzer.py` | Nur die virtuellen Nutzer. Findet einer etwas, steht der Befehl zum Wiederholen dabei |
 | `python werkzeug/bilder.py` | Jeder Bereich in acht Größen, mit Vergleich zum gemerkten Stand (`--merken`). Braucht Pillow |
