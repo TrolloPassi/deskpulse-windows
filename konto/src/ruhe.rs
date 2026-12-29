@@ -75,6 +75,18 @@ pub fn geweckt() -> usize {
     GEWECKT.load(Relaxed)
 }
 
+static VORN: AtomicUsize = AtomicUsize::new(0);
+
+/// Jemand hat DeskPulse gerade wieder nach vorn geholt.
+pub fn nach_vorn() {
+    VORN.fetch_add(1, Relaxed);
+}
+
+/// Wie oft das schon war. Wer nur nachfragen kann, tut es dann gleich.
+pub fn vorn() -> usize {
+    VORN.load(Relaxed)
+}
+
 /// Die Pause vor einem neuen Versuch, um den niemand gebeten hat.
 pub(crate) fn vor_neuem_versuch(sekunden: u64) -> Duration {
     gestreut(Duration::from_secs(sekunden)).max(rest())

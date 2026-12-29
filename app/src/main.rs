@@ -134,6 +134,8 @@ struct Schalter {
     jmap: bool,
     /// Oder über IMAP.
     imap: bool,
+    /// Oder an dem nachgestellten Domino aus `werkzeug/dominoserver.py`.
+    domino: bool,
     /// Nur die Bereiche, die ab Werk an sind. Mit fester Größe sind sonst alle da.
     schlank: bool,
     /// Erzwingt die Demo, egal was eingestellt ist.
@@ -195,6 +197,7 @@ impl Schalter {
                 "--testserver" => (s.echt, s.erfunden, s.testserver) = (true, true, true),
                 "--testserver-jmap" => (s.echt, s.erfunden, s.testserver, s.jmap) = (true, true, true, true),
                 "--testserver-imap" => (s.echt, s.erfunden, s.testserver, s.imap) = (true, true, true, true),
+                "--testserver-domino" => (s.echt, s.erfunden, s.testserver, s.domino) = (true, true, true, true),
                 system::NACH => s.nach = wert().parse().ok(),
                 "--demo" => s.demo = true,
                 "--schlank" => s.schlank = true,
@@ -235,6 +238,7 @@ impl Schalter {
     /// Wo die Einstellungen stehen. Beim Messen und Prüfen mit fester Größe gilt die Datei nicht.
     fn quelle(&self) -> Quelle {
         match (self.testserver, self.erfunden) {
+            (true, _) if self.domino => Quelle::TestserverDomino,
             (true, _) if self.imap => Quelle::TestserverImap,
             (true, _) if self.jmap => Quelle::TestserverJmap,
             (true, _) => Quelle::Testserver,
@@ -561,6 +565,7 @@ impl Fenster {
             cx.subscribe(&einstellungen, |this, _, einstellungen::Anmelden(a), cx| this.selbst_anmelden(a, cx)),
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
+                    deskpulse_konto::ruhe::nach_vorn();
                     this.naechste_anmeldung(false, cx);
                 }
             }),
@@ -1869,6 +1874,9 @@ fn main() {
     // Auch die Demo schreibt in dieselben Einstellungen.
     if schalter.einstellungsdatei().is_some() && !schalter.erfunden && !geprueft && system::schon_da() {
         return;
+    }
+    if let Some(o) = system::ordner().filter(|_| !schalter.erfunden) {
+        deskpulse_konto::domino::merken_in(o.join("domino-abgelehnt"));
     }
     mess::einrichten(schalter.ausgabe.clone());
     // Beim Messen und Prüfen mit fester Größe schreibt die App nichts mit.

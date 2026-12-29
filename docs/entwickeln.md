@@ -25,6 +25,7 @@ cargo run --release
 | `--testserver` | der Testserver auf diesem PC, siehe „Testserver“ |
 | `--testserver-jmap` | derselbe ohne Exchange, also über JMAP |
 | `--testserver-imap` | derselbe über IMAP und SMTP, also nur Mails |
+| `--testserver-domino` | der nachgestellte HCL Domino aus `werkzeug/dominoserver.py`, bisher nur Mails. Kein echter Domino |
 | `--neue-fassung 9.9.9` | zeigt oben den Hinweis auf eine neue Fassung, ohne jemanden zu fragen |
 | `--fern 127.0.0.1:3390` | öffnet einen RDP-Testserver mit dem Benutzer „test“, mehrere mit Komma, `ssh:127.0.0.1:2222` für SSH mit PuTTY. Das Passwort steht in der Umgebung unter `FERN_WORT` |
 | `--royal DATEI` | liest eine Datei aus Royal TS ein |
@@ -58,6 +59,7 @@ Alle brauchen Python und laufen im obersten Ordner.
 | `python werkzeug/bilder.py` | Jeder Bereich in acht Größen, mit Vergleich zum gemerkten Stand (`--merken`). Braucht Pillow |
 | `.\werkzeug\ablauf.ps1 "klick 500,240; strg R; foto x"` | Klickt Schritte am erfundenen Server durch und macht Bilder. Stört Maus und Tastatur nicht |
 | `python werkzeug/testserver.py` | Startet einen echten Mailserver mit erfundenen Leuten, nur auf diesem PC. `--neu` fängt von vorn an, `--aus` beendet ihn |
+| `python werkzeug/dominoserver.py` | Startet einen nachgestellten HCL Domino, nur auf diesem PC. `--neu`, `--aus`, `--stand`, `--angenommen` |
 | `python werkzeug/tlsserver.py` | Prüft an zwei winzigen Servern auf diesem PC, ob die App bei IMAP fremde und falsche Zertifikate ablehnt. Braucht `pip install cryptography` |
 | `python werkzeug/schema.py` | Prüft jede Anfrage, die unsere Tests an Exchange schicken, gegen das Schema von Microsoft. Läuft in `pruefen.py` mit |
 | `python werkzeug/angriff.py` | Schickt am Testserver eine bösartige Mail mit Fallen auf diesem PC und zählt, ob die App etwas nach draußen fragt. Edge ist die Gegenprobe. Läuft mit `--lang` mit |
@@ -84,6 +86,16 @@ Alle brauchen Python und laufen im obersten Ordner.
 - Dasselbe über EWS: `alltag`, 93 Schritte gut. Darin: Dieselbe Mail liegt im eigenen und im geteilten Postfach, Löschen trifft nur die eine.
 - Ansehen: `cargo run --release -- --testserver-jmap`, `--testserver-imap` oder `--testserver`. Über EWS heißen die Ordner englisch.
 - **Über EWS kann er nicht antworten und weiterleiten**, ebenso keine Windows-Anmeldung. Das geht nur an einem echten Exchange. Über JMAP geht es.
+
+### Nachgestellter Domino
+
+**Kein echter Domino.** `python werkzeug/dominoserver.py` spielt die Domino REST API auf `127.0.0.1:18090` nach, mit erfundenen Leuten. Er lädt zwei Beschreibungsdateien von HCL mit fester Prüfsumme nach `%LOCALAPPDATA%\deskpulse-werkzeug\dominoserver` und prüft jede Anfrage dagegen. Was HCL nicht beschreibt, steht im Skript als „angenommen“, die Liste zeigt `--angenommen`. Sag darum „am nachgestellten Server geprüft“, nie „mit Domino getestet“.
+
+- Bisher nur Mails: lesen, schreiben, verschieben, in den Papierkorb, Ordner, neue Mails. Suche, Adressbuch, geteilte Postfächer und Kalender fehlen.
+- Prüfen: `python werkzeug/dominoserver.py --neu`, dann `cargo test -p deskpulse-konto --test dominoserver -- --ignored --test-threads=1`. Der Server selbst: `python werkzeug/dominoserver_test.py`.
+- Störungen: `--stoerung NAME=WERT`, etwa `api_aus=true` oder `weg_nach_senden=true`.
+- Ansehen: `cargo run --release -- --testserver-domino`.
+- Einrichten: in der App `domino://` vor den Server schreiben. Das Passwort geht nur über https hinaus, und ein abgelehntes nie ein zweites Mal.
 
 ### Exchange 2019 in einer VM
 

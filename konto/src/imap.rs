@@ -1,10 +1,10 @@
 //! IMAP und SMTP, für Postfächer bei Anbietern wie iCloud, GMX oder WEB.DE und auf eigenen Servern.
 //! IMAP kennt nur Mails. Termine, Räume und Kontakte gibt es darüber nicht.
 
-mod brief;
+pub(crate) mod brief;
 mod leitung;
 mod post;
-mod schreiben;
+pub(crate) mod schreiben;
 mod sprache;
 
 pub use leitung::{Schutz, Ziel};

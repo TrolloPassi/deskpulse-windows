@@ -2,6 +2,7 @@
 
 use crate::{
     Erg, Fehler, Geteilt, Server,
+    domino::{self, DOMINO},
     ews::Ews,
     graph::{self, GRAPH},
     imap, jmap,
@@ -46,11 +47,20 @@ pub fn exchange(zone: Zone) -> Erg<(Ews, Ich)> {
 /// So steht in der Adresse eines Zugangs, dass er über IMAP geht. Ohne geht er über JMAP.
 pub const IMAP: &str = "imap://";
 
+/// Die Adresse, wie `Adresse::lesen` sie versteht. Domino geht immer über https.
+pub fn zum_pruefen(adresse: &str) -> String {
+    adresse.strip_prefix(DOMINO).map_or(adresse.into(), |h| format!("https://{h}"))
+}
+
 /// Das Postfach zu einem gespeicherten Zugang. Hier wird nichts mehr geraten: Mit der anderen Sprache hätte jede Mail
 /// eine andere Kennung.
 pub fn postfach(z: &Zugang, zone: Zone) -> Erg<(Box<dyn Server>, Ich)> {
     if z.adresse.starts_with(GRAPH) {
         let (s, ich) = graph::anmelden(z, zone)?;
+        return Ok((Box::new(s), ich));
+    }
+    if z.adresse.starts_with(DOMINO) {
+        let (s, ich) = domino::anmelden(z, zone)?;
         return Ok((Box::new(s), ich));
     }
     if z.adresse.starts_with(IMAP) {
@@ -69,6 +79,9 @@ fn fuer_jmap(z: &Zugang) -> Zugang {
 pub fn pruefen(z: &Zugang, zone: Zone) -> Erg<Ich> {
     if z.adresse.starts_with(GRAPH) {
         return graph::anmelden(z, zone).map(|(_, ich)| ich);
+    }
+    if z.adresse.starts_with(DOMINO) {
+        return domino::anmelden(z, zone).map(|(_, ich)| ich);
     }
     if z.adresse.starts_with(IMAP) { imap::pruefen(z, zone) } else { jmap::anmelden(&fuer_jmap(z), zone).map(|(_, ich)| ich) }
 }
@@ -100,7 +113,7 @@ fn einrichten_mit(
     mut versuch: impl FnMut(&Zugang) -> Erg<Ich>,
     suchen: impl Fn(&str) -> Erg<Option<Fund>>,
 ) -> Erg<Eingerichtet> {
-    if z.adresse.starts_with(IMAP) || z.adresse.starts_with(GRAPH) {
+    if [IMAP, GRAPH, DOMINO].iter().any(|v| z.adresse.starts_with(v)) {
         // Den hat gerade jemand bestätigt.
         return versuch(z).map(|ich| Eingerichtet::Fertig(ich, z.clone()));
     }
@@ -221,6 +234,9 @@ mod tests {
         *fund.borrow_mut() = Some(Fund { adresse: "imap://mail.hoster.example".into(), sicher: false });
         let (r, gefragt) = lauf("https://firma.example", &|_| None);
         assert_eq!((r, gefragt.len()), (Ok("? imap://mail.hoster.example".into()), 0));
+        // Domino gibt es nur auf ausdrücklichen Wunsch, und dann probiert die App nichts anderes.
+        let (r, gefragt) = lauf("domino://post.a.example", &|_| Some(Fehler::Fehlt("aus".into())));
+        assert_eq!((r.is_err(), gefragt), (true, vec!["domino://post.a.example".to_string()]));
         // Wer selbst einen Server einträgt, bekommt genau den.
         assert_eq!(lauf("https://post.a.example", &|_| None).0, Ok("https://post.a.example".into()));
         *fund.borrow_mut() = None;

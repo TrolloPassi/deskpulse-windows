@@ -401,7 +401,7 @@ impl Willkommen {
             Some(f) => f.clone(),
             None => adresse_ordnen(&self.domaene(cx).unwrap_or_default(), None),
         };
-        if !ziel.starts_with(finden::IMAP) && Adresse::lesen(&ziel).is_err() {
+        if !ziel.starts_with(finden::IMAP) && Adresse::lesen(&finden::zum_pruefen(&ziel)).is_err() {
             return self.sagen(t!("Die Adresse vom Server stimmt nicht. Sie sieht so aus: imap.firma.example").into(), cx);
         }
         let z = self.zugang(ziel, cx);
@@ -707,7 +707,16 @@ impl Willkommen {
             })
             .child(grosses_feld(t!("Passwort"), &self.geheim, s, window, cx))
             .child(grosses_feld(t!("Dein Name, so sehen ihn andere"), &self.name, s, window, cx))
-            .when(self.selbst, |d| d.child(grosses_feld("Server", &self.server, s, window, cx)))
+            .when(self.selbst, |d| {
+                d.child(grosses_feld("Server", &self.server, s, window, cx)).child(satz(
+                    "domino",
+                    t!(
+                        "HCL Domino: Schreib domino:// vor den Server, etwa domino://mail.firma.example. Das ist ein Versuch, noch nicht mit einem echten Server geprüft."
+                    ),
+                    SCHRIFT_SMALL,
+                    s.soft,
+                ))
+            })
             .child(satz(
                 "wohin",
                 if self.netz {

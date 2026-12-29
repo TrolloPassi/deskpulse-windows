@@ -456,6 +456,8 @@ pub enum Quelle {
     TestserverJmap,
     /// Derselbe über IMAP und SMTP, also nur Mails.
     TestserverImap,
+    /// Der nachgestellte Domino aus `werkzeug/dominoserver.py` auf diesem PC.
+    TestserverDomino,
     /// Erfunden, und nicht zu erreichen, solange das auf wahr steht. So sieht man, was ohne Verbindung bleibt.
     Weg(&'static AtomicBool),
 }
@@ -496,6 +498,7 @@ impl Quelle {
             Self::Testserver => "mails-testserver".into(),
             Self::TestserverJmap => "mails-testserver-jmap".into(),
             Self::TestserverImap => "mails-testserver-imap".into(),
+            Self::TestserverDomino => "mails-testserver-domino".into(),
             Self::Erfunden(_) | Self::Weg(_) => "mails-probe".to_string(),
         };
         system::ordner().map(|o| o.join(name))
@@ -773,6 +776,10 @@ fn verbinden(quelle: Quelle, von_hand: &[String]) -> Result<(Verbindung, Nachric
         }
         Quelle::TestserverImap => {
             let (s, ich) = testserver::als_imap("pascal", zeit::windows_zone)?;
+            (Box::new(s), ich)
+        }
+        Quelle::TestserverDomino => {
+            let (s, ich) = testserver::als_domino("pascal", zeit::windows_zone, true)?;
             (Box::new(s), ich)
         }
         Quelle::Mailserver => {

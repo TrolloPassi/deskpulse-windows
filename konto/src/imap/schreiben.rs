@@ -170,13 +170,13 @@ fn buendel(art: &str, teile: &[Vec<u8>]) -> Vec<u8> {
 }
 
 /// Die alte Mail als Rohtext und wann sie ankam.
-pub(super) struct Auf<'a> {
+pub(crate) struct Auf<'a> {
     pub roh: &'a [u8],
     pub eingang: String,
 }
 
 /// Fertig zum Verschicken oder Ablegen. `bcc` steht nur in der eigenen Kopie.
-pub(super) fn mime(a: &Ausgang, von: &Wer, auf: Option<&Auf>, bcc: bool, zone: Zone) -> Erg<Vec<u8>> {
+pub(crate) fn mime(a: &Ausgang, von: &Wer, auf: Option<&Auf>, bcc: bool, zone: Zone) -> Erg<Vec<u8>> {
     let alt = match (auf, &a.auf) {
         (Some(x), Some((_, art))) => alte(x.roh, *art, &x.eingang, zone)?,
         _ => Alte::default(),

@@ -2091,3 +2091,18 @@ Welche wo von allein steht	Which one is added automatically
 Wohin der Link führt	Where the link goes
 Zum Beispiel Firma	For example Company
 {n} Signaturen übernommen.	Imported {n} signatures.
+Die Domino REST API ist auf diesem Server aus oder nicht erreichbar. Der Domino-Admin muss sie einschalten.	The Domino REST API is off or not reachable on this server. Your Domino administrator needs to turn it on.
+Dein Admin hat Mails und Kalender für die REST API nicht freigegeben.	Your administrator hasn't allowed mail and calendars for the REST API.
+der Server nimmt seine eigene Anmeldung nicht an	the server doesn't accept its own sign-in
+keine Liste	not a list
+eine Liste ohne Mails	a list without messages
+Die Domino REST API löscht nichts endgültig. Domino leert den Papierkorb nach einiger Zeit selbst.	The Domino REST API can't delete anything permanently. Domino empties the trash itself after a while.
+Kategorien gehen bei Domino noch nicht.	Categories don't work with Domino yet.
+In diesen Ordner legt nur Domino selbst Mails.	Only Domino itself puts messages in this folder.
+Domino verschickt keine Mail ohne Betreff.	Domino doesn't send messages without a subject.
+Domino nennt in der Liste keine Fahnen.	Domino doesn't report flags in the list.
+Der Name darf weder leer sein noch \ oder | enthalten.	The name can't be empty or contain \ or |.
+Dieser Domino-Server verträgt in Ordnernamen keine Umlaute.	This Domino server can't handle special characters in folder names.
+Umlaute in Ordnernamen gehen bei Domino nur beim Anlegen.	With Domino, special characters in folder names only work when you create the folder.
+HCL Domino: Schreib domino:// vor den Server, etwa domino://mail.firma.example. Das ist ein Versuch, noch nicht mit einem echten Server geprüft.	HCL Domino: Put domino:// before the server, such as domino://mail.firma.example. This is an experiment, not yet tested with a real server.
+HCL Domino REST API (Versuch)	HCL Domino REST API (experimental)

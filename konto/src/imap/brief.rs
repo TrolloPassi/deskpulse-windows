@@ -236,12 +236,12 @@ fn rest(s: &mut Sprache, a: &Antwort, uid: u32) -> Erg<Roh> {
     Ok((aus, groessen))
 }
 
-pub(super) fn zerlegen(roh: &[u8]) -> Erg<Message<'_>> {
+pub(crate) fn zerlegen(roh: &[u8]) -> Erg<Message<'_>> {
     // Die Kopfzeilen, die nur diese App als Adresse oder Rohtext braucht, liest sie selbst.
     MessageParser::new().parse(roh).ok_or_else(|| Fehler::Antwort(t!("eine leere Mail").into()))
 }
 
-pub(super) fn leute(l: Option<AddressList>) -> Vec<Wer> {
+pub(crate) fn leute(l: Option<AddressList>) -> Vec<Wer> {
     let je = |m: mail_parser::Mailbox| Wer { name: m.name().unwrap_or("").into(), adresse: m.address().unwrap_or("").into() };
     l.map_or(vec![], |l| l.mailboxes().map(je).filter(|w| !w.adresse.is_empty() || !w.name.is_empty()).collect())
 }
@@ -294,7 +294,7 @@ pub(super) fn dateiname(p: &MessagePart) -> String {
     t!("Anhang").into()
 }
 
-pub(super) fn lesen(roh: &[u8], groessen: &[u64], id: &str) -> Erg<Brief> {
+pub(crate) fn lesen(roh: &[u8], groessen: &[u64], id: &str) -> Erg<Brief> {
     let m = zerlegen(roh)?;
     let k = m.root().headers();
     let (ist_html, mut inhalt) = text(&m);
@@ -349,7 +349,7 @@ pub(super) fn lesen(roh: &[u8], groessen: &[u64], id: &str) -> Erg<Brief> {
 }
 
 /// Der Inhalt eines Anhangs, `nr` zählt die Teile wie `lesen`.
-pub(super) fn anhang(roh: &[u8], nr: usize) -> Erg<Vec<u8>> {
+pub(crate) fn anhang(roh: &[u8], nr: usize) -> Erg<Vec<u8>> {
     let m = zerlegen(roh)?;
     let teile = blaetter(&m);
     let p = teile.get(nr).ok_or_else(weg)?;
@@ -361,7 +361,7 @@ pub(super) fn anhang(roh: &[u8], nr: usize) -> Erg<Vec<u8>> {
 }
 
 /// Der Anfang des Texts für die Liste. `roh` ist nur der Kopf und ein Stück vom Text.
-pub(super) fn vorschau(m: &Message) -> String {
+pub(crate) fn vorschau(m: &Message) -> String {
     let (h, t) = text(m);
     let t = if h { html::als_text(&t) } else { t };
     t.split_whitespace().take(60).collect::<Vec<_>>().join(" ").chars().take(255).collect()

@@ -6,6 +6,7 @@
 
 pub mod anzeige;
 pub mod ausweis;
+pub mod domino;
 pub mod ews;
 pub mod fernstart;
 pub mod finden;

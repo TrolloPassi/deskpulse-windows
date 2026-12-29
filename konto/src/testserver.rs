@@ -3,10 +3,11 @@
 
 use crate::{
     Erg, Fehler,
+    domino::{self, Domino},
     ews::Ews,
     imap::{Imap, Schutz, Wege, Ziel},
     jmap::Jmap,
-    netz::{Adresse, Anmeldung, Geheim},
+    netz::{Adresse, Anmeldung, Frage, Geheim, Leitung, WinHttp},
     tresor::{Dienst, Zugang},
     verzeichnis::Ich,
     zeit::Zone,
@@ -65,6 +66,36 @@ pub fn als_imap(name: &str, zone: Zone) -> Erg<(Imap, Ich)> {
     };
     let (i, ich) = Imap::neu(Wege { hin: zu("imap"), hinaus: vec![zu("smtp")], kurz: false, mit: None }, &name, &geheim, zone)?;
     Ok(i.mit_namen(ich, anzeige))
+}
+
+fn domino_zugang() -> Option<serde_json::Value> {
+    let ort = std::env::var("LOCALAPPDATA").ok()? + r"\deskpulse-werkzeug\dominoserver\zugang.json";
+    serde_json::from_str(&std::fs::read_to_string(ort).ok()?).ok()
+}
+
+/// Dieselbe Person an dem Domino, den `werkzeug/dominoserver.py` nachstellt. `weiter`: Teilt sich, was sie schon weiß, mit
+/// früheren Verbindungen, wie in der App. Ohne ist es wie an einem anderen Gerät.
+pub fn als_domino(name: &str, zone: Zone, weiter: bool) -> Erg<(Domino, Ich)> {
+    let z = domino_zugang().ok_or_else(|| Fehler::Fehlt("Starte zuerst python werkzeug/dominoserver.py.".into()))?;
+    let geheim = Geheim::neu(z["passwort"][name].as_str().unwrap_or_default().encode_utf16().collect());
+    domino_mit(&format!("{name}@firma.example"), &geheim, zone, weiter)
+}
+
+/// Mit einem bestimmten Passwort, auch einem falschen.
+pub fn domino_mit(name: &str, geheim: &Geheim, zone: Zone, weiter: bool) -> Erg<(Domino, Ich)> {
+    let z = domino_zugang().unwrap_or_default();
+    domino::anmelden_bei(nur_hier(z["url"].as_str().unwrap_or_default())?, name, geheim, zone, weiter)
+}
+
+/// Schaltet am nachgestellten Domino Störungen ein oder wirft Mails ein, siehe `steuern` dort.
+pub fn domino_steuern(was: &serde_json::Value) -> Erg<serde_json::Value> {
+    let z = domino_zugang().unwrap_or_default();
+    let ziel = nur_hier(z["url"].as_str().unwrap_or_default())?;
+    let kopf = format!("X-Steuer: {}\r\n", z["steuer"].as_str().unwrap_or_default());
+    let inhalt = was.to_string();
+    let frage = Frage { pfad: "/steuer", inhalt: Some(("application/json", &inhalt)), kopf: &kopf, ..Frage::default() };
+    let a = WinHttp::neu(&ziel, Anmeldung::Keine)?.senden(&frage)?;
+    serde_json::from_str(&a.text).map_err(|_| Fehler::Antwort(a.text))
 }
 
 /// Legt viele kleine Mails in einen Ordner, jede eine Minute nach der vorigen angekommen.

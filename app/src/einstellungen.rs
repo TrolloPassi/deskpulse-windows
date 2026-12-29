@@ -25,6 +25,7 @@ use deskpulse_kern::{
 use deskpulse_kern::{sprache::Wahl as Sprache, t, tf};
 use deskpulse_konto::{
     Erg, Fehler, Geteilt,
+    domino::DOMINO,
     finden::{self, Eingerichtet},
     imap,
     lager::Zustand,
@@ -931,7 +932,7 @@ impl EinstellungsSeite {
         }
         let adresse = adresse.strip_prefix("imap://").or(adresse.strip_prefix("imaps://")).unwrap_or(&adresse);
         let adresse = adresse_ordnen(adresse, (dienst == Dienst::Proxmox).then_some(8006));
-        Adresse::lesen(&adresse).map_err(|e| match e {
+        Adresse::lesen(&finden::zum_pruefen(&adresse)).map_err(|e| match e {
             Fehler::Unsicher(_) => t!("Die Adresse muss mit https beginnen, sonst ginge der Zugang offen durchs Netz.").into(),
             _ => t!("Die Adresse stimmt nicht. Schreib sie so wie oben im Browser.").to_string(),
         })?;
@@ -1193,7 +1194,7 @@ impl EinstellungsSeite {
 
     fn eintrag(&self, k: usize, i: usize, e: &Eintrag, s: Stil, cx: &mut Context<Self>) -> AnyElement {
         let id = |was: &'static str| (was, k * 100 + i);
-        let host = e.adresse.trim_start_matches("https://").trim_start_matches(finden::IMAP);
+        let host = e.adresse.trim_start_matches("https://").trim_start_matches(finden::IMAP).trim_start_matches(DOMINO);
         // Dahinter steht nur, was sonst noch zum Anmelden gehört.
         let host = host.split('?').next().unwrap_or(host).to_string();
         let (text, farbe) = match (&e.prueft, &e.stand) {
@@ -1350,6 +1351,9 @@ impl EinstellungsSeite {
                 ),
                 t!("Bei GMX und WEB.DE musst du IMAP erst erlauben, in den Einstellungen deines Postfachs im Browser."),
                 t!("Den Server sucht DeskPulse selbst. Findet es ihn nicht, trag den ein, den dein Anbieter für IMAP nennt."),
+                t!(
+                    "HCL Domino: Schreib domino:// vor den Server, etwa domino://mail.firma.example. Das ist ein Versuch, noch nicht mit einem echten Server geprüft."
+                ),
                 t!("Fragt dein Anbieter im Browser nach einem Code, leg dort ein App-Passwort an und füg es hier ein."),
             ],
             Dienst::Zammad => &[
