@@ -97,7 +97,7 @@ struct Geprueft {
     pruefer: Rc<Pruefer>,
 }
 
-type Oeffner = Rc<dyn Fn(Feld, Point<Pixels>, &mut Window, &mut App)>;
+pub type Oeffner = Rc<dyn Fn(Feld, Point<Pixels>, &mut Window, &mut App)>;
 
 pub struct Schreibhilfe {
     an: Cell<bool>,
@@ -110,6 +110,8 @@ pub struct Schreibhilfe {
     hin: std::sync::mpsc::Sender<Vec<Schluessel>>,
     felder: RefCell<Vec<Geprueft>>,
     oeffnen: RefCell<Option<Oeffner>>,
+    /// Fenster neben dem Hauptfenster zeichnen ihr Menü selbst.
+    nebenan: RefCell<HashMap<WindowId, Oeffner>>,
     lernen: RefCell<Option<Rc<dyn Fn(String, &mut App)>>>,
     _hoeren: Task<()>,
 }
@@ -153,6 +155,7 @@ pub fn einrichten(cx: &mut App) {
         hin,
         felder: RefCell::default(),
         oeffnen: RefCell::default(),
+        nebenan: RefCell::default(),
         lernen: RefCell::default(),
         _hoeren: hoeren,
     });
@@ -167,6 +170,15 @@ pub fn anmelden(
     let h = cx.global::<Schreibhilfe>();
     *h.oeffnen.borrow_mut() = Some(Rc::new(oeffnen));
     *h.lernen.borrow_mut() = Some(Rc::new(lernen));
+}
+
+/// In diesem Fenster zeichnet jemand anders das Menü. Ohne `oeffnen` nicht mehr.
+pub fn nebenan(fenster: WindowId, oeffnen: Option<Oeffner>, cx: &App) {
+    let mut alle = cx.global::<Schreibhilfe>().nebenan.borrow_mut();
+    match oeffnen {
+        Some(o) => drop(alle.insert(fenster, o)),
+        None => drop(alle.remove(&fenster)),
+    }
 }
 
 /// Aus den Einstellungen: ob geprüft wird, und welche Wörter jemand selbst dazugelernt hat.
@@ -217,7 +229,9 @@ fn auffrischen(cx: &mut App) {
 pub fn mit_menue<M: Feldart>(f: &mut InputBaseState<M>, cx: &Context<InputBaseState<M>>) {
     let feld = M::feld(cx.weak_entity());
     f.on_context_menu(Rc::new(move |_, _, ort, window, cx| {
-        let oeffnen = cx.global::<Schreibhilfe>().oeffnen.borrow().clone();
+        let h = cx.global::<Schreibhilfe>();
+        let nebenan = h.nebenan.borrow().get(&window.window_handle().window_id()).cloned();
+        let oeffnen = nebenan.or_else(|| h.oeffnen.borrow().clone());
         if let Some(o) = oeffnen {
             o(feld.clone(), ort, window, cx);
         }
@@ -511,6 +525,11 @@ impl Gestalter {
                 f.replace(neu, window, cx);
             });
         }
+        // Fällt eine Zeile aus einer nummerierten Liste, rücken die darunter nach.
+        let weg = e.old_end_position.row.saturating_sub(e.start_position.row);
+        if von == bis && weg > 0 {
+            return umzaehlen(feld, von, -(weg as i32), window, cx);
+        }
         let Some(neu) = text.get(von..bis).filter(|n| e.old_end_byte == von && n.chars().count() == 1) else { return };
         let vorher = zutat(feld.read(cx));
         let gewollt = stift.filter(|(i, _)| *i == von).map(|(_, s)| s);
@@ -520,13 +539,14 @@ impl Gestalter {
             nachher.marken = gestalt::setzen(&nachher.marken, von..bis, stil, an);
         }
         let weiter = if neu == "\n" { gestalt::nach_umbruch(&text, von) } else { None };
+        let nummer = matches!(&weiter, Some(gestalt::Weiter::Punkt(_, p)) if p.ends_with(". "));
         feld.update(cx, |f, cx| {
             if nachher != vorher {
                 zutat_setzen(f, &nachher, cx);
             }
             let (ort, neu) = match weiter {
                 Some(gestalt::Weiter::Punkt(i, p)) => (i..i, p),
-                Some(gestalt::Weiter::Ende(o)) => (o, ""),
+                Some(gestalt::Weiter::Ende(o)) => (o, String::new()),
                 None => return,
             };
             // Nur, wenn die Schreibmarke noch dort steht.
@@ -535,7 +555,29 @@ impl Gestalter {
                 f.replace(neu, window, cx);
             }
         });
+        if nummer {
+            umzaehlen(feld, bis, 1, window, cx);
+        }
     }
+}
+
+/// Unter der Zeile bei `ab` kamen in einer nummerierten Liste `dazu` Zeilen dazu, oder sie gingen weg.
+fn umzaehlen(feld: &Entity<TextareaState>, ab: usize, dazu: i32, window: &mut Window, cx: &mut App) {
+    feld.update(cx, |f, cx| {
+        let taten = gestalt::weiterzaehlen(&f.value(), ab, dazu);
+        if taten.is_empty() {
+            return;
+        }
+        // Alles davon steht hinter der Schreibmarke.
+        let ort = f.selected_range();
+        f.begin_undo_group();
+        for (o, neu) in taten {
+            f.set_selected_range(o, cx);
+            f.replace(neu, window, cx);
+        }
+        f.end_undo_group();
+        f.set_selected_range(ort, cx);
+    });
 }
 
 /// Prüft ab jetzt die Rechtschreibung in diesem Feld.

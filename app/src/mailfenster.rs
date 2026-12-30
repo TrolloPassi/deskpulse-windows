@@ -61,25 +61,7 @@ pub fn oeffnen(mail: Mail, junk: bool, eigene: Vec<String>, haupt: &Entity<MailS
     if nutzer::laeuft() {
         return;
     }
-    let test = draussen::gesperrt();
-    let (breite, hoehe) = (gpui_kit::px(820.), gpui_kit::px(760.));
-    let mut ort = window.bounds().origin + point(gpui_kit::px(60.), gpui_kit::px(60.));
-    // Ganz auf dem Schirm, auch wenn das Hauptfenster am Rand steht.
-    if let Some(b) = window.display(cx).map(|d| d.visible_bounds()) {
-        ort.x = ort.x.min(b.right() - breite).max(b.left());
-        ort.y = ort.y.min(b.bottom() - hoehe).max(b.top());
-    }
-    // Den einzigen Bildschirm braucht der Mensch am PC selbst.
-    let beiseite = test && cx.displays().len() < 2;
-    let optionen = WindowOptions {
-        // Ein Testfenster nimmt niemandem die Tastatur weg.
-        focus: !test,
-        window_bounds: Some(WindowBounds::Windowed(Bounds::new(ort, size(breite, hoehe)))),
-        display_id: window.display(cx).map(|d| d.id()),
-        titlebar: Some(TitlebarOptions { title: Some(mail.betreff.clone().into()), ..Default::default() }),
-        window_min_size: Some(size(gpui_kit::px(420.), gpui_kit::px(320.))),
-        ..Default::default()
-    };
+    let (optionen, beiseite) = daneben(mail.betreff.clone().into(), window, cx);
     let (haupt, hauptfenster) = (haupt.clone(), window.window_handle());
     gpui_kit::open_window(optionen, cx, move |window, cx| {
         if let Some(hwnd) = system::fenster(window).filter(|_| beiseite) {
@@ -107,6 +89,30 @@ pub fn oeffnen(mail: Mail, junk: bool, eigene: Vec<String>, haupt: &Entity<MailS
         })
     })
     .detach();
+}
+
+/// Etwas versetzt neben dem Hauptfenster. Dahinter, ob ein Testfenster vom Schirm muss.
+pub fn daneben(titel: SharedString, window: &Window, cx: &App) -> (WindowOptions, bool) {
+    let test = draussen::gesperrt();
+    let (breite, hoehe) = (gpui_kit::px(820.), gpui_kit::px(760.));
+    let mut ort = window.bounds().origin + point(gpui_kit::px(60.), gpui_kit::px(60.));
+    // Ganz auf dem Schirm, auch wenn das Hauptfenster am Rand steht.
+    if let Some(b) = window.display(cx).map(|d| d.visible_bounds()) {
+        ort.x = ort.x.min(b.right() - breite).max(b.left());
+        ort.y = ort.y.min(b.bottom() - hoehe).max(b.top());
+    }
+    // Den einzigen Bildschirm braucht der Mensch am PC selbst.
+    let beiseite = test && cx.displays().len() < 2;
+    let optionen = WindowOptions {
+        // Ein Testfenster nimmt niemandem die Tastatur weg.
+        focus: !test,
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(ort, size(breite, hoehe)))),
+        display_id: window.display(cx).map(|d| d.id()),
+        titlebar: Some(TitlebarOptions { title: Some(titel), ..Default::default() }),
+        window_min_size: Some(size(gpui_kit::px(420.), gpui_kit::px(320.))),
+        ..Default::default()
+    };
+    (optionen, beiseite)
 }
 
 impl Mailfenster {
@@ -356,7 +362,7 @@ impl Mailfenster {
                         .drueber(s, move |b| b.bg(s.hauch(0.16)))
                         .focus_visible(move |b| ring(b, s.surface, s.accent))
                         .child(match datei::bild(&a.name) {
-                            Some(b) => img(ImageSource::Render(b)).size(px(20.)).flex_none().into_any_element(),
+                            Some(b) => b.into_any_element(),
                             None => kleinzeichen(zeichen::ANHANG, 16.).into_any_element(),
                         })
                         .child(div().min_w_0().truncate().schrift(SCHRIFT_SECONDARY).text_color(s.ink).child(a.name.clone()))
@@ -433,6 +439,7 @@ impl Mailfenster {
 impl Render for Mailfenster {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let s = Stil::von(cx);
+        datei::schaerfe(window.scale_factor());
         let blatt = self.blatt(s);
         if blatt != self.web.as_ref().map(|w| w.zeigt) {
             cx.defer_in(window, |this, window, cx| this.web_laden(window, cx));

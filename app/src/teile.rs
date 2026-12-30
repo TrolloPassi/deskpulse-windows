@@ -228,6 +228,8 @@ pub mod zeichen {
     pub const KURSIV: &str = "\u{E8DB}";
     pub const UNTERSTRICHEN: &str = "\u{E8DC}";
     pub const LISTE: &str = "\u{E8FD}";
+    /// Gibt es in der Schrift von Windows nicht, darum zeichnet es `kleinzeichen` selbst.
+    pub const NUMMERN: &str = "123";
     pub const FARBE: &str = "\u{E790}";
     pub const SCHRIFT: &str = "\u{E8D2}";
     pub const WICHTIG: &str = "\u{E8C9}";
@@ -236,6 +238,7 @@ pub mod zeichen {
     pub const ZUSAMMEN: &str = "\u{EA3C}";
     pub const VERLAUF: &str = "\u{E81C}";
     pub const OEFFNEN: &str = "\u{E8A7}";
+    pub const ANDOCKEN: &str = "\u{E944}";
     pub const SPEICHERN: &str = "\u{E74E}";
     pub const KAEFER: &str = "\u{EBE8}";
     pub const DRUCKEN: &str = "\u{E749}";
@@ -249,7 +252,35 @@ pub mod zeichen {
     pub const KATEGORIE: &str = "\u{E8EC}";
 }
 
+/// Eine nummerierte Liste, in einem Feld von 16 mal 16. Die Zeilen liegen wie bei den Punkten daneben.
+fn nummern(groesse: f32) -> Div {
+    let malen = move |b: Bounds<Pixels>, (): (), window: &mut Window, _: &mut App| {
+        let farbe = window.text_style().color;
+        let e = groesse / 16.;
+        let zuege: [&[(f32, f32)]; 6] = [
+            &[(6.5, 3.), (15.5, 3.)],
+            &[(6.5, 8.), (15.5, 8.)],
+            &[(6.5, 13.), (15.5, 13.)],
+            &[(1.2, 1.9), (2.5, 0.8), (2.5, 4.8)],
+            &[(0.9, 6.6), (1.9, 5.9), (3.2, 6.3), (3.2, 7.3), (0.9, 9.9), (3.6, 9.9)],
+            &[(0.9, 11.2), (3.3, 11.2), (2., 12.8), (3.4, 13.6), (2.9, 15.1), (0.9, 15.)],
+        ];
+        for z in zuege {
+            let mut pfad = strich(e * massstab());
+            for (i, (x, y)) in z.iter().enumerate() {
+                let p = b.origin + point(px(x * e), px(y * e));
+                if i == 0 { pfad.move_to(p) } else { pfad.line_to(p) }
+            }
+            crate::teile::malen(pfad, farbe, window);
+        }
+    };
+    div().flex_none().size(px(groesse)).child(canvas(|_, _, _| (), malen).size_full())
+}
+
 pub fn kleinzeichen(z: &'static str, groesse: f32) -> Div {
+    if z == zeichen::NUMMERN {
+        return nummern(groesse);
+    }
     // Windows 10 kennt „Segoe Fluent Icons" noch nicht.
     let mut d = div().flex_none().font_family("Segoe Fluent Icons").text_size(px(groesse)).line_height(px(groesse + 2.));
     d.text_style().font_fallbacks = Some(FontFallbacks::from_fonts(vec!["Segoe MDL2 Assets".into()]));

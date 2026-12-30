@@ -167,11 +167,36 @@ pub fn setzen(marken: &[Marke], ort: Range<usize>, stil: Stil, an: bool) -> Vec<
     ordnen(aus)
 }
 
+/// Womit die Zeilen einer Liste beginnen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Liste {
+    Punkte,
+    Nummern,
+}
+
+/// Die Nummer, mit der diese Zeile beginnt, und wie lang sie mit Punkt und Leerzeichen ist.
+fn nummer(zeile: &str) -> Option<(u32, usize)> {
+    let ziffern = zeile.bytes().take_while(u8::is_ascii_digit).count();
+    // Mit vier Ziffern ist es eher eine Jahreszahl, und mit einer Null vorn keine Nummer.
+    if !(1..=3).contains(&ziffern) || zeile.starts_with('0') || !zeile[ziffern..].starts_with(". ") {
+        return None;
+    }
+    Some((zeile[..ziffern].parse().ok()?, ziffern + 2))
+}
+
+/// Was davon zu welcher Liste gehört.
+fn vorn(zeile: &str) -> Option<(Liste, usize)> {
+    if zeile.starts_with(PUNKT) {
+        return Some((Liste::Punkte, PUNKT.len()));
+    }
+    nummer(zeile).map(|(_, l)| (Liste::Nummern, l))
+}
+
 /// Was nach der Eingabetaste in einer Liste passiert.
 #[derive(Debug, PartialEq)]
 pub enum Weiter {
     /// Hier beginnt der nächste Punkt.
-    Punkt(usize, &'static str),
+    Punkt(usize, String),
     /// Der Punkt war leer, die Liste ist zu Ende. Das hier kommt weg.
     Ende(Range<usize>),
 }
@@ -180,13 +205,38 @@ pub enum Weiter {
 pub fn nach_umbruch(text: &str, umbruch: usize) -> Option<Weiter> {
     let davor = text.get(..umbruch)?;
     let anfang = davor.rfind('\n').map_or(0, |i| i + 1);
-    let inhalt = davor[anfang..].strip_prefix(PUNKT)?;
-    Some(if inhalt.trim().is_empty() { Weiter::Ende(anfang..umbruch + 1) } else { Weiter::Punkt(umbruch + 1, PUNKT) })
+    let zeile = &davor[anfang..];
+    let (_, lang) = vorn(zeile)?;
+    if zeile[lang..].trim().is_empty() {
+        return Some(Weiter::Ende(anfang..umbruch + 1));
+    }
+    let neu = nummer(zeile).map_or(PUNKT.into(), |(n, _)| format!("{}. ", n + 1));
+    Some(Weiter::Punkt(umbruch + 1, neu))
 }
 
-/// Macht aus den gewählten Zeilen eine Liste oder nimmt die Punkte weg. Die letzte Änderung steht vorn,
-/// damit die Stellen davor noch stimmen.
-pub fn punkte(text: &str, wahl: &Range<usize>) -> Vec<(Range<usize>, &'static str)> {
+/// Zählt weiter, was unter der Zeile bei `ab` lückenlos an ihr hing, bevor `dazu` Zeilen kamen oder gingen.
+/// Die letzte Änderung steht vorn. Eine selbst gewählte andere Nummer bleibt.
+pub fn weiterzaehlen(text: &str, ab: usize, dazu: i32) -> Vec<(Range<usize>, String)> {
+    let Some(davor) = text.get(..ab) else { return vec![] };
+    let mut stelle = davor.rfind('\n').map_or(0, |i| i + 1);
+    let mut zeilen = text[stelle..].split('\n');
+    let Some(erste) = zeilen.next() else { return vec![] };
+    let Some((n, _)) = nummer(erste) else { return vec![] };
+    stelle += erste.len() + 1;
+    let mut aus = vec![];
+    for (neu, z) in (n as i32 + 1..).zip(zeilen) {
+        let Some((da, lang)) = nummer(z).filter(|(da, _)| *da as i32 == neu - dazu) else { break };
+        aus.push((stelle..stelle + lang - 2, neu.to_string()));
+        debug_assert_ne!(da as i32, neu);
+        stelle += z.len() + 1;
+    }
+    aus.reverse();
+    aus
+}
+
+/// Macht aus den gewählten Zeilen so eine Liste, oder nimmt sie wieder weg, wenn alle schon dazugehören.
+/// Die letzte Änderung steht vorn, damit die Stellen davor noch stimmen.
+pub fn liste(text: &str, wahl: &Range<usize>, art: Liste) -> Vec<(Range<usize>, String)> {
     let Some(davor) = text.get(..wahl.start) else { return vec![] };
     let anfang = davor.rfind('\n').map_or(0, |i| i + 1);
     let mut zeilen = vec![];
@@ -202,13 +252,23 @@ pub fn punkte(text: &str, wahl: &Range<usize>) -> Vec<(Range<usize>, &'static st
     if zeilen.len() > 1 {
         zeilen.retain(|(_, z)| !z.trim().is_empty());
     }
-    let alle = !zeilen.is_empty() && zeilen.iter().all(|(_, z)| z.starts_with(PUNKT));
-    let je = |(ab, z): (usize, &str)| match (alle, z.starts_with(PUNKT)) {
-        (true, _) => Some((ab..ab + PUNKT.len(), "")),
-        (false, true) => None,
-        (false, false) => Some((ab..ab, PUNKT)),
+    let ist = |z: &str| vorn(z).filter(|(a, _)| *a == art);
+    let alle = !zeilen.is_empty() && zeilen.iter().all(|(_, z)| ist(z).is_some());
+    // Geht es direkt darüber schon los, zählt die neue Zeile dort weiter.
+    let darueber = text[..anfang].strip_suffix('\n').map(|t| t.rsplit('\n').next().unwrap_or(t));
+    let erste = darueber.and_then(nummer).map_or(1, |(n, _)| n + 1);
+    let je = |(nr, (ab, z)): (u32, (usize, &str))| {
+        let alt = vorn(z).map_or(0, |(_, l)| l);
+        let neu = match (alle, art) {
+            (true, _) => String::new(),
+            (_, Liste::Punkte) => PUNKT.into(),
+            (_, Liste::Nummern) => format!("{nr}. "),
+        };
+        (z[..alt] != neu).then_some((ab..ab + alt, neu))
     };
-    zeilen.into_iter().rev().filter_map(je).collect()
+    let mut aus: Vec<_> = (erste..).zip(zeilen).filter_map(je).collect();
+    aus.reverse();
+    aus
 }
 
 /// Internetadressen in einer Zeile. Satzzeichen dahinter gehören nicht dazu.
@@ -675,7 +735,7 @@ mod tests {
     fn listen() {
         let tun = |t: &str, w: Range<usize>| {
             let mut t = t.to_string();
-            punkte(&t.clone(), &w).into_iter().for_each(|(o, n)| t.replace_range(o, n));
+            liste(&t.clone(), &w, Liste::Punkte).into_iter().for_each(|(o, n)| t.replace_range(o, &n));
             t
         };
         assert_eq!(tun("a\nb\n\nc\nd", 0..6), "• a\n• b\n\n• c\nd");
@@ -684,10 +744,50 @@ mod tests {
         assert_eq!(tun("", 0..0), "• ");
         assert_eq!(tun("a\n", 2..2), "a\n• ");
         assert_eq!(tun("a\nb", 0..2), "• a\nb");
-        assert_eq!(nach_umbruch("• a\n", 5), Some(Weiter::Punkt(6, "• ")));
+        assert_eq!(nach_umbruch("• a\n", 5), Some(Weiter::Punkt(6, "• ".into())));
         assert_eq!(nach_umbruch("x\n• \n", 6), Some(Weiter::Ende(2..7)));
         assert_eq!(nach_umbruch("x\n", 1), None);
         assert_eq!(nach_umbruch("\n• a", 0), None);
+    }
+
+    #[test]
+    fn nummern() {
+        let tun = |t: &str, w: Range<usize>, art: Liste| {
+            let mut neu = t.to_string();
+            liste(t, &w, art).into_iter().for_each(|(o, n)| neu.replace_range(o, &n));
+            neu
+        };
+        assert_eq!(tun("a\nb\n\nc\nd", 0..6, Liste::Nummern), "1. a\n2. b\n\n3. c\nd");
+        assert_eq!(tun("1. a\n2. b", 0..9, Liste::Nummern), "a\nb");
+        // Von der einen Art zur anderen, und lückenhafte Nummern werden dabei richtig.
+        assert_eq!(tun("• a\n• b", 0..9, Liste::Nummern), "1. a\n2. b");
+        assert_eq!(tun("1. a\n2. b", 0..9, Liste::Punkte), "• a\n• b");
+        assert_eq!(tun("1. a\nb\n7. c", 0..11, Liste::Nummern), "1. a\n2. b\n3. c");
+        // Eine Zeile unter einer Liste gehört als Nächste dazu.
+        assert_eq!(tun("4. a\nb", 5..5, Liste::Nummern), "4. a\n5. b");
+        assert_eq!(tun("", 0..0, Liste::Nummern), "1. ");
+        assert_eq!(nach_umbruch("9. a\n", 4), Some(Weiter::Punkt(5, "10. ".into())));
+        assert_eq!(nach_umbruch("1. a\n2. \n", 8), Some(Weiter::Ende(5..9)));
+        for t in ["2026. x\n", "01. x\n", "3.5 kg\n", "1.x\n", ". x\n"] {
+            assert_eq!(nach_umbruch(t, t.len() - 1), None, "{t}");
+        }
+    }
+
+    #[test]
+    fn nummern_zaehlen_weiter() {
+        let tun = |t: &str, ab, dazu| {
+            let mut neu = t.to_string();
+            weiterzaehlen(t, ab, dazu).into_iter().for_each(|(o, n)| neu.replace_range(o, &n));
+            neu
+        };
+        // In der Mitte kam die 2 dazu, alles darunter rückt eins weiter. Auch über die 10 hinweg.
+        assert_eq!(tun("1. a\n2. \n2. b\n3. c\n\n4. d", 8, 1), "1. a\n2. \n3. b\n4. c\n\n4. d");
+        assert_eq!(tun("8. a\n8. b\n9. c\n10. d", 0, 1), "8. a\n9. b\n10. c\n11. d");
+        // Die 2 ging weg.
+        assert_eq!(tun("1. a\n3. c\n4. d", 3, -1), "1. a\n2. c\n3. d");
+        // Was vorher nicht fortlaufend war, hat jemand so gewollt. Datumsangaben zum Beispiel.
+        assert_eq!(tun("3. Januar\n9. März", 4, 1), "3. Januar\n9. März");
+        assert_eq!(tun("Text\n2. b", 2, 1), "Text\n2. b");
     }
 
     #[test]

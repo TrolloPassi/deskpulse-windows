@@ -37,7 +37,7 @@
 | | |
 | --- | --- |
 | **Mails** | Ordner, Unterhaltungen, Suche, Regeln, Kategorien, Fahnen, geteilte Postfächer (auch mit eigenem Benutzer und Passwort), Abwesenheit |
-| **Schreiben** | Später senden, Senden zurückholen, Textbausteine, Signaturen mit Logo und Links je Postfach, Rechtschreibung auf dem PC, Hinweis bei fehlendem Anhang |
+| **Schreiben** | Auf Wunsch im eigenen Fenster, nummerierte Listen, später senden, Senden zurückholen, Textbausteine, Signaturen mit Logo und Links je Postfach, Rechtschreibung auf dem PC, Hinweis bei fehlendem Anhang |
 | **Kalender** | Serien, Einladungen, Kalender von Kollegen, „Da können alle“ |
 | **Räume** | Freie Räume sehen und mit einem Klick in die Lücke buchen |
 | **Aufgaben und Kontakte** | Aufgaben mit Termin, Adressbuch samt Verzeichnis der Firma |

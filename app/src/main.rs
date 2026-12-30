@@ -24,6 +24,7 @@ mod nutzer;
 mod protokoll;
 mod putty;
 mod regeln;
+mod schreibfenster;
 mod signatur;
 mod start;
 mod stil;
@@ -1126,6 +1127,7 @@ impl Fenster {
         let bausteine = w.bausteine.clone();
         let (rechtschreibung, woerter) = (w.rechtschreibung, w.woerter.clone());
         let (kompakt, lesen, weiter, anhang) = (w.kompakt, w.lesen, w.weiter, w.anhang_pruefen);
+        let (nachfragen, eigenes_schreiben) = (w.nachfragen, w.eigenes_schreiben);
         let (unterhaltungen, lokal) = (w.unterhaltungen, system::lokal(w));
         let (tickets, systeme) = (w.zeigt(wahl::TICKETS), w.zeigt(wahl::SYSTEME));
         self.tickets.update(cx, |t, cx| t.schalten(tickets, cx));
@@ -1135,6 +1137,8 @@ impl Fenster {
             m.signaturen = signaturen;
             m.bausteine = bausteine;
             m.anhang_pruefen = anhang;
+            (m.nachfragen, m.eigenes_schreiben) = (nachfragen, eigenes_schreiben);
+            m.fenster_nachziehen(cx);
             m.lesen_wie(lesen, weiter);
             m.postfaecher = postfaecher;
             m.lokal_setzen(lokal);
@@ -1637,6 +1641,7 @@ impl Fenster {
 impl Render for Fenster {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nutzer::BILDER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        datei::schaerfe(window.scale_factor());
         // Der virtuelle Nutzer hat keine echte Maus.
         let maus = window.is_window_hovered() || draussen::gesperrt();
         if Stil::von(cx).maus != maus {

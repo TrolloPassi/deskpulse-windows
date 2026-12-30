@@ -732,6 +732,8 @@ pub fn als_text(html: &str) -> String {
 fn text_aus(html: &str) -> String {
     let html = &*ohne_kommentare(html);
     let (mut aus, mut bis, mut stumm) = (String::new(), 0, None::<String>);
+    // Je offener Liste die nächste Nummer. Punkte haben keine.
+    let mut listen: Vec<Option<i64>> = vec![];
     for (von, name, ende) in marken(html) {
         if let Some(n) = &stumm {
             // Im Skript zählt nur sein Ende.
@@ -745,13 +747,25 @@ fn text_aus(html: &str) -> String {
             continue;
         }
         aus.push_str(&html[bis..von]);
+        match name.as_str() {
+            "ol" => listen.push(Some(attribut(&html[von..ende], "start").and_then(|n| n.trim().parse().ok()).unwrap_or(1))),
+            "ul" | "menu" | "dir" => listen.push(None),
+            "/ol" | "/ul" | "/menu" | "/dir" => drop(listen.pop()),
+            _ => {}
+        }
         match name.trim_start_matches('/') {
             n @ ("script" | "style" | "title") if !name.starts_with('/') => stumm = Some(n.to_string()),
             "li" => {
                 // Punkte stehen dicht untereinander, egal wie der Quelltext umbricht.
                 if !name.starts_with('/') {
                     aus.truncate(aus.trim_end().len());
-                    aus.push_str("\n• ");
+                    match listen.last_mut() {
+                        Some(Some(n)) => {
+                            aus.push_str(&format!("\n{n}. "));
+                            *n = n.saturating_add(1);
+                        }
+                        _ => aus.push_str("\n• "),
+                    }
                 }
             }
             "td" | "th" => aus.push(' '),
@@ -1555,6 +1569,8 @@ mod tests {
         let html = "<style>p{}</style><p>Hallo&nbsp;<b>Jana</b>,</p><script>if (a < b) {}</script><div>1 &lt; 2 &amp;amp;</div>";
         assert_eq!(als_text(html), "Hallo Jana,\n\n1 < 2 &amp;");
         assert_eq!(als_text("Dazu:<ul>\n<li>eins</li>\n<li>zwei</li>\n</ul>Ende"), "Dazu:\n• eins\n• zwei\nEnde");
+        // Nummern bleiben welche, auch wenn die Liste woanders beginnt oder Punkte darin stecken.
+        assert_eq!(als_text("<ol start=3><li>a<ul><li>b</ul><li>c</ol><ol><li>d</ol>"), "3. a\n• b\n4. c\n1. d");
         assert_eq!(als_text("Gr&uuml;&#223;e &#x1F33F; R&D &amp;lt; &ü; &#0x; &nichts;"), "Grüße 🌿 R&D &lt; &ü; &#0x; &nichts;");
     }
 

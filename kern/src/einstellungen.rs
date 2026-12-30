@@ -112,6 +112,10 @@ pub struct Einstellungen {
     pub weiter: bool,
     /// Vor dem Senden nachfragen, wenn von einem Anhang die Rede ist und keiner dranhängt.
     pub anhang_pruefen: bool,
+    /// Vor dem Löschen und Archivieren nachfragen.
+    pub nachfragen: bool,
+    /// Neue Mails und Antworten in ihrem eigenen Fenster beginnen.
+    pub eigenes_schreiben: bool,
     /// Falsche Wörter anstreichen, während man schreibt.
     pub rechtschreibung: bool,
     /// Wörter, die jemand der Prüfung beigebracht hat.
@@ -155,6 +159,8 @@ impl Default for Einstellungen {
             lesen: Lesen::Sofort,
             weiter: true,
             anhang_pruefen: true,
+            nachfragen: true,
+            eigenes_schreiben: false,
             rechtschreibung: true,
             woerter: vec![],
             hinweis_mail: true,
@@ -213,6 +219,8 @@ impl Einstellungen {
             },
             weiter: ja("weiter", s.weiter),
             anhang_pruefen: ja("anhang_pruefen", s.anhang_pruefen),
+            nachfragen: ja("nachfragen", s.nachfragen),
+            eigenes_schreiben: ja("eigenes_schreiben", s.eigenes_schreiben),
             rechtschreibung: ja("rechtschreibung", s.rechtschreibung),
             woerter: v["woerter"].as_array().map_or(vec![], |l| {
                 let gut = |w: &&str| !w.is_empty() && w.chars().count() <= WORT;
@@ -286,6 +294,8 @@ impl Einstellungen {
             },
             "weiter": self.weiter,
             "anhang_pruefen": self.anhang_pruefen,
+            "nachfragen": self.nachfragen,
+            "eigenes_schreiben": self.eigenes_schreiben,
             "rechtschreibung": self.rechtschreibung,
             "woerter": self.woerter,
             "hinweis_mail": self.hinweis_mail,
@@ -356,6 +366,8 @@ mod tests {
             lesen: Lesen::Weiter,
             weiter: false,
             anhang_pruefen: false,
+            nachfragen: false,
+            eigenes_schreiben: true,
             rechtschreibung: false,
             woerter: vec!["Kundenportalix".into()],
             hinweis_mail: false,

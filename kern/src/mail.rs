@@ -510,6 +510,15 @@ impl Postfach {
         p
     }
 
+    /// Dieselben Konten und Ordner, von den Mails nur diese eine. Mehr braucht ein Fenster zum Schreiben nicht.
+    pub fn nur_mit(&self, id: Option<&str>) -> Self {
+        // In der Demo haben Mails keine Kennung.
+        let mail = id.filter(|id| !id.is_empty()).and_then(|id| self.mail_mit(id)).cloned();
+        let mut p = Self::neu(self.konten.clone(), self.ordner.clone(), mail.into_iter().collect(), self.heute);
+        p.echt = self.echt;
+        p
+    }
+
     /// Ein Postfach auf einem Server. Die Mails kommen nach und nach mit `einordnen`.
     pub fn vom_server(konten: Vec<Konto>, ordner: Vec<Ordner>, zahlen: Vec<(usize, usize)>, heute: Datum) -> Self {
         let mut p = Self::neu(konten, ordner, vec![], heute);
@@ -1882,6 +1891,20 @@ mod tests {
         assert!(empfaenger("chef@x.example Anna <a@x.example>").is_err());
         assert_eq!(empfaenger("a@x.example <a@x.example>").unwrap(), ["a@x.example"]);
         assert!(fertige_empfaenger("").is_empty() && fertige_empfaenger("tom@").is_empty());
+    }
+
+    #[test]
+    fn nur_eine_mail_zum_schreiben() {
+        let mut p = demo::postfach(50);
+        assert!(p.nur_mit(Some("")).mails.is_empty());
+        let id = "sieben".to_string();
+        p.mails[7].id = id.clone();
+        let klein = p.nur_mit(Some(&id));
+        assert_eq!((klein.mails.len(), klein.mail_mit(&id).map(|m| &m.betreff)), (1, Some(&p.mails[7].betreff)));
+        // Der Absender bleibt derselbe, sonst ginge die Mail aus einem anderen Postfach.
+        let adressen = |p: &Postfach| p.konten.iter().map(|k| k.adresse.clone()).collect::<Vec<_>>();
+        assert_eq!((adressen(&klein), klein.echt), (adressen(&p), p.echt));
+        assert!(p.nur_mit(Some("gibt es nicht")).mails.is_empty() && p.nur_mit(None).mails.is_empty());
     }
 
     #[test]

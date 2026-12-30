@@ -39,7 +39,7 @@ Try it without an account: `DeskPulse.exe --demo` shows everything with made-up 
 | | |
 | --- | --- |
 | **Mail** | Folders, conversations, search, rules, categories, flags, shared mailboxes (also those with their own user and password), out of office |
-| **Writing** | Send later, undo send, text snippets, signatures with logo and links for each mailbox, spell check on your PC, a reminder when the attachment is missing |
+| **Writing** | In its own window if you like, numbered lists, send later, undo send, text snippets, signatures with logo and links for each mailbox, spell check on your PC, a reminder when the attachment is missing |
 | **Calendar** | Recurring events, invitations, colleagues' calendars, find a time that suits everyone |
 | **Rooms** | See which rooms are free and book a gap with one click |
 | **Tasks and contacts** | Tasks with due dates, an address book that includes your company's directory |

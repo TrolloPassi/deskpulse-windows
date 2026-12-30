@@ -11,7 +11,7 @@ use crate::{
     feld,
     kalender::zusage_text,
     kontakte::{KontaktForm, KontaktTun},
-    mailfenster, protokoll,
+    mailfenster, nutzer, protokoll, schreibfenster,
     stil::*,
     system,
     teile::*,
@@ -88,6 +88,8 @@ pub enum Tun {
     Antwort(Antwort),
     Loeschen,
     Archiv,
+    /// Nach der Rückfrage, oder gleich, wenn niemand gefragt werden will.
+    Ablegen(Ablage),
     Verschieben(usize),
     /// Gezogene Mails in ein anderes Postfach, nach der Rückfrage.
     Hinueber(usize),
@@ -122,8 +124,10 @@ pub enum Tun {
     /// Alles von diesem Absender in den soundsovielten Ordner.
     Regel(usize),
     EigenesFenster,
+    /// Die Mail, an der man schreibt, in ihr eigenes Fenster, und von dort zurück.
+    SchreibFenster,
     Gestalten(gestalt::Stil),
-    Punkte,
+    Liste(gestalt::Liste),
     GestaltWahl,
     /// Aus welchem Postfach die Mail kommt.
     VonWahl,
@@ -181,6 +185,7 @@ impl Tun {
             Self::Antwort(Antwort::Weiter) => "Knopf Weiterleiten",
             Self::Loeschen => "Knopf Löschen",
             Self::Archiv => "Knopf Archiv",
+            Self::Ablegen(_) => "Ablegen",
             Self::Verschieben(_) => "Knopf Verschieben",
             Self::Hinueber(_) => "In ein anderes Postfach verschieben",
             Self::VerschiebenWohin => "Verschieben, Ziele zeigen",
@@ -196,9 +201,10 @@ impl Tun {
             Self::Posteingang => "Posteingang zeigen",
             Self::Adressbuch => "Knopf Adressbuch",
             Self::Senden => "Knopf Senden",
-            Self::Gestalten(_) | Self::Punkte => "Text gestalten",
+            Self::Gestalten(_) | Self::Liste(_) => "Text gestalten",
             Self::GestaltWahl => "Text gestalten, Auswahl zeigen",
             Self::EigenesFenster => "In eigenem Fenster",
+            Self::SchreibFenster => "Im eigenen Fenster schreiben",
             Self::SendeWahl => "Senden, Auswahl zeigen",
             Self::Quittung => "Lesebestätigung",
             Self::Spaeter(_) => "Später senden",
@@ -385,6 +391,63 @@ struct Schreiben {
     geprueft_fuer: Option<SharedString>,
 }
 
+impl Schreiben {
+    /// Bei einer Antwort steht der Empfänger schon fest, da schreibt man gleich los.
+    fn fokus(&self, window: &mut Window, cx: &mut App) {
+        if self.an[0].read(cx).value().is_empty() {
+            self.an[0].update(cx, |x, cx| x.focus(window, cx));
+        } else {
+            self.text.update(cx, |x, cx| x.focus(window, cx));
+        }
+    }
+
+    /// Nach neuem Verbinden: dieselbe Mail und dasselbe Postfach, auch wenn sie jetzt andere Nummern haben.
+    fn umhaengen(&mut self, alt: &Postfach, konten: &[deskpulse_kern::mail::Konto]) {
+        if let Some(i) = self.auf.take() {
+            self.auf_id = alt.mail(i).map(|m| m.id.clone());
+            self.anfang.auf = None;
+        }
+        let von = self.von_weg.take().or_else(|| alt.konten.get(self.konto).map(|k| k.adresse.clone()));
+        let da = konten.iter().position(|k| Some(&k.adresse) == von.as_ref());
+        // Fehlt das Postfach gerade, darf die Mail nicht still vom eigenen aus gehen.
+        self.von_weg = von.filter(|_| da.is_none());
+        self.konto = da.unwrap_or(0);
+        self.anfang.konto = self.konto;
+    }
+}
+
+/// Alles, was eine angefangene Mail in ein anderes Fenster mitnimmt. Die Felder selbst gehören zu ihrem Fenster.
+pub struct Umzug {
+    titel: &'static str,
+    entwurf: Entwurf,
+    zutat: feld::Zutat,
+    logos: Vec<Logo>,
+    quellen: HashMap<PathBuf, PathBuf>,
+    von_weg: Option<String>,
+    auf_id: Option<String>,
+    fehler: Option<String>,
+    gescheitert: bool,
+    /// Tag und Uhrzeit zum Senden, so wie sie getippt sind.
+    zeit: Option<[String; 2]>,
+    /// Es steht etwas darin, das noch nirgends liegt.
+    geaendert: bool,
+}
+
+impl Umzug {
+    pub fn titel(&self) -> &'static str {
+        self.titel
+    }
+}
+
+/// Was mit einer Mail aus ihrem eigenen Fenster geschieht.
+#[derive(Clone, Copy, PartialEq)]
+enum Ende {
+    Senden,
+    Sichern,
+    Verwerfen,
+    Zurueck,
+}
+
 /// Wer aus dem Adressbuch zu dem passt, was gerade getippt wird.
 struct Vorschlag {
     /// 0 ist An, 1 ist Cc, 2 ist Bcc.
@@ -396,6 +459,8 @@ struct Vorschlag {
     /// Wen Eingabe nimmt. Die Pfeiltasten wandern.
     wahl: usize,
 }
+
+const NUR_PROBE: &str = "Liegt unter „Gesendete Elemente“. Die Probe verschickt nichts wirklich.";
 
 /// So lange lässt sich eine abgeschickte Mail noch zurückholen.
 const BEDENKZEIT: Duration = Duration::from_secs(10);
@@ -630,6 +695,16 @@ pub struct MailSeite {
     pub bausteine: Vec<(String, String)>,
     pub kompakt: bool,
     pub anhang_pruefen: bool,
+    /// Vor dem Löschen und Archivieren nachfragen.
+    pub nachfragen: bool,
+    /// Neue Mails und Antworten beginnen in ihrem eigenen Fenster.
+    pub eigenes_schreiben: bool,
+    /// Eben begonnen und noch hier. Beim nächsten Bild zieht sie um.
+    gleich_heraus: bool,
+    /// Nur im eigenen Fenster: die Seite, die sendet und sichert.
+    haupt: Option<(WeakEntity<MailSeite>, AnyWindowHandle)>,
+    /// Nur im Hauptfenster: woran gerade in eigenen Fenstern geschrieben wird.
+    fenster: Vec<(AnyWindowHandle, Entity<MailSeite>)>,
     /// Über der Mail liegt das Menü eines Textfelds.
     pub verdeckt: bool,
     person: Option<Angeklickt>,
@@ -838,6 +913,11 @@ impl MailSeite {
             bausteine: vec![],
             kompakt: false,
             anhang_pruefen: true,
+            nachfragen: true,
+            eigenes_schreiben: false,
+            gleich_heraus: false,
+            haupt: None,
+            fenster: vec![],
             verdeckt: false,
             person: None,
             alle_empfaenger: false,
@@ -943,16 +1023,16 @@ impl MailSeite {
         let angefangen = self.schreiben.iter_mut().chain(self.unterwegs.iter_mut().map(|(_, s)| s)).chain(&mut self.zurueck);
         let angefangen = angefangen.chain(self.bedenkzeit.iter_mut().map(|(_, s, _)| s)).chain(&mut self.verworfen);
         for s in angefangen {
-            if let Some(i) = s.auf.take() {
-                s.auf_id = self.postfach.mail(i).map(|m| m.id.clone());
-                s.anfang.auf = None;
-            }
-            let von = s.von_weg.take().or_else(|| self.postfach.konten.get(s.konto).map(|k| k.adresse.clone()));
-            let da = postfach.konten.iter().position(|k| Some(&k.adresse) == von.as_ref());
-            // Fehlt das Postfach gerade, darf die Mail nicht still vom eigenen aus gehen.
-            s.von_weg = von.filter(|_| da.is_none());
-            s.konto = da.unwrap_or(0);
-            s.anfang.konto = s.konto;
+            s.umhaengen(&self.postfach, &postfach.konten);
+        }
+        for (_, f) in &self.fenster {
+            f.update(cx, |f, cx| {
+                if let Some(s) = &mut f.schreiben {
+                    s.umhaengen(&f.postfach, &postfach.konten);
+                }
+                f.postfach.konten = postfach.konten.clone();
+                cx.notify();
+            });
         }
         // Aufgeklappt bleibt aufgeklappt. Die Nummern können andere sein, darum zählt der Weg dorthin.
         let offen = wege(&self.postfach).into_iter().filter(|(i, _)| self.postfach.ordner(*i).is_some_and(|o| !o.zu));
@@ -1247,7 +1327,7 @@ impl MailSeite {
         self.gezeigt = (self.postfach.blick(), mails);
         self.hoehen = Rc::new(neu);
         // Eine leere Liste zeichnet niemand, also fragt auch niemand nach dem nächsten Stück.
-        if self.postfach.zeilen().is_empty() && self.draht.is_some() && !self.postfach.sucht() {
+        if self.postfach.zeilen().is_empty() && self.draht.is_some() && self.haupt.is_none() && !self.postfach.sucht() {
             self.mehr(cx);
         }
         cx.notify();
@@ -2213,21 +2293,27 @@ impl MailSeite {
         let andere: Vec<Person> = erg.iter().flatten().filter(|p| !doppelt(p)).cloned().collect();
         vorn.extend(andere);
         let vorschlag = if erg.is_err() && vorn.is_empty() { None } else { Some(vorn) };
-        if let (Some(v), Some(l)) =
-            (self.schreiben.as_mut().and_then(|s| s.vorschlag.as_mut()).filter(|v| v.text == text), &vorschlag)
-        {
-            v.zu = text.into();
-            // Wen jemand schon mit den Pfeilen gewählt hat, der bleibt gewählt.
-            let gewaehlt = v.leute.get(v.wahl).filter(|_| v.wahl > 0).map(|p| p.adresse.clone());
-            v.leute = l.iter().take(VORSCHLAEGE).map(|p| Person { name: zeigbar(&p.name), ..p.clone() }).collect();
-            v.wahl = gewaehlt.and_then(|a| v.leute.iter().position(|p| p.adresse == a)).unwrap_or(0);
-            cx.notify();
+        for (_, f) in &self.fenster {
+            f.update(cx, |f, cx| f.vorschlag_da(text, vorschlag.as_deref(), cx));
         }
+        self.vorschlag_da(text, vorschlag.as_deref(), cx);
         if let Some(b) = self.adressbuch.as_mut().filter(|b| b.text == text) {
             let sauber = |p: Person| Person { name: zeigbar(&p.name), ..p };
             b.treffer = Some(erg.map(|l| l.into_iter().map(sauber).collect()).map_err(|f| f.text()));
             cx.notify();
         }
+    }
+
+    /// Wer zu dem passt, was jemand gerade in ein Adressfeld tippt.
+    fn vorschlag_da(&mut self, text: &str, leute: Option<&[Person]>, cx: &mut Context<Self>) {
+        let v = self.schreiben.as_mut().and_then(|s| s.vorschlag.as_mut()).filter(|v| v.text == text);
+        let (Some(v), Some(l)) = (v, leute) else { return };
+        v.zu = text.into();
+        // Wen jemand schon mit den Pfeilen gewählt hat, der bleibt gewählt.
+        let gewaehlt = v.leute.get(v.wahl).filter(|_| v.wahl > 0).map(|p| p.adresse.clone());
+        v.leute = l.iter().take(VORSCHLAEGE).map(|p| Person { name: zeigbar(&p.name), ..p.clone() }).collect();
+        v.wahl = gewaehlt.and_then(|a| v.leute.iter().position(|p| p.adresse == a)).unwrap_or(0);
+        cx.notify();
     }
 
     pub fn person_da(&mut self, adresse: &str, a: Auskunft, cx: &mut Context<Self>) {
@@ -2476,7 +2562,10 @@ impl MailSeite {
             return self.drucker_nehmen(i, cx);
         }
         // Gestalten und Kopieren gehen auch ohne Verbindung.
-        let nur_hier = matches!(tun, Tun::Gestalten(_) | Tun::Punkte | Tun::GestaltWahl | Tun::TextKopieren | Tun::TextMarkieren);
+        let nur_hier = matches!(
+            tun,
+            Tun::Gestalten(_) | Tun::Liste(_) | Tun::GestaltWahl | Tun::TextKopieren | Tun::TextMarkieren | Tun::SchreibFenster
+        );
         if self.draht.is_some() && self.stand != Stand::Da && !nur_hier {
             return self.melden(t!("Das geht erst, wenn die Verbindung steht."), false, cx);
         }
@@ -2484,6 +2573,7 @@ impl MailSeite {
             tun,
             Tun::Loeschen
                 | Tun::Archiv
+                | Tun::Ablegen(_)
                 | Tun::Verschieben(_)
                 | Tun::Hinueber(_)
                 | Tun::VerschiebenWohin
@@ -2543,14 +2633,19 @@ impl MailSeite {
             }
             Tun::Senden => self.senden(window, cx),
             Tun::Gestalten(stil) => self.gestalten(stil, window, cx),
-            Tun::Punkte => self.punkte(window, cx),
+            Tun::SchreibFenster => match self.haupt {
+                Some(_) => self.abgeben(Ende::Zurueck, window, cx),
+                None => self.heraus(window, cx),
+            },
+            Tun::Liste(art) => self.liste_setzen(art, window, cx),
             Tun::GestaltWahl => {
                 let stile = self.schreiben.as_ref().map_or_else(Default::default, |s| s.gestalter.stile);
                 let je = |(z, name, taste, stil): (&'static str, &'static str, &'static str, gestalt::Stil)| {
                     Punkt::neu(z, name, if stile[stil as usize] { t!("An") } else { taste }, Tun::Gestalten(stil))
                 };
                 let mut p: Vec<_> = GESTALTEN.into_iter().map(|(z, n, k, s)| (z, t!(n), t!(k), s)).map(je).collect();
-                p.push(Punkt::neu(zeichen::LISTE, t!("Liste"), "", Tun::Punkte));
+                p.push(Punkt::neu(zeichen::LISTE, t!("Liste"), "", Tun::Liste(gestalt::Liste::Punkte)));
+                p.push(Punkt::neu(zeichen::NUMMERN, t!("Nummerierte Liste"), "", Tun::Liste(gestalt::Liste::Nummern)));
                 p.push(Punkt::neu(zeichen::FARBE, t!("Farbe und Größe …"), "", Tun::FarbWahl));
                 p.push(Punkt::neu(zeichen::SPRECHEN, t!("Textbausteine …"), "", Tun::BausteinWahl));
                 if !self.signaturen.liste.is_empty() {
@@ -2786,8 +2881,23 @@ impl MailSeite {
                     self.melden(text, false, cx);
                 }
             }
-            Tun::Loeschen => self.ablegen(Ablage::Geloescht, cx),
-            Tun::Archiv => self.ablegen(Ablage::Archiv, cx),
+            Tun::Loeschen | Tun::Archiv => {
+                let art = if tun == Tun::Archiv { Ablage::Archiv } else { Ablage::Geloescht };
+                if !self.nachfragen || gewaehlt.is_empty() {
+                    return self.ablegen(art, cx);
+                }
+                let (z, text) = match (art, gewaehlt.len()) {
+                    (Ablage::Archiv, 1) => (zeichen::ARCHIV, t!("Archivieren").to_string()),
+                    (Ablage::Archiv, n) => (zeichen::ARCHIV, tf!("{n} Mails archivieren"; n)),
+                    (_, 1) => (zeichen::LOESCHEN, t!("Löschen").to_string()),
+                    (_, n) => (zeichen::LOESCHEN, tf!("{n} Mails löschen"; n)),
+                };
+                let text = text + &fuer_alle(self.postfach.geteilte_mails(&gewaehlt));
+                let p = vec![Punkt::neu(z, text, t!("Eingabe"), Tun::Ablegen(art))];
+                let ort = window.mouse_position();
+                self.menue_auf(point(ort.x, ort.y.max(px(84.))), p, window, cx);
+            }
+            Tun::Ablegen(art) => self.ablegen(art, cx),
             Tun::Verschieben(ziel) => self.verschieben(&gewaehlt, ziel, cx),
             Tun::Hinueber(ziel) => {
                 let mails = std::mem::take(&mut self.gezogen);
@@ -3176,6 +3286,27 @@ impl MailSeite {
             e.text.replace_range(ort, &text);
             unterschrift = Some(s);
         }
+        let mut s = self.bauen(titel, e, &zutat, logos, window, cx);
+        if let Some(neu) = unterschrift {
+            self.logos_dazu(&mut s, &neu, cx);
+        }
+        s.anfang = Self::entwurf(&s, cx);
+        s.fokus(window, cx);
+        self.schreiben = Some(s);
+        self.gleich_heraus = self.eigenes_schreiben && self.haupt.is_none();
+        cx.notify();
+    }
+
+    /// Die Felder zum Schreiben, gefüllt mit diesem Entwurf. Sie gehören zu diesem Fenster.
+    fn bauen(
+        &mut self,
+        titel: &'static str,
+        mut e: Entwurf,
+        zutat: &feld::Zutat,
+        logos: Vec<Logo>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Schreiben {
         let an = [
             eingabe(t!("An"), &e.an, t!("Name oder Mailadresse"), window, cx),
             eingabe(t!("Cc"), &e.cc, "", window, cx),
@@ -3208,7 +3339,7 @@ impl MailSeite {
             let mut t = TextareaState::new(window, cx).undo_group_interval(pause).default_value(e.text.clone());
             t.set_accessibility(InputAccessibility::new(Some(Role::MultilineTextInput)).with_label(Some(t!("Text").into())));
             feld::mit_menue(&mut t, cx);
-            feld::zutat_setzen(&mut t, &zutat, cx);
+            feld::zutat_setzen(&mut t, zutat, cx);
             t
         });
         let mut abos: Vec<Subscription> = abos;
@@ -3219,18 +3350,12 @@ impl MailSeite {
         feld::namen_dazu(self.postfach.leute(), cx);
         feld::pruefen(&betreff, cx);
         feld::pruefen(&text, cx);
-        // Bei einer Antwort steht der Empfänger schon fest, da schreibt man gleich los.
-        if e.an.is_empty() {
-            an[0].update(cx, |x, cx| x.focus(window, cx));
-        } else {
-            text.update(cx, |x, cx| x.focus(window, cx));
-        }
         // Ist die Zeit schon vorbei, geht sie beim nächsten Senden gleich hinaus.
         e.spaeter = e.spaeter.filter(|z| *z > self.jetzt());
         let spaeter = e.spaeter.map(|(t, m)| {
             [eingabe(t!("Senden am"), &t.to_string(), "", window, cx), eingabe(t!("Senden um"), &uhr(m), "", window, cx)]
         });
-        let mut s = Schreiben {
+        Schreiben {
             titel,
             konto: e.konto,
             von_weg: None,
@@ -3261,13 +3386,193 @@ impl MailSeite {
             alte_auf: None,
             alte_text: Default::default(),
             geprueft_fuer: None,
-        };
-        if let Some(neu) = unterschrift {
-            self.logos_dazu(&mut s, &neu, cx);
         }
-        s.anfang = Self::entwurf(&s, cx);
+    }
+
+    // Im eigenen Fenster schreiben
+
+    /// Nimmt die offene Mail aus diesem Fenster, mit allem, was dazugehört.
+    fn umzug(&mut self, cx: &App) -> Option<Umzug> {
+        let s = self.schreiben.take()?;
+        let e = Self::entwurf(&s, cx);
+        let geaendert = e != s.anfang || s.fehler.is_some();
+        // Auf dem Server zählt die Kennung. Die Nummern gelten nur in diesem Fenster.
+        let auf_id = s.auf_id.or_else(|| s.auf.and_then(|i| self.postfach.mail(i)).map(|m| m.id.clone()));
+        Some(Umzug {
+            titel: s.titel,
+            zutat: feld::zutat(s.text.read(cx)),
+            entwurf: Entwurf { auf: e.auf.filter(|_| self.draht.is_none()), dateien: s.dateien, ..e },
+            zeit: s.spaeter.as_ref().map(|z| z.each_ref().map(|f| f.read(cx).value().to_string())),
+            logos: s.logos,
+            quellen: s.quellen,
+            von_weg: s.von_weg,
+            auf_id,
+            // Die Rückfrage stellt sich beim nächsten Senden von selbst wieder.
+            fehler: s.fehler.filter(|_| s.gefragt.is_none()),
+            gescheitert: s.gescheitert,
+            geaendert,
+        })
+    }
+
+    fn einbauen(&mut self, u: Umzug, window: &mut Window, cx: &mut Context<Self>) -> Schreiben {
+        let mut s = self.bauen(u.titel, u.entwurf, &u.zutat, u.logos, window, cx);
+        (s.quellen, s.von_weg, s.auf_id, s.fehler, s.gescheitert) = (u.quellen, u.von_weg, u.auf_id, u.fehler, u.gescheitert);
+        // Auch eine halb getippte Zeit kommt mit. Sonst ginge die Mail gleich hinaus.
+        s.spaeter = u
+            .zeit
+            .map(|[tag, um]| [eingabe(t!("Senden am"), &tag, "", window, cx), eingabe(t!("Senden um"), &um, "", window, cx)]);
+        s.anfang = if u.geaendert { Entwurf::default() } else { Self::entwurf(&s, cx) };
+        s
+    }
+
+    /// Die offene Mail bekommt ein eigenes Fenster. Hier geht es weiter mit dem, was davor war.
+    fn heraus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.gleich_heraus = false;
+        let Some(s) = self.schreiben.as_mut().filter(|_| !nutzer::laeuft()) else { return };
+        if s.packt > 0 {
+            s.fehler = Some(t!("Das eingefügte Bild ist gleich so weit. Dann noch einmal.").into());
+            return cx.notify();
+        }
+        let Some(u) = self.umzug(cx) else { return };
+        let mut klein = self.postfach.nur_mit(u.auf_id.as_deref());
+        klein.lesen = Lesen::Selbst;
+        self.schreiben = self.zurueck.pop();
+        self.fokus_hier(None, cx).focus(window, cx);
+        self.meldung = None;
+        let hier = cx.entity();
+        window.defer(cx, move |window, cx| schreibfenster::oeffnen(klein, u, &hier, window, cx));
+        cx.notify();
+    }
+
+    /// Macht aus dieser Seite die eines eigenen Fensters: nur Schreiben, alles andere bleibt bei `haupt`.
+    pub fn einziehen(
+        &mut self,
+        u: Umzug,
+        haupt: &Entity<Self>,
+        hauptfenster: AnyWindowHandle,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.haupt = Some((haupt.downgrade(), hauptfenster));
+        self.draht = haupt.read(cx).draht.clone();
+        self.stand = if self.draht.is_some() { Stand::Da } else { Stand::Demo };
+        let h = haupt.read(cx);
+        (self.signaturen, self.bausteine, self.anhang_pruefen) = (h.signaturen.clone(), h.bausteine.clone(), h.anhang_pruefen);
+        let s = self.einbauen(u, window, cx);
+        s.fokus(window, cx);
+        self.schreiben = Some(s);
+        let (ich, dieses) = (cx.entity(), window.window_handle());
+        haupt.update(cx, |h, _| h.fenster.push((dieses, ich)));
+        self.alte_nachziehen(cx);
+        cx.notify();
+    }
+
+    /// Die Mail unter der Antwort war beim Umzug vielleicht noch unterwegs.
+    pub fn alte_nachziehen(&mut self, cx: &mut Context<Self>) {
+        let Some((h, _)) = &self.haupt else { return };
+        let Some(id) = self.schreiben.as_ref().and_then(|s| s.auf_id.clone()) else { return };
+        if self.postfach.mail_mit(&id).is_none_or(|m| !matches!(m.inhalt, Inhalt::Fehlt)) {
+            return;
+        }
+        let da = h.upgrade().and_then(|h| h.read(cx).postfach.mail_mit(&id).map(|m| m.inhalt.clone()));
+        if let Some(inhalt) = da.filter(|i| !matches!(i, Inhalt::Fehlt)) {
+            self.postfach.fuellen(&id, |m| m.inhalt = inhalt);
+            cx.notify();
+        }
+    }
+
+    /// Aus dem eigenen Fenster zurück an die Seite, die sendet und sichert. Das Fenster geht dabei zu.
+    fn abgeben(&mut self, ende: Ende, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((haupt, fenster)) = self.haupt.clone() else { return };
+        if let Some(s) = self.schreiben.as_mut().filter(|s| s.packt > 0) {
+            s.fehler = Some(t!("Das eingefügte Bild ist gleich so weit. Dann noch einmal.").into());
+            return cx.notify();
+        }
+        let Some(u) = self.umzug(cx) else { return };
+        let ich = cx.entity();
+        window.defer(cx, move |window, cx| {
+            let _ = fenster.update(cx, |_, window, cx| haupt.update(cx, |h, cx| h.uebernehmen(u, ende, &ich, window, cx)));
+            window.remove_window();
+        });
+        cx.notify();
+    }
+
+    fn uebernehmen(&mut self, u: Umzug, ende: Ende, von: &Entity<Self>, window: &mut Window, cx: &mut Context<Self>) {
+        self.fenster.retain(|(_, f)| f != von);
+        let geaendert = u.geaendert;
+        let mut s = self.einbauen(u, window, cx);
+        match ende {
+            Ende::Senden if self.draht.is_some() => return self.mit_bedenkzeit(s, cx),
+            Ende::Senden => match self.postfach.senden(Self::entwurf(&s, cx), uhr(demo::JETZT)) {
+                Ok(()) => {
+                    self.geaendert(cx);
+                    return self.melden(t!(NUR_PROBE), false, cx);
+                }
+                Err(f) => s.fehler = Some(f),
+            },
+            Ende::Sichern => {
+                if geaendert && self.draht.is_some() {
+                    self.losschicken(s, false, cx);
+                } else if geaendert && self.postfach.entwurf_sichern(Self::entwurf(&s, cx), uhr(demo::JETZT)).is_ok() {
+                    self.melden(t!("Unter „Entwürfe“ gesichert."), false, cx);
+                }
+                return self.geaendert(cx);
+            }
+            Ende::Verwerfen => return self.wegwerfen(s, cx),
+            Ende::Zurueck => {}
+        }
+        self.hereinholen(s, window, cx);
+        self.herzeigen = !draussen::gesperrt();
+        window.dispatch_action(Box::new(Bereich(1)), cx);
+    }
+
+    /// Ihr eigenes Fenster ging nicht auf.
+    pub fn doch_hier(&mut self, u: Umzug, window: &mut Window, cx: &mut Context<Self>) {
+        let s = self.einbauen(u, window, cx);
+        self.hereinholen(s, window, cx);
+        self.melden(t!("Das eigene Fenster ging nicht auf."), false, cx);
+    }
+
+    /// Diese Mail ist jetzt offen. Was es bisher war, kommt danach dran.
+    fn hereinholen(&mut self, s: Schreiben, window: &mut Window, cx: &mut Context<Self>) {
+        self.zurueck.extend(self.schreiben.take());
+        self.adressbuch_weg(cx);
+        self.druck_weg(cx);
+        s.text.focus_handle(cx).focus(window, cx);
         self.schreiben = Some(s);
         cx.notify();
+    }
+
+    /// Beim Schließen der App: Was in eigenen Fenstern steht, geht denselben Weg wie das hier Angefangene.
+    fn einsammeln(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let alle = std::mem::take(&mut self.fenster);
+        let da = !alle.is_empty();
+        for (fenster, f) in alle {
+            if let Some(u) = f.update(cx, |f, cx| f.umzug(cx)) {
+                let s = self.einbauen(u, window, cx);
+                self.zurueck.extend(self.schreiben.replace(s));
+            }
+            cx.defer(move |cx| drop(fenster.update(cx, |_, window, _| window.remove_window())));
+        }
+        da
+    }
+
+    /// Geänderte Einstellungen gelten auch dort, wo gerade in einem eigenen Fenster geschrieben wird.
+    pub fn fenster_nachziehen(&self, cx: &mut Context<Self>) {
+        for (_, f) in &self.fenster {
+            f.update(cx, |f, cx| {
+                (f.signaturen, f.bausteine) = (self.signaturen.clone(), self.bausteine.clone());
+                f.anhang_pruefen = self.anhang_pruefen;
+                cx.notify();
+            });
+        }
+    }
+
+    /// Wie das eigene Fenster heißt. Nichts, wenn die Mail schon unterwegs ins Hauptfenster ist.
+    pub fn fenstertitel(&self, cx: &App) -> Option<SharedString> {
+        let s = self.schreiben.as_ref()?;
+        let betreff = s.betreff.read(cx).value();
+        Some(if betreff.trim().is_empty() { s.titel.into() } else { betreff })
     }
 
     /// Von jetzt an liegt Angefangenes auch in dieser Datei.
@@ -3283,19 +3588,27 @@ impl MailSeite {
         }
         let offen = self.schreiben.iter().filter(|s| Self::entwurf(s, cx) != s.anfang || s.fehler.is_some());
         let offen = offen.chain(&self.zurueck).chain(self.bedenkzeit.iter().map(|(_, s, _)| s));
-        let offen = offen.chain(self.unterwegs.iter().map(|(_, s)| s)).map(|s| {
-            let e = Self::entwurf(s, cx);
-            let konto = self.postfach.konten.get(s.konto).map(|k| k.adresse.clone());
-            let auf = s.auf.and_then(|i| self.postfach.mail(i)).map(|m| m.id.clone());
-            Angefangen {
-                von: s.von_weg.clone().or(konto),
-                auf: auf.or_else(|| s.auf_id.clone()),
-                entwurf: Entwurf { konto: 0, auf: None, ..e },
-            }
+        let offen = offen.chain(self.unterwegs.iter().map(|(_, s)| s)).map(|s| self.festhalten(s, cx));
+        let woanders = self.fenster.iter().filter_map(|(_, f)| {
+            let f = f.read(cx);
+            let s = f.schreiben.as_ref().filter(|s| Self::entwurf(s, cx) != s.anfang || s.fehler.is_some())?;
+            Some(f.festhalten(s, cx))
         });
+        let offen = offen.chain(woanders);
         let alle: Vec<_> = self.wiedergefunden.iter().cloned().chain(offen).collect();
         if let Some(tun) = self.sicherung.as_mut().and_then(|s| s.merken(alle)) {
             cx.background_spawn(async move { tun() }).detach();
+        }
+    }
+
+    fn festhalten(&self, s: &Schreiben, cx: &App) -> Angefangen {
+        let e = Self::entwurf(s, cx);
+        let konto = self.postfach.konten.get(s.konto).map(|k| k.adresse.clone());
+        let auf = s.auf.and_then(|i| self.postfach.mail(i)).map(|m| m.id.clone());
+        Angefangen {
+            von: s.von_weg.clone().or(konto),
+            auf: auf.or_else(|| s.auf_id.clone()),
+            entwurf: Entwurf { konto: 0, auf: None, ..e },
         }
     }
 
@@ -3317,6 +3630,8 @@ impl MailSeite {
             }
             self.alte_holen();
             self.herzeigen = true;
+            // Warum sie wieder da ist, soll man hier sehen.
+            self.gleich_heraus = false;
         }
     }
 
@@ -3531,11 +3846,7 @@ impl MailSeite {
         let Some((_, s, _)) = self.bedenkzeit.pop() else { return };
         protokoll::notiz("Mails", "Senden zurückgeholt");
         self.zu_trotzdem = None;
-        self.zurueck.extend(self.schreiben.take());
-        self.adressbuch_weg(cx);
-        self.druck_weg(cx);
-        s.text.focus_handle(cx).focus(window, cx);
-        self.schreiben = Some(s);
+        self.hereinholen(s, window, cx);
         self.melden(t!("Zurückgeholt, nichts ging hinaus."), false, cx);
     }
 
@@ -3628,6 +3939,10 @@ impl MailSeite {
         if self.draht.is_none() {
             return true;
         }
+        if self.einsammeln(window, cx) {
+            // Das muss erst noch zum Server.
+            (self.zumachen, self.zu_trotzdem) = (None, None);
+        }
         if let Some(seit) = self.zumachen {
             // Ein Doppelklick aufs Kreuz bricht nichts ab. Antwortet der Server gar nicht, muss es trotzdem gehen.
             self.melden(t!("Wird noch gesichert. Danach schließt DeskPulse von selbst."), false, cx);
@@ -3689,7 +4004,8 @@ impl MailSeite {
 
     /// Betreff einer Mail, die nicht hinausging und um die sich noch niemand gekümmert hat.
     pub fn nicht_gesendet(&self, cx: &App) -> Option<String> {
-        let offen = self.schreiben.iter().chain(&self.zurueck).find(|s| s.gescheitert);
+        let woanders = self.fenster.iter().filter_map(|(_, f)| f.read(cx).schreiben.as_ref());
+        let offen = self.schreiben.iter().chain(&self.zurueck).chain(woanders).find(|s| s.gescheitert);
         offen.map(|s| s.betreff.read(cx).value().trim().to_string()).or_else(|| self.liegt.clone())
     }
 
@@ -3802,13 +4118,13 @@ impl MailSeite {
         cx.notify();
     }
 
-    fn punkte(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn liste_setzen(&mut self, art: gestalt::Liste, window: &mut Window, cx: &mut Context<Self>) {
         let Some(s) = &self.schreiben else { return };
         s.text.clone().update(cx, |f, cx| {
             f.focus(window, cx);
             let ort = f.selected_range();
             let vorher = f.value().len();
-            let taten = gestalt::punkte(&f.value(), &ort);
+            let taten = gestalt::liste(&f.value(), &ort, art);
             let Some(erste) = taten.last().map(|(o, _)| o.start) else { return };
             f.begin_undo_group();
             for (o, neu) in taten {
@@ -3868,7 +4184,10 @@ impl MailSeite {
     }
 
     /// Schließt das Schreiben. Angefangenes landet unter „Entwürfe", nichts geht verloren.
-    pub fn schreiben_beenden(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    pub fn schreiben_beenden(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.haupt.is_some() {
+            return self.abgeben(Ende::Sichern, window, cx);
+        }
         let Some(s) = self.schreiben.take() else { return };
         let e = Self::entwurf(&s, cx);
         if self.draht.is_some() {
@@ -3886,6 +4205,7 @@ impl MailSeite {
 
     pub fn etwas_offen(&self) -> bool {
         let warten = !self.zurueck.is_empty() || !self.bedenkzeit.is_empty() || !self.unterwegs.is_empty();
+        let warten = warten || !self.fenster.is_empty();
         self.draht.is_some() && (self.schreiben.is_some() || warten || self.aendert_noch())
     }
 
@@ -3918,7 +4238,9 @@ impl MailSeite {
         }
         s.geprueft_fuer = Some(an.clone());
         // „tom@firma.example“ sagt wenig, im Postfach steht aber vielleicht schon „Tom Berger“.
-        let name = |a: &str| if a.contains('<') { None } else { self.postfach.name_von(a) }.unwrap_or(a).to_string();
+        let haupt = self.haupt.as_ref().and_then(|(h, _)| h.upgrade());
+        let postfach = haupt.as_ref().map_or(&self.postfach, |h| &h.read(cx).postfach);
+        let name = |a: &str| if a.contains('<') { None } else { postfach.name_von(a) }.unwrap_or(a).to_string();
         let an = an.split([';', ',']).map(str::trim).filter(|a| !a.is_empty()).map(name).collect();
         let heute = if self.draht.is_some() { zeit::heute(zeit::windows_zone) } else { demo::HEUTE };
         let ort = feld::zutat(s.text.read(cx)).signatur.map(|(ort, _)| ort);
@@ -3928,9 +4250,16 @@ impl MailSeite {
     }
 
     fn verwerfen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.haupt.is_some() {
+            return self.abgeben(Ende::Verwerfen, window, cx);
+        }
         let Some(s) = self.schreiben.take() else { return };
         self.schreiben = self.zurueck.pop();
         self.fokus_hier(None, cx).focus(window, cx);
+        self.wegwerfen(s, cx);
+    }
+
+    fn wegwerfen(&mut self, s: Schreiben, cx: &mut Context<Self>) {
         // „Verwerfen“ liegt gleich neben „Senden“. Geschriebenes soll ein falscher Klick nicht kosten.
         let schade = Self::entwurf(&s, cx) != s.anfang;
         if !schade {
@@ -3955,11 +4284,7 @@ impl MailSeite {
     fn verworfen_zurueck(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(s) = self.verworfen.pop() else { return };
         self.zu_trotzdem = None;
-        self.zurueck.extend(self.schreiben.take());
-        self.adressbuch_weg(cx);
-        self.druck_weg(cx);
-        s.text.focus_handle(cx).focus(window, cx);
-        self.schreiben = Some(s);
+        self.hereinholen(s, window, cx);
         self.melden(t!("Zurückgeholt."), false, cx);
     }
 
@@ -4026,40 +4351,46 @@ impl MailSeite {
                 }
                 return cx.notify();
             }
-            if self.ohne.is_some() {
+            let haupt = self.haupt.as_ref().and_then(|(h, _)| h.upgrade());
+            if haupt.as_ref().map_or(&self.ohne, |h| &h.read(cx).ohne).is_some() {
                 // Sonst hieße es erst „geht gleich hinaus“ und nach der Bedenkzeit doch nicht.
                 if let Some(s) = &mut self.schreiben {
                     s.fehler = Some(t!("Gerade ist keine Verbindung da. Sobald sie wieder steht, noch einmal „Senden“.").into());
                 }
-                self.verbinden_leise();
+                match haupt {
+                    Some(h) => h.update(cx, |h, _| h.verbinden_leise()),
+                    None => self.verbinden_leise(),
+                }
                 return cx.notify();
             }
-            if let Some(mut s) = self.schreiben.take() {
-                // Danach ist schon gefragt.
-                (s.von_weg, s.gefragt, s.fehler, s.gescheitert) = (None, None, None, false);
-                self.zu_trotzdem = None;
-                self.nummer += 1;
-                let n = self.nummer;
-                let warten = cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(BEDENKZEIT).await;
-                    let _ = this.update(cx, |this, cx| this.abgehen(n, cx));
-                });
-                self.bedenkzeit.push((n, s, warten));
-                self.zuletzt_verworfen = false;
-                self.meldung = None;
-                cx.notify();
+            if self.haupt.is_some() {
+                return self.abgeben(Ende::Senden, window, cx);
+            }
+            if let Some(s) = self.schreiben.take() {
+                self.mit_bedenkzeit(s, cx);
             }
             self.schreiben = self.zurueck.pop();
             self.nachgerueckt = self.schreiben.is_some().then(Instant::now);
             self.fokus_hier(None, cx).focus(window, cx);
             return;
         }
+        if self.haupt.is_some() {
+            match e.pruefen() {
+                Ok(()) => self.abgeben(Ende::Senden, window, cx),
+                Err(f) => {
+                    if let Some(s) = &mut self.schreiben {
+                        s.fehler = Some(f);
+                    }
+                }
+            }
+            return cx.notify();
+        }
         match self.postfach.senden(e, uhr(demo::JETZT)) {
             Ok(()) => {
                 self.schreiben = None;
                 self.fokus.focus(window, cx);
                 self.geaendert(cx);
-                self.melden(t!("Liegt unter „Gesendete Elemente“. Die Probe verschickt nichts wirklich."), false, cx);
+                self.melden(t!(NUR_PROBE), false, cx);
             }
             Err(fehler) => {
                 if let Some(s) = &mut self.schreiben {
@@ -4068,6 +4399,23 @@ impl MailSeite {
                 cx.notify();
             }
         }
+    }
+
+    /// Fertig geprüft. Ein paar Sekunden lässt sie sich noch zurückholen, dann geht sie hinaus.
+    fn mit_bedenkzeit(&mut self, mut s: Schreiben, cx: &mut Context<Self>) {
+        // Danach ist schon gefragt.
+        (s.von_weg, s.gefragt, s.fehler, s.gescheitert) = (None, None, None, false);
+        self.zu_trotzdem = None;
+        self.nummer += 1;
+        let n = self.nummer;
+        let warten = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(BEDENKZEIT).await;
+            let _ = this.update(cx, |this, cx| this.abgehen(n, cx));
+        });
+        self.bedenkzeit.push((n, s, warten));
+        self.zuletzt_verworfen = false;
+        self.meldung = None;
+        cx.notify();
     }
 
     fn weiterschreiben(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -4080,6 +4428,17 @@ impl MailSeite {
             }
             if self.unterwegs.iter().any(|(_, s)| der(s)) {
                 return self.melden(t!("Diese Mail ist gerade unterwegs zum Server."), false, cx);
+            }
+            if let Some((f, _)) = self.fenster.iter().find(|(_, f)| f.read(cx).schreiben.as_ref().is_some_and(der)) {
+                let f = *f;
+                cx.defer(move |cx| {
+                    let _ = f.update(cx, |_, window, _| {
+                        if !draussen::gesperrt() {
+                            window.activate_window();
+                        }
+                    });
+                });
+                return self.melden(t!("An dieser Mail schreibst du schon in einem eigenen Fenster."), false, cx);
             }
             if self.zurueck.iter().any(der) {
                 return self.melden(t!("An dieser Mail schreibst du schon. Sie kommt, wenn die andere fertig ist."), false, cx);
@@ -5662,7 +6021,7 @@ impl MailSeite {
                             .drueber(s, move |b| b.bg(s.hauch(0.16)))
                             .focus_visible(move |b| ring(b, s.surface, s.accent))
                             .child(match datei::bild(&a.name) {
-                                Some(b) => img(ImageSource::Render(b)).size(px(20.)).flex_none().into_any_element(),
+                                Some(b) => b.into_any_element(),
                                 None => kleinzeichen(zeichen::ANHANG, 16.).into_any_element(),
                             })
                             .child(div().min_w_0().truncate().schrift(SCHRIFT_SECONDARY).text_color(s.ink).child(a.name.clone()))
@@ -6314,6 +6673,24 @@ impl MailSeite {
             })
     }
 
+    /// Das ganze eigene Fenster: die Mail, an der man schreibt, und was sich dazu melden ließ.
+    fn nur_schreiben(&mut self, s: Stil, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let flaeche = self.schreiben.as_ref().map(|x| self.schreibflaeche(x, s, window, cx));
+        let meldung = self.meldung.as_ref().map(|(t, _)| t.clone());
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .track_focus(&self.fokus)
+            .drag_over::<ExternalPaths>(move |d, _, _, _| d.bg(s.hauch(0.24)))
+            .on_drop(cx.listener(|this, p: &ExternalPaths, _, cx| this.dateien_dazu(p.paths(), cx)))
+            .child(div().flex_1().min_h_0().pt(px(ABSTAND_S)).children(flaeche))
+            .children(meldung.map(|m| {
+                div().flex_none().px(px(ABSTAND_XL)).pb(px(ABSTAND_S)).child(satz("meldung", m, SCHRIFT_SECONDARY, s.soft))
+            }))
+            .children(self.menue_zeichnen(cx))
+    }
+
     fn schreibflaeche(&self, x: &Schreiben, s: Stil, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let niedrig = ist_niedrig(window);
         let zeile = |name: &'static str, e: &Entity<InputState>, cx: &App| {
@@ -6363,7 +6740,12 @@ impl MailSeite {
                 .collect();
             let bunt = FARBEN.iter().any(|(_, f)| x.gestalter.stile[*f as usize]);
             alle.push(zum_menue("farbe", zeichen::FARBE, t!("Farbe und Größe"), bunt, Tun::FarbWahl, cx));
-            alle.push(zum_menue("liste-an", zeichen::LISTE, t!("Liste"), false, Tun::Punkte, cx));
+            for (id, z, name, art) in [
+                ("liste-an", zeichen::LISTE, t!("Liste"), gestalt::Liste::Punkte),
+                ("nummern-an", zeichen::NUMMERN, t!("Nummerierte Liste"), gestalt::Liste::Nummern),
+            ] {
+                alle.push(zum_menue(id, z, name, false, Tun::Liste(art), cx));
+            }
             alle
         };
         let unterschrift = |cx: &mut Context<Self>| {
@@ -6453,6 +6835,14 @@ impl MailSeite {
                     .items_center()
                     .gap(px(ABSTAND_S))
                     .child(ueberschrift("schreiben", x.titel, SCHRIFT_SECTION, 1).flex_1().min_w_0().truncate())
+                    .child({
+                        let (z, name) = match self.haupt {
+                            Some(_) => (zeichen::ANDOCKEN, t!("Zurück ins Hauptfenster")),
+                            None => (zeichen::OEFFNEN, t!("Im eigenen Fenster schreiben")),
+                        };
+                        leisten_knopf("schreibfenster", z, name, "", false, false, cx)
+                            .on_click(Self::klick(Tun::SchreibFenster, cx))
+                    })
                     .child(knopf("verwerfen", t!("Verwerfen"), Art::Schlicht, cx).px(px(14.)).on_click(cx.listener(
                         |this, e: &ClickEvent, window, cx| {
                             // Beim zweiten Klick steht dort vielleicht schon die nächste Mail.
@@ -6571,7 +6961,7 @@ impl MailSeite {
                         .rounded(px(ECKE_FIELD))
                         .bg(s.surface)
                         .when(s.kontrast, |d| d.border_1().border_color(s.ink))
-                        .children(datei::bild(&name).map(|b| img(ImageSource::Render(b)).size(px(20.)).flex_none()))
+                        .children(datei::bild(&name))
                         .child(satz(("datei", i), name.clone(), SCHRIFT_SECONDARY, s.ink).min_w_0().truncate())
                         .when(gestalt::ist_bild(&name) && !inhalt.contains(&gestalt::platzhalter(&name)), |d| {
                             let platz = gestalt::platzhalter(&name);
@@ -7015,6 +7405,14 @@ pub fn bild(adresse: &str) -> ImageSource {
 impl Render for MailSeite {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let s = Stil::von(cx);
+        if self.haupt.is_some() {
+            self.umfeld_nachziehen(cx);
+            self.nachfrage_pruefen(cx);
+            return self.nur_schreiben(s, window, cx).into_any_element();
+        }
+        if self.gleich_heraus && self.schreiben.is_some() {
+            cx.defer_in(window, |this, window, cx| this.heraus(window, cx));
+        }
         if self.soll(s) != self.original.as_ref().map(|o| o.zeigt) {
             // Nicht mitten im Zeichnen: Das WebView2 schickt dabei selbst Nachrichten an unser Fenster.
             cx.defer_in(window, |this, window, cx| this.original_laden(window, cx));
@@ -7163,6 +7561,7 @@ impl Render for MailSeite {
             .child(inhalt.pt(px(ABSTAND_M)))
             .child(self.statuszeile(s, cx))
             .children(self.menue_zeichnen(cx))
+            .into_any_element()
     }
 }
 

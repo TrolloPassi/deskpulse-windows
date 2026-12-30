@@ -799,6 +799,26 @@ impl EinstellungsSeite {
             ))
             .child(
                 haken(
+                    "nachfragen",
+                    t!("Vor dem Löschen und Archivieren nachfragen"),
+                    t!("Eingabe bestätigt, Esc bricht ab"),
+                    w.nachfragen,
+                    s,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.aendern(|w| w.nachfragen ^= true, cx))),
+            )
+            .child(
+                haken(
+                    "eigenes-schreiben",
+                    t!("Mails im eigenen Fenster schreiben"),
+                    t!("Neue Mails und Antworten. Liste und Kalender bleiben daneben frei."),
+                    w.eigenes_schreiben,
+                    s,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.aendern(|w| w.eigenes_schreiben ^= true, cx))),
+            )
+            .child(
+                haken(
                     "anhang-pruefen",
                     t!("An vergessene Anhänge erinnern"),
                     t!("Wenn du von einem Anhang schreibst und keiner dranhängt"),

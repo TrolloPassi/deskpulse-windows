@@ -215,6 +215,9 @@ Die App merkt sich Größe und Platz in `%LOCALAPPDATA%\DeskPulse-Probe`. Der Or
 - Die Größe gilt für alles, denn die Oberfläche nimmt `stil::px` statt `gpui_kit::px`. Ohne eigene Wahl zählt die Textgröße aus Windows (Barrierefreiheit). Reicht das Fenster nicht, bleibt es kleiner, damit kein Knopf verschwindet.
 - Die Suche versteht neben Wörtern `von:jana`, `betreff:drucker`, `mit:anhang`, `ab:1.12.`, `bis:24.12.` und `in:ordner` (`kern/src/suche.rs`). Der Trichter daneben setzt das per Klick.
 - Ein Doppelklick auf eine Mail öffnet sie in ihrem eigenen Fenster (`app/src/mailfenster.rs`). Es zeigt nur, Antworten und Anhänge laufen über das Hauptfenster. Esc oder Strg+W schließt es.
+- Schreiben geht auch in einem eigenen Fenster (`app/src/schreibfenster.rs`), mit dem Knopf neben „Verwerfen“ oder immer, wenn man es in den Einstellungen anhakt. Darin steckt eine zweite `MailSeite`, die nur das Schreiben zeigt. Senden, Entwürfe und Rückgängig macht das Hauptfenster: Die Mail zieht dafür als `Umzug` um, weil Textfelder zu ihrem Fenster gehören. Geht die App zu, sammelt `einsammeln` alle offenen ein. Beim Umziehen geht nur verloren, was Strg+Z noch wusste.
+- Vor dem Löschen und Archivieren fragt ein kleines Menü an der Maus, Eingabe bestätigt. Es ist an, abschalten geht unter „Einstellungen“, „Mails“.
+- Die Zeichen neben Anhängen kommen vom Explorer. `datei::bild` verkleinert sie selbst auf die genaue Größe, die Grafikkarte machte sie pixelig.
 - Beim Schreiben gibt es Rot, Grün, Blau, große und kleine Schrift. Die Größe sieht man erst in der fertigen Mail, das Textfeld von GPUI kann nur eine. Bilder stehen im Feld als `[Bild 1.png]` und kommen beim Senden an diese Stelle (`gestalt::bild_hinein`), für Exchange als `cid:` mit Anhang.
 - Eine Mail kann später hinausgehen. Exchange hält sie so lange unter „Entwürfe“ zurück (`PidTagDeferredSendTime`), die App darf dabei zu sein. Löscht man sie dort oder schreibt sie weiter, geht sie nicht hinaus. Auch eine Lesebestätigung lässt sich anfordern. Bittet jemand dich darum, schickt die App keine.
 - „Junk, Absender sperren“ im Rechtsklick meldet Mails über `MarkAsJunk`. „Kein Junk“ und „Rückgängig“ geben den Absender wieder frei.
@@ -278,7 +281,7 @@ cargo run --release -p deskpulse-konto --bin kontopruefen
 Enter ohne Eingabe sucht das Exchange selbst. Sonst fragt es nach Server, Name und Passwort. Es zeigt Ordner, die neuesten Mails, Termine und Räume und am Ende einen Bericht ohne Namen und Inhalte. Es speichert nichts.
 
 - EWS kennt nur die Aufrufe aus `enum Befehl`. Bei JMAP geht Lesen über `rufen`, das alles andere ablehnt, Ändern nur über `tun`. `kontopruefen` liest nur.
-- Beim Schreiben gibt es fett, kursiv, unterstrichen und Listen mit Punkten (`kern/src/gestalt.rs`). Internetadressen werden beim Senden zu Links. Entwürfe behalten das, auch welche aus Outlook. Was Outlook sonst an Gestaltung kennt, geht beim Weiterschreiben verloren. Strg+Z holt gelöschten Text ohne seine Gestaltung zurück.
+- Beim Schreiben gibt es fett, kursiv, unterstrichen und Listen mit Punkten oder Nummern (`kern/src/gestalt.rs`). Beide stehen als Text in der Mail, nicht als `<ol>`: So bleiben sie beim Weiterschreiben gleich und kommen in jedem Programm an. Neue und gelöschte Zeilen zählen weiter (`weiterzaehlen`), aber nur, was vorher fortlaufend war. „3. Januar“ über „9. März“ bleibt so. Internetadressen werden beim Senden zu Links. Entwürfe behalten das, auch welche aus Outlook. Was Outlook sonst an Gestaltung kennt, geht beim Weiterschreiben verloren. Strg+Z holt gelöschten Text ohne seine Gestaltung zurück.
 - Dateien lassen sich überall in den Bereich Mails ziehen, auch in Tickets, dazu mit Strg+V einfügen, ebenso Bilder. Die App hält sie beim Anhängen fest, spätere Änderungen gehen nicht mit. Zellen aus Excel gehen als Tabelle hinaus. Zellen mit der Maus aus Excel ziehen und Anhänge direkt aus Outlook ziehen geht nicht, GPUI nimmt nur echte Dateien.
 - Nach „Senden“ bleibt die Mail zehn Sekunden hier. „Zurückholen“ unten öffnet sie wieder. Wer das Fenster in der Zeit schließt, schickt sie sofort ab. Stürzt die App in den zehn Sekunden ab, ist die Mail weg.
 - In ein anderes Postfach verschobene Mails holt „Rückgängig“ nicht zurück, Exchange nennt ihren neuen Namen nicht. Die App lädt sie dort neu.
@@ -354,7 +357,7 @@ Am echten Windows 11: Hell, Dunkel, schmal, breit. Alles mit der Tastatur, auch 
 
 ## Fehlt noch
 
-Im Vergleich zu Outlook: in einem eigenen Fenster schreiben (lesen geht), in geteilten Kalendern Leute und Räume einladen, S/MIME. Mails zurückrufen geht nicht, Exchange bietet es Programmen wie diesem nicht an. Automatische Updates kommen erst mit dem Microsoft Store, die einzelne exe hat keine. Außerdem fehlt das kleine Schrumpfen beim Drücken (GPUI kann Elemente nicht skalieren).
+Im Vergleich zu Outlook: in geteilten Kalendern Leute und Räume einladen, S/MIME. Mails zurückrufen geht nicht, Exchange bietet es Programmen wie diesem nicht an. Automatische Updates kommen erst mit dem Microsoft Store, die einzelne exe hat keine. Außerdem fehlt das kleine Schrumpfen beim Drücken (GPUI kann Elemente nicht skalieren).
 
 ## Fallen
 

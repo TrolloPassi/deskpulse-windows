@@ -6,6 +6,11 @@
 - "Import from Outlook" brings over the signatures from this PC, with links and logo. Tables become plain text
 - Your current signature stays, in the same places as before
 - **Printing like in Outlook.** A print button above your mail opens the preview. Next to it you pick printer, copies, pages and portrait or landscape. Works for the calendar too
+- **Write mail in its own window.** A button next to "Discard" moves the message out, so the list and calendar stay visible. Under "Settings", "Mail" you can make it always start that way
+- **Numbered lists.** The next number comes by itself. Add or delete a line in the middle and the rest counts on
+- DeskPulse asks before it deletes or archives. Press Enter to confirm, or turn it off under "Settings", "Mail"
+- Numbered lists in mail you answer keep their numbers, before they turned into dots
+- File icons next to attachments are sharp at every size
 - **HCL Domino, as an experiment.** Mail, search, address book, shared mailboxes, calendar and answering invitations, over the HCL Domino REST API. **Nobody has tried it with a real Domino server yet,** only with a mock one. Please start with a test mailbox, not your everyday one, and [tell us](https://github.com/TrolloPassi/deskpulse-windows/issues) what works and what doesn't. If you don't use Domino, nothing changes
 
 Known limits with Domino: no inviting others, no creating repeating or all-day events, no categories and no sending later.

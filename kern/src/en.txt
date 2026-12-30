@@ -2142,3 +2142,15 @@ Domino hat den Text des Termins verändert. Prüf ihn im Kalender.	Domino change
 Bei Domino gilt eine Antwort immer für die ganze Serie. Wähl „Ganze Serie“.	On Domino, a response always covers the whole series. Choose “Whole series”.
 Domino hat die Antwort nicht behalten. Sieh in der Einladung nach.	Domino didn't keep your response. Check the invitation.
 Vielleicht lässt er sich nicht zurückholen.	You may not be able to get it back.
+Vor dem Löschen und Archivieren nachfragen	Ask before deleting and archiving
+Eingabe bestätigt, Esc bricht ab	Enter confirms, Esc cancels
+Mails im eigenen Fenster schreiben	Write mail in its own window
+Neue Mails und Antworten. Liste und Kalender bleiben daneben frei.	New messages and replies. The list and calendar stay visible next to it.
+Nummerierte Liste	Numbered list
+{n} Mails archivieren	Archive {n} messages
+{n} Mails löschen	Delete {n} messages
+Im eigenen Fenster schreiben	Write in its own window
+Zurück ins Hauptfenster	Back to the main window
+Das eingefügte Bild ist gleich so weit. Dann noch einmal.	The pasted picture is almost ready. Then try again.
+An dieser Mail schreibst du schon in einem eigenen Fenster.	You're already writing this message in its own window.
+Das eigene Fenster ging nicht auf.	The separate window didn't open.

@@ -1,10 +1,13 @@
 //! Anhänge auf der Platte: ablegen, öffnen und das Bild, das Windows für die Art der Datei hat.
 
-use crate::system;
+use crate::{
+    stil::{massstab, px},
+    system,
+};
 use anyhow::{Context as _, Result, bail};
 use deskpulse_kern::datei;
 use deskpulse_kern::t;
-use gpui_kit::{App, ClipboardEntry, RenderImage};
+use gpui_kit::{App, ClipboardEntry, ImageSource, Img, RenderImage, Styled as _, img};
 use std::{
     cell::RefCell,
     collections::HashMap,
@@ -20,7 +23,11 @@ use windows::{
         Graphics::Gdi::*,
         Storage::FileSystem::FILE_ATTRIBUTE_NORMAL,
         UI::{
-            Shell::{SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW, ShellExecuteW},
+            Controls::{IImageList, ILD_TRANSPARENT},
+            Shell::{
+                SHFILEINFOW, SHGFI_SYSICONINDEX, SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW, SHGetImageList, SHIL_EXTRALARGE,
+                ShellExecuteW,
+            },
             WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO, SW_SHOWNORMAL},
         },
     },
@@ -145,16 +152,29 @@ pub fn aufraeumen() {
 }
 
 thread_local! {
-    static BILDER: RefCell<HashMap<String, Option<Arc<RenderImage>>>> = RefCell::default();
+    static BILDER: RefCell<HashMap<(String, u32), Option<Arc<RenderImage>>>> = RefCell::default();
 }
 
-/// Dasselbe Zeichen wie im Explorer, je Endung einmal geholt.
-pub fn bild(name: &str) -> Option<Arc<RenderImage>> {
+/// So groß stehen sie neben dem Namen.
+const BILD: f32 = 20.;
+/// Bildpunkte je Punkt im Fenster, das gerade gezeichnet wird, in Hundertsteln.
+static SCHAERFE: AtomicUsize = AtomicUsize::new(100);
+
+/// Jedes Fenster sagt vor dem Zeichnen, wie fein sein Bildschirm ist.
+pub fn schaerfe(je_punkt: f32) {
+    SCHAERFE.store((je_punkt * 100.).round() as usize, Ordering::Relaxed);
+}
+
+/// Dasselbe Zeichen wie im Explorer, je Endung und Größe einmal geholt. Es passt Punkt auf Punkt: Verkleinert erst die
+/// Grafikkarte, werden die Kanten pixelig.
+pub fn bild(name: &str) -> Option<Img> {
     let endung = datei::endung(name);
-    BILDER.with_borrow_mut(|b| b.entry(endung.clone()).or_insert_with(|| holen(&endung)).clone())
+    let punkte = (BILD * massstab() * SCHAERFE.load(Ordering::Relaxed) as f32 / 100.).round().clamp(16., 256.) as u32;
+    let b = BILDER.with_borrow_mut(|b| b.entry((endung.clone(), punkte)).or_insert_with(|| holen(&endung, punkte)).clone());
+    b.map(|b| img(ImageSource::Render(b)).size(px(BILD)).flex_none())
 }
 
-fn holen(endung: &str) -> Option<Arc<RenderImage>> {
+fn holen(endung: &str, ziel: u32) -> Option<Arc<RenderImage>> {
     let name = HSTRING::from(format!("x.{endung}"));
     let mut i = SHFILEINFOW::default();
     // SAFETY: Windows füllt nur die Struktur, die Datei muss es wegen USEFILEATTRIBUTES nicht geben.
@@ -164,18 +184,42 @@ fn holen(endung: &str) -> Option<Arc<RenderImage>> {
             FILE_ATTRIBUTE_NORMAL,
             Some(&mut i),
             size_of::<SHFILEINFOW>() as u32,
-            SHGFI_ICON | SHGFI_LARGEICON | SHGFI_USEFILEATTRIBUTES,
+            SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES,
         )
     };
-    if ok == 0 || i.hIcon.is_invalid() {
+    if ok == 0 {
         return None;
     }
-    let b = punkte(i.hIcon);
-    // SAFETY: Das Zeichen gehört uns und wird danach nicht mehr benutzt.
-    let _ = unsafe { DestroyIcon(i.hIcon) };
+    // Die mit 256 Punkten hat nicht jedes Programm, dort steht das Zeichen dann klein in der Ecke.
+    // SAFETY: Die Liste gehört Windows, das Zeichen daraus uns, und es wird nach dem Lesen freigegeben.
+    let b = unsafe {
+        let liste: IImageList = SHGetImageList(SHIL_EXTRALARGE as i32).ok()?;
+        let zeichen = liste.GetIcon(i.iIcon, ILD_TRANSPARENT.0).ok()?;
+        let b = punkte(zeichen);
+        let _ = DestroyIcon(zeichen);
+        b
+    };
     let (breite, hoehe, daten) = b?;
-    let b = image::RgbaImage::from_raw(breite, hoehe, daten)?;
+    let b = verkleinern(image::RgbaImage::from_raw(breite, hoehe, daten)?, ziel);
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(b)])))
+}
+
+/// Vergrößert wird nicht, das kann die Grafikkarte genauso gut.
+fn verkleinern(mut b: image::RgbaImage, ziel: u32) -> image::RgbaImage {
+    if b.width() <= ziel {
+        return b;
+    }
+    // Durchsichtige Punkte sind schwarz. Zählten sie voll mit, bekäme das Zeichen einen dunklen Rand.
+    for p in b.pixels_mut() {
+        let a = u32::from(p.0[3]);
+        p.0[..3].iter_mut().for_each(|f| *f = (u32::from(*f) * a / 255) as u8);
+    }
+    let mut b = image::imageops::resize(&b, ziel, ziel, image::imageops::FilterType::CatmullRom);
+    for p in b.pixels_mut().filter(|p| p.0[3] > 0) {
+        let a = u32::from(p.0[3]);
+        p.0[..3].iter_mut().for_each(|f| *f = (u32::from(*f) * 255 / a).min(255) as u8);
+    }
+    b
 }
 
 /// Breite, Höhe und Punkte in der Reihenfolge Blau, Grün, Rot, Deckkraft. So will sie GPUI auch haben.
@@ -232,6 +276,18 @@ pub fn proben_aufraeumen() {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn zeichen_werden_sauber_kleiner() {
+        // Links rot, rechts durchsichtig.
+        let voll = |x| image::Rgba(if x < 24 { [0, 0, 200, 255] } else { [0, 0, 0, 0] });
+        let b = super::verkleinern(image::RgbaImage::from_fn(48, 48, |x, _| voll(x)), 20);
+        assert_eq!((b.width(), b.height()), (20, 20));
+        assert_eq!((b.get_pixel(2, 10).0, b.get_pixel(18, 10).0[3]), ([0, 0, 200, 255], 0));
+        // Am Rand wird es durchsichtiger, aber nicht dunkler.
+        assert!(b.pixels().filter(|p| p.0[3] > 40).all(|p| p.0[2] > 180), "dunkler Rand");
+        assert_eq!(super::verkleinern(image::RgbaImage::new(48, 48), 60).width(), 48);
+    }
+
+    #[test]
     fn angehaengt_bleibt_wie_es_war() {
         let quelle = std::env::temp_dir().join(format!("deskpulse-{}.xlsx", std::process::id()));
         std::fs::write(&quelle, "alt").unwrap();
@@ -263,7 +319,7 @@ mod tests {
     #[test]
     fn zeichen_von_windows() {
         let (b, h, d) = {
-            let z = super::holen("txt").expect("Windows hat ein Zeichen für Textdateien");
+            let z = super::holen("txt", 30).expect("Windows hat ein Zeichen für Textdateien");
             let g = z.size(0);
             (g.width.0, g.height.0, z.as_bytes(0).map_or(0, <[u8]>::len))
         };
