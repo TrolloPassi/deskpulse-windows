@@ -564,6 +564,15 @@ fn kalender_schreiben() {
     assert!(!kalender(&mut d).iter().any(|e| e.titel == titel));
     assert!(matches!(d.termin(&e.id), Err(Fehler::Fehlt(_))));
 
+    // Ein Termin aus Notes steht in seiner eigenen Zone. Ein neuer Titel verschiebt ihn nicht.
+    steuern(json!({"termine_neu": true}));
+    let mut d = als("pascal");
+    let e = der(&kalender(&mut d), "Werkstattrunde").clone();
+    let da = d.termin(&e.id).unwrap().plan;
+    let mehr = Planung { titel: "Werkstatt, neuer Name".into(), ..da.clone() };
+    d.termin_tun(&Tun::Aendern { id: e.id, umfang: Umfang::Dieser, vorher: da.into(), neu: mehr.into() }).unwrap();
+    assert_eq!(der(&kalender(&mut d), "Werkstatt, neuer Name").von, e.von);
+
     // Legt der Server ihn still daneben, sagt es die App.
     steuern(json!({"stoerung": {"termin_daneben": true}}));
     let r = d.termin_tun(&Tun::Anlegen(plan(&neu("Daneben"), 4, 10).into()));
@@ -597,6 +606,21 @@ fn einladungen() {
     let e = d.mail(&k.id).unwrap().einladung.unwrap();
     assert!(e.meine == Zusage::Offen && !e.selbst && !e.abgesagt);
     assert_eq!(der(&kalender(&mut d), &titel).id, e.termin);
+    // Die Suche kennt sie erst nach einer halben Stunde. Der Kalender findet sie in der neuen Post und lässt sie ungelesen.
+    let mut frisch = als("mia");
+    let nur = neu("Nur im Kalender");
+    let leute = json!({"a": {"email": "jana@firma.example", "roles": {"chair": true}, "participationStatus": "accepted"},
+        "b": {"email": "mia@firma.example", "roles": {"attendee": true}, "participationStatus": "needs-action"}});
+    let was = json!({"title": nur, "start": format!("{}T09:00:00", tag.iso()), "duration": "PT1H", "timeZone": "Europe/Berlin",
+        "participants": leute});
+    steuern(json!({"stoerung": {"lesen_markiert": true}, "einladen": [["mia", "I", was, null, null]]}));
+    assert!(der(&kalender(&mut frisch), &nur).offen);
+    assert!(!finden(&mut als("mia"), EIN, &format!("Einladung: {nur}")).unwrap().gelesen);
+    let gefragt =
+        |s: Value| s["gefragt"].as_array().unwrap().iter().filter(|f| f[2].as_str().unwrap().contains("/message/")).count();
+    let vorher = gefragt(steuern(json!({"stoerung": {"lesen_markiert": null}})));
+    kalender(&mut frisch);
+    assert_eq!(gefragt(steuern(json!({}))), vorher, "Jede neue Mail wird nur einmal angesehen");
     assert_eq!(d.termin(&e.termin).unwrap().plan.text.trim(), "Passt das?");
     let antwort = |zusage, vorschlag| Tun::Antworten {
         id: e.termin.clone(),
@@ -610,6 +634,7 @@ fn einladungen() {
     assert!(der(&kalender(&mut d), &titel).offen, "Ein Vorschlag ist noch keine Zusage");
     d.termin_tun(&antwort(Zusage::Ja, None)).unwrap();
     assert!(!der(&kalender(&mut d), &titel).offen);
+    assert!(!der(&kalender(&mut als("pascal")), &titel).offen, "Auch nach einem Neustart, obwohl ihn die Liste noch nicht kennt");
     assert_eq!(d.mail(&k.id).unwrap().einladung.unwrap().meine, Zusage::Ja);
     // Es sich anders überlegen geht auch.
     d.termin_tun(&antwort(Zusage::Nein, None)).unwrap();

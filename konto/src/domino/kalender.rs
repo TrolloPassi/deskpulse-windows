@@ -24,6 +24,10 @@ const EINZELN: Duration = Duration::from_secs(600);
 /// So weit zurück reichen die Dokumente, in Tagen.
 const ZURUECK: i32 = 190;
 const JE: usize = 500;
+/// So lange kann es dauern, bis die Suche eine neue Einladung findet. Andere maßen bis zu einer Stunde.
+const SUCHE_SPAET: i64 = 120;
+/// So viele neue Mails sieht die App je Mal auf Einladungen durch.
+const FRISCHE_POST: usize = 20;
 /// Domino verrät nicht, wann ein Termin erinnern soll.
 const VORHER: u32 = 15;
 const TAGE: [&str; 7] = ["mo", "tu", "we", "th", "fr", "sa", "su"];
@@ -33,6 +37,8 @@ pub(super) struct Kalender {
     /// Jeder Termin, wie ihn der Server einzeln nannte: wann zuletzt geändert, wann geholt.
     einzeln: HashMap<String, (String, Instant, Value)>,
     dokumente: Option<(Instant, Datum, Vec<Dok>)>,
+    /// Was in den neuesten Mails steckt, solange die Suche sie noch nicht kennt. Nichts heißt: keine Einladung.
+    post: HashMap<String, (Instant, Option<Dok>)>,
     /// Die Suche ging nicht. Der Kalender läuft auch ohne.
     ohne: Option<Instant>,
     /// Gerade selbst angelegt, geändert oder, ohne Inhalt, gelöscht.
@@ -328,12 +334,11 @@ fn felder(v: &mut Value, n: &Planung, vorher: Option<&Planung>, zone: Zone) {
     if neu(|a, b| a.titel == b.titel) {
         v["title"] = json!(n.titel.trim());
     }
-    if neu(|a, b| (a.von, a.bis) == (b.von, b.bis)) {
-        // Immer UTC: Andere Zonen speichern manche Versionen still um Stunden daneben.
-        v["start"] = json!(n.von.als_utc(zone).trim_end_matches('Z'));
-        v["duration"] = json!(format!("PT{}M", n.von.bis(n.bis)));
-        v["timeZone"] = json!("Etc/UTC");
-    }
+    // Die drei gehen immer mit, das verlangt der Server seit Version 1.1.8. Und immer in UTC, auch wenn sich nur der Titel
+    // ändert: Andere Zonen speichern manche Versionen still um Stunden daneben.
+    v["start"] = json!(n.von.als_utc(zone).trim_end_matches('Z'));
+    v["duration"] = json!(format!("PT{}M", n.von.bis(n.bis)));
+    v["timeZone"] = json!("Etc/UTC");
     if neu(|a, b| a.text == b.text) {
         v["description"] = json!(n.text);
     }
@@ -419,6 +424,45 @@ impl Domino {
         Ok(aus)
     }
 
+    /// Einladungen aus den neuesten Mails, die die Suche noch nicht kennt.
+    fn aus_neuer_post(&mut self, doks: &mut Vec<Dok>) -> Erg<()> {
+        match self.eingang_holen() {
+            Err(f @ (Fehler::Netz(_) | Fehler::Anmeldung)) => return Err(f),
+            Err(_) => return Ok(()),
+            Ok(()) => {}
+        }
+        let jetzt = crate::zeit::jetzt(self.zone);
+        let neue: Vec<String> = {
+            let s = self.stand();
+            let viele = if s.takt.langsam() { FRISCHE_POST / 4 } else { FRISCHE_POST };
+            let frisch = s.eingang.iter().flatten().filter(|z| z.eingang.bis(jetzt) <= SUCHE_SPAET);
+            frisch.map(|z| z.unid.clone()).filter(|u| !doks.iter().any(|d| d.unid == *u)).take(viele).collect()
+        };
+        self.kalender().post.retain(|u, _| neue.contains(u));
+        for unid in neue {
+            // Eine Einladung kann inzwischen beantwortet sein, jede andere Mail bleibt, was sie ist.
+            let bekannt = self.kalender().post.get(&unid).filter(|(w, d)| d.is_none() || w.elapsed() < DOKUMENTE).cloned();
+            let d = match bekannt {
+                Some((_, d)) => d,
+                None => {
+                    let ungelesen = self.stand().ist_ungelesen(&unid);
+                    let v = self.frage(&format!("/message/{unid}"));
+                    if ungelesen {
+                        self.bleibt_ungelesen(&unid, true)?;
+                    }
+                    let d = match v {
+                        Err(f @ (Fehler::Netz(_) | Fehler::Anmeldung)) => return Err(f),
+                        v => v.ok().and_then(|v| dok(&v, self.zone)).filter(|d| !d.art.is_empty()),
+                    };
+                    self.kalender().post.insert(unid, (Instant::now(), d.clone()));
+                    d
+                }
+            };
+            doks.extend(d);
+        }
+        Ok(())
+    }
+
     pub(super) fn termine_holen(&mut self, von: Datum, bis: Datum) -> Erg<Vec<Eintrag>> {
         // Einen Tag Rand auf beiden Seiten, denn der Server rechnet in seiner Zone.
         let tag = |d: Datum| iso(Zeit::neu(d, 0))[..10].to_string();
@@ -426,7 +470,8 @@ impl Domino {
         if !da.is_array() {
             return Err(Fehler::Antwort(t!("keine Liste").into()));
         }
-        let doks = self.dokumente(von)?;
+        let mut doks = self.dokumente(von)?;
+        self.aus_neuer_post(&mut doks)?;
         let mut alle: HashMap<String, Value> = HashMap::new();
         for zeile in liste(&da) {
             let Some(id) = [text(zeile, "@unid"), text(zeile, "uid")].into_iter().find(|i| sauber(i)) else { continue };
@@ -457,18 +502,19 @@ impl Domino {
                 };
             }
         }
-        // Serien, die in der Liste fehlen, haben trotzdem ihren eigenen Termin.
-        for d in doks.iter().filter(|d| d.art.is_empty() && !alle.contains_key(&d.unid)).cloned().collect::<Vec<_>>() {
-            let weg = self.kalender().eigenes.get(&d.unid).is_some_and(|(_, v)| v.is_none());
-            if weg || !d.zeiten.iter().any(|(v, b)| v.tag < bis && *b > Zeit::neu(von, 0)) {
+        // Serien und eben Zugesagtes fehlen in der Liste, haben aber trotzdem ihren eigenen Termin.
+        for d in doks.iter().filter(|d| matches!(d.art.as_str(), "" | "A" | "T")) {
+            let id = if d.art.is_empty() { &d.unid } else { &d.zu };
+            let weg = self.kalender().eigenes.get(id).is_some_and(|(_, v)| v.is_none());
+            if weg || alle.contains_key(id) || !d.zeiten.iter().any(|(v, b)| v.tag < bis && *b > Zeit::neu(von, 0)) {
                 continue;
             }
-            let bekannt = self.kalender().einzeln.get(&d.unid).filter(|(_, w, _)| w.elapsed() < EINZELN).map(|(.., v)| v.clone());
-            let v = match bekannt.map_or_else(|| self.einzeln(&d.unid), Ok) {
+            let bekannt = self.kalender().einzeln.get(id).filter(|(_, w, _)| w.elapsed() < EINZELN).map(|(.., v)| v.clone());
+            let v = match bekannt.map_or_else(|| self.einzeln(id), Ok) {
                 Err(f @ (Fehler::Netz(_) | Fehler::Anmeldung)) => return Err(f),
                 v => v.ok(),
             };
-            alle.extend(v.map(|v| (d.unid.clone(), v)));
+            alle.extend(v.map(|v| (id.clone(), v)));
         }
         let mut aus = self.zusammen(&alle, &doks, von, bis);
         aus.retain(|e| e.von.tag < bis && (e.bis > Zeit::neu(von, 0) || e.von >= Zeit::neu(von, 0)));
@@ -655,7 +701,11 @@ impl Domino {
         if !sauber(unid) {
             return Err(weg());
         }
-        let dok_da = self.kalender().dokumente.iter().flat_map(|(.., d)| d).find(|d| d.unid == unid).cloned();
+        let dok_da = {
+            let k = self.kalender();
+            let post = k.post.values().filter_map(|(_, d)| d.as_ref());
+            k.dokumente.iter().flat_map(|(.., d)| d).chain(post).find(|d| d.unid == unid).cloned()
+        };
         // Eine Verlegung oder Absage hat ihr eigenes Dokument, auch wenn es den Termin schon gibt.
         if dok_da.as_ref().is_none_or(|d| d.art.is_empty() || d.art == "A" || d.art == "T") {
             match self.einzeln(unid) {
@@ -739,6 +789,7 @@ impl Domino {
         let mut k = self.kalender();
         k.eigenes.insert(id.into(), (Instant::now(), v));
         k.einzeln.remove(id);
+        k.post.remove(id);
         k.dokumente = None;
     }
 
@@ -789,6 +840,7 @@ impl Domino {
             let mut k = self.kalender();
             k.dokumente = None;
             k.einzeln.remove(unid);
+            k.post.remove(unid);
         }
         if vorschlag.is_some() {
             return Ok(());
@@ -805,6 +857,9 @@ impl Domino {
         };
         if zusage == Zusage::Nein && behalten {
             self.selbst(unid, None);
+        } else if behalten && let Ok(v) = self.einzeln(unid) {
+            // In der Liste steht der neue Termin erst nach Minuten.
+            self.selbst(unid, Some(v));
         }
         if behalten {
             Ok(())

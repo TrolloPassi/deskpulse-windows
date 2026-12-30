@@ -59,6 +59,7 @@ STOERUNGEN = {
     "viele_leute": (0, "So viele erfundene Leute stehen zusätzlich im Adressbuch"),
     "liste_zeiten": (True, "Die Terminliste nennt als Beginn den Augenblick der Anfrage, wie beobachtet"),
     "termin_spaet": (120, "So viele Sekunden fehlt ein neuer Termin in der Liste, beobachtet sind einige Minuten"),
+    "suche_spaet": (1800, "So viele Sekunden findet die Suche eine neue Einladung nicht, andere maßen 30 bis 60 Minuten"),
     "ohne_serien": (True, "In der Terminliste fehlen Serien, wie beobachtet"),
     "zone_falsch": (True, "Termine, die nicht in UTC kommen, werden still eine Stunde daneben gespeichert, wie beobachtet"),
     "termin_daneben": (False, "Auch Termine in UTC landen eine Stunde daneben"),
@@ -561,7 +562,7 @@ class Domino:
             raise Nein(500, "Sorry pal, we screwed up")  # angenommen: der Code. [beobachtet] ist nur, dass die Suche abgelehnt werden kann
         if not w:
             raise Nein(400, "Diese Abfrage ist nicht nachgestellt")
-        da = [self.dokument(m) | {"Form": "Notice"} for m in f.da() if m.felder]
+        da = [self.dokument(m) | {"Form": "Notice"} for m in f.da() if m.felder and (jetzt() - m.zeit).total_seconds() >= self.stoerung["suche_spaet"]]
         for i, t in f.termine.items():
             if i not in f.mails:
                 da.append({"@meta": {"unid": i, "created": t["e"]["created"]}, "Form": "Appointment", "ApptUNID": i,
@@ -661,7 +662,7 @@ class Domino:
             elif m and m.felder.get("RepeatInstanceDates"):
                 pass
             else:
-                f.termine[ziel] = {"e": e | {"uid": ziel, "updated": iso(jetzt())}, "art": "3", "ab": 0}
+                f.termine[ziel] = {"e": e | {"uid": ziel, "updated": iso(jetzt())}, "art": "3", "ab": time.time() + self.stoerung["termin_spaet"]}
         return self.gespeichert({"status": "OK", "statusCode": 200})
 
     def getInbox(self, wer, a, _):
@@ -808,7 +809,7 @@ class Domino:
         f = self.faecher[wer]
         satz = {"I": "Einladung", "U": "Neue Zeit", "C": "Abgesagt"}[art]
         chef = next(p["email"] for p in e["participants"].values() if p["roles"].get("chair"))
-        m = f.dazu(Mail(brief(f"{LEUTE[nur_adresse(chef).split('@')[0]]} <{chef}>", wer, f"{satz}: {e['title']}", e.get("description", "Kommst du?")), zeit or jetzt(), [EINGANG]))
+        m = f.dazu(Mail(brief(f"{LEUTE[nur_adresse(chef).split('@')[0]]} <{chef}>", wer, f"{satz}: {e['title']}", e.get("description", "Kommst du?")), zeit or jetzt(), [EINGANG], ungelesen=not zeit))
         alt = next((i for i, t in f.termine.items() if t["e"]["title"] == zu), None) or next((i for i, x in f.mails.items() if x.termin and x.termin["title"] == zu and i != m.unid), m.unid)
         m.termin = {"@type": "jsevent", "uid": alt, "created": iso(m.zeit), "updated": iso(m.zeit)} | e
         m.felder = {"NoticeType": art, "ApptUNID": alt, "AppointmentType": "3"} | ({"RepeatInstanceDates": [tag]} if tag else {})

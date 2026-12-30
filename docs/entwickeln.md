@@ -92,7 +92,7 @@ Alle brauchen Python und laufen im obersten Ordner.
 **Kein echter Domino.** `python werkzeug/dominoserver.py` spielt die Domino REST API auf `127.0.0.1:18090` nach, mit erfundenen Leuten. Er lädt zwei Beschreibungsdateien von HCL mit fester Prüfsumme nach `%LOCALAPPDATA%\deskpulse-werkzeug\dominoserver` und prüft jede Anfrage dagegen. Was HCL nicht beschreibt, steht im Skript als „angenommen“, die Liste zeigt `--angenommen`. Sag darum „am nachgestellten Server geprüft“, nie „mit Domino getestet“.
 
 - Dabei sind Mails, Ordner, Suche, Adressbuch, geteilte Postfächer, Kalender und Einladungen. Es fehlen: andere einladen, Serien und ganze Tage anlegen, Kategorien, später senden, Regeln, Abwesenheit, Räume, freie Zeiten, Aufgaben, Kontakte und Senden im Namen eines geteilten Postfachs.
-- Kalender (`konto/src/domino/kalender.rs`): Die Liste des Servers sagt nur, welche Termine es gibt. Zeiten kommen aus dem einzelnen Termin, Einladungen und Verlegtes aus einer Suche nach Dokumenten. Geschrieben wird in UTC und mit `send=false`, danach liest die App nach. Eigene Änderungen gelten zehn Minuten lang mehr als die Liste.
+- Kalender (`konto/src/domino/kalender.rs`): Die Liste des Servers sagt nur, welche Termine es gibt. Zeiten kommen aus dem einzelnen Termin, Einladungen und Verlegtes aus einer Suche nach Dokumenten. Die findet Neues erst nach einer halben bis ganzen Stunde, darum sieht die App dazu in den Mails der letzten zwei Stunden nach. Geschrieben wird in UTC und mit `send=false`, danach liest die App nach. Eigene Änderungen gelten zehn Minuten lang mehr als die Liste.
 - Suche: Volltext, wenn das Postfach einen Index hat. Ohne ihn sucht die App nur in Absender, Betreff und Vorschau und sagt, wie viele Ordner sich nicht durchsuchen ließen.
 - Adressbuch: Der Zugang heißt `directory`. Heißt er anders, steht er hinter dem Server: `domino://mail.firma.example?adressbuch=dominodirectory`.
 - Prüfen: `python werkzeug/dominoserver.py --neu`, dann `cargo test -p deskpulse-konto --test dominoserver -- --ignored --test-threads=1`. Der Server selbst: `python werkzeug/dominoserver_test.py`.
@@ -108,6 +108,8 @@ Der Domino-Admin muss die HCL Domino REST API installieren, den Task `restapi` s
 
 Hak ab, was ging, und schreib die Fassung von Domino und REST API dazu. Keine Passwörter, Namen oder Mailinhalte in ein Issue.
 
+Die REST API sollte möglichst neu sein. Laut HCL ließen sich manche Einladungen vor 1.1.7 gar nicht beantworten. Abgeglichen ist die Anbindung mit den Neuerungen bis 1.1.8, aber nur auf dem Papier.
+
 - [ ] Anmelden mit Mailadresse und mit Kurzname. Ein falsches Passwort einmal, die App fragt danach nicht von selbst weiter.
 - [ ] Posteingang: Absender, Betreff, Zeit und „ungelesen“ stimmen mit Notes überein. Umlaute auch.
 - [ ] Mail mit Anhang und mit Bild öffnen. Sie bleibt in Notes ungelesen, bis die App sie als gelesen markiert.
@@ -122,6 +124,7 @@ Hak ab, was ging, und schreib die Fassung von Domino und REST API dazu. Keine Pa
 - [ ] Termin anlegen, verschieben und löschen. Die Uhrzeit in Notes stimmt auf die Minute, auch nach der Zeitumstellung.
 - [ ] Einladung zusagen, mit Vorbehalt, absagen, andere Zeit vorschlagen. Das Gegenüber bekommt genau eine Antwort.
 - [ ] Das Gegenüber verlegt den Termin und sagt ihn danach ab.
+- [ ] Eine neue Einladung steht nach dem nächsten Laden im Kalender, auch in der ersten Stunde.
 
 ### Exchange 2019 in einer VM
 

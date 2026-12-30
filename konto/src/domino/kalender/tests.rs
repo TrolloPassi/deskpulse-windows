@@ -206,6 +206,10 @@ fn aendern_behaelt_fremdes() {
     let tun = Tun::Aendern { id: U.into(), umfang: Umfang::Dieser, vorher: plan().into(), neu: nachher.into() };
     assert_eq!(dom.termin_aendern(&tun), Ok(()));
     assert!(g.borrow()[1].contains("\"eigenes\":7") && g.borrow()[1].contains("2026-07-01T12:00:00"));
+    // Nur der Titel ist neu: Beginn, Dauer und Zone gehen trotzdem mit, und zwar in UTC.
+    let mut v = json!({"start": "2026-07-01T10:00:00", "duration": "PT60M", "timeZone": "Europe/Berlin"});
+    felder(&mut v, &Planung { titel: "Fett".into(), ..plan() }, Some(&plan()), berlin);
+    assert_eq!((text(&v, "start"), text(&v, "duration"), text(&v, "timeZone")), ("2026-07-01T08:00:00", "PT60M", "Etc/UTC"));
     // Inzwischen hat ihn jemand verlegt.
     let (mut dom, g) = d(&[(200, &neu)]);
     assert_eq!((dom.termin_aendern(&tun), g.borrow().len()), (Err(geaendert()), 1));
@@ -223,7 +227,7 @@ fn antworten() {
             id: U.into(), umfang: Umfang::Dieser, zusage: Zusage::Ja, text: "Gern ü".into(), vorschlag
         };
     let (offen, zu) = (i("I"), i("A"));
-    let (mut dom, g) = d(&[(404, "{}"), (200, &offen), (404, "{}"), (200, "{}"), (200, &zu)]);
+    let (mut dom, g) = d(&[(404, "{}"), (200, &offen), (404, "{}"), (200, "{}"), (200, &zu), (404, "{}")]);
     assert_eq!(dom.termin_aendern(&ja(None)), Ok(()));
     assert!(g.borrow()[3].contains("/calendarresponse/default/") && g.borrow()[3].contains("\"accepted\""));
     // Bestätigt, aber nicht behalten.
