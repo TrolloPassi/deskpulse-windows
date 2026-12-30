@@ -6,6 +6,7 @@
 - "Import from Outlook" brings over the signatures from this PC, with links and logo. Tables become plain text
 - Your current signature stays, in the same places as before
 - **Printing like in Outlook.** A print button above your mail opens the preview. Next to it you pick printer, copies, pages and portrait or landscape. Works for the calendar too
+- The print preview is sharp, and DeskPulse no longer crashes in the background when you close it after a preview
 - **Write mail in its own window.** A button next to "Discard" moves the message out, so the list and calendar stay visible. Under "Settings", "Mail" you can make it always start that way
 - **Numbered lists.** The next number comes by itself. Add or delete a line in the middle and the rest counts on
 - DeskPulse asks before it deletes or archives. Press Enter to confirm, or turn it off under "Settings", "Mail"

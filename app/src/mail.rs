@@ -1816,7 +1816,7 @@ impl MailSeite {
         let platz = masse(window.viewport_size().width) - 96. - 2. * ABSTAND_XL - 16. - neben;
         // So groß wie auf Papier, wenn es passt.
         let breit = platz.clamp(200., if d.quer { 1123. } else { 794. });
-        let punkte = ((breit * f32::from(window.rem_size()) / 16. * window.scale_factor()).ceil() as u32).min(2400);
+        let punkte = ((breit * massstab() * window.scale_factor()).round() as u32).min(2400);
         if d.holt.is_none() && d.heft.is_some() {
             cx.defer_in(window, move |this, window, cx| this.druck_malen(punkte, window, cx));
         }
@@ -1824,18 +1824,23 @@ impl MailSeite {
         let bild = d.bild.as_ref().filter(|b| b.0 == d.seite && d.hinweis.is_none());
         let papier = match bild {
             Some((.., b)) => {
-                let g = b.size(0);
-                let hoch = breit * g.height.0 as f32 / g.width.0.max(1) as f32;
+                // Jeder Punkt des Bilds liegt auf genau einem des Bildschirms. Sonst fehlen den Buchstaben ganze Reihen.
+                let (g, f, b) = (b.size(0), window.scale_factor(), b.clone());
+                let mal = f * d.bild.as_ref().map_or(1., |b| b.1 as f32 / (breit * massstab() * f));
+                let lang = |n: DevicePixels| gpui_kit::px(n.0 as f32 / mal);
+                let malen = move |o: Bounds<Pixels>, (): (), window: &mut Window, _: &mut App| {
+                    let rund = |p: Pixels| gpui_kit::px((p.as_f32() * f).round() / f);
+                    let ort = Bounds::new(point(rund(o.origin.x), rund(o.origin.y)), o.size);
+                    let _ = window.paint_image(ort, ort, Corners::default(), b.clone(), 0, false);
+                };
                 div()
                     .id("druck-papier")
                     .role(Role::Image)
                     .aria_label(tf!("Seite {} von {seiten}", d.seite + 1; seiten))
                     .flex_none()
-                    .w(px(breit))
-                    .h(px(hoch))
                     .border_1()
                     .border_color(s.hauch(0.32))
-                    .child(img(ImageSource::Render(b.clone())).size_full())
+                    .child(canvas(|_, _, _| (), malen).w(lang(g.width)).h(lang(g.height)))
             }
             None => satz("druck-warten", d.hinweis.unwrap_or(t!("Die Vorschau kommt gleich.")), SCHRIFT_BODY, s.soft)
                 .pt(px(ABSTAND_XL)),

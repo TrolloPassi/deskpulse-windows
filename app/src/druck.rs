@@ -3,15 +3,22 @@
 use anyhow::{Context as _, Result};
 use deskpulse_kern::t;
 use gpui_kit::RenderImage;
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use windows::{
     Data::Pdf::{PdfDocument, PdfPageRenderOptions},
     Storage::Streams::{DataReader, DataWriter, InMemoryRandomAccessStream},
     Win32::Graphics::Printing::{
         EnumPrintersW, GetDefaultPrinterW, PRINTER_ENUM_CONNECTIONS, PRINTER_ENUM_LOCAL, PRINTER_INFO_4W,
     },
+    Win32::System::Threading::{GetCurrentProcess, TerminateProcess},
     core::{PCWSTR, PWSTR},
 };
+
+/// So breit malt Windows die Seite höchstens, sonst braucht sie zu viel Speicher.
+const FEIN: u32 = 3600;
 
 /// Mehr nimmt die Vorschau nicht an. Drucken geht dann trotzdem.
 pub const GRENZE: usize = 200 << 20;
@@ -76,9 +83,22 @@ pub struct Heft {
     pub seiten: u32,
 }
 
+/// Ob Windows seinen Baustein für PDF schon geladen hat.
+static PDF_DA: AtomicBool = AtomicBool::new(false);
+
+/// Ganz zum Schluss, wenn alles gesichert ist. `Windows.Data.Pdf` räumt beim Beenden zu spät auf und stürzt dabei
+/// in der Grafik ab. Nach einer Vorschau endet die App darum, ohne dass die Bausteine noch einmal drankommen.
+pub fn ende() {
+    if PDF_DA.load(Ordering::Relaxed) {
+        // SAFETY: Beendet nur die App selbst.
+        let _ = unsafe { TerminateProcess(GetCurrentProcess(), 0) };
+    }
+}
+
 impl Heft {
     /// Wartet auf Windows, darum nie im Faden des Fensters.
     pub fn neu(daten: &[u8]) -> Result<Self> {
+        PDF_DA.store(true, Ordering::Relaxed);
         let strom = InMemoryRandomAccessStream::new()?;
         let hinein = DataWriter::CreateDataWriter(&strom)?;
         hinein.WriteBytes(daten)?;
@@ -95,7 +115,9 @@ impl Heft {
     pub fn bild(&self, n: u32, breite: u32) -> Result<Arc<RenderImage>> {
         let seite = self.pdf.GetPage(n)?;
         let wie = PdfPageRenderOptions::new()?;
-        wie.SetDestinationWidth(breite)?;
+        // Windows malt kleine Schrift grob. Feiner gemalt und dann verkleinert wird sie glatt.
+        let feiner = (FEIN / breite.max(1)).clamp(1, 3);
+        wie.SetDestinationWidth(breite * feiner)?;
         // Papier bleibt weiß, auch wenn Windows auf hohem Kontrast steht.
         wie.SetIsIgnoringHighContrast(true)?;
         let strom = InMemoryRandomAccessStream::new()?;
@@ -105,6 +127,8 @@ impl Heft {
         heraus.ReadBytes(&mut png)?;
         let mut bild =
             image::load_from_memory_with_format(&png, image::ImageFormat::Png).context(t!("Bild der Seite"))?.to_rgba8();
+        let hoch = (bild.height() / feiner).max(1);
+        bild = image::imageops::resize(&bild, breite, hoch, image::imageops::FilterType::CatmullRom);
         // GPUI will Blau, Grün, Rot.
         bild.pixels_mut().for_each(|p| p.0.swap(0, 2));
         Ok(Arc::new(RenderImage::new(vec![image::Frame::new(bild)])))

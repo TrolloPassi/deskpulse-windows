@@ -2003,4 +2003,5 @@ fn main() {
         .detach();
     });
     system::neu_starten();
+    druck::ende();
 }
