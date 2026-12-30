@@ -7,10 +7,69 @@ use std::sync::Arc;
 use windows::{
     Data::Pdf::{PdfDocument, PdfPageRenderOptions},
     Storage::Streams::{DataReader, DataWriter, InMemoryRandomAccessStream},
+    Win32::Graphics::Printing::{
+        EnumPrintersW, GetDefaultPrinterW, PRINTER_ENUM_CONNECTIONS, PRINTER_ENUM_LOCAL, PRINTER_INFO_4W,
+    },
+    core::{PCWSTR, PWSTR},
 };
 
 /// Mehr nimmt die Vorschau nicht an. Drucken geht dann trotzdem.
 pub const GRENZE: usize = 200 << 20;
+
+/// Was neben der Vorschau eingestellt ist.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Wie {
+    /// Ohne gilt der Standarddrucker von Windows.
+    pub drucker: Option<String>,
+    pub kopien: i32,
+    /// So, wie Edge es will: „1-3,5“. Leer heißt alle.
+    pub seiten: String,
+    pub quer: bool,
+}
+
+/// Mehr Kopien am Stück will niemand aus Versehen.
+pub const KOPIEN: i32 = 99;
+
+/// Alle Drucker, die Windows kennt, und welcher davon der Standard ist. Fragt keinen Drucker im Netz.
+pub fn drucker() -> (Vec<String>, Option<String>) {
+    let art = PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS;
+    let (mut noetig, mut zahl) = (0, 0);
+    // SAFETY: Der erste Aufruf fragt nur, wie viel Platz es braucht.
+    let _ = unsafe { EnumPrintersW(art, PCWSTR::null(), 4, None, &mut noetig, &mut zahl) };
+    // In Achterblöcken, damit die Zeiger darin richtig liegen.
+    let mut platz = vec![0u64; (noetig as usize).div_ceil(8)];
+    let mut namen = vec![];
+    if !platz.is_empty() {
+        // SAFETY: Derselbe Speicher als Bytes. Windows schreibt höchstens so viel und sagt, wie viele Einträge es sind.
+        unsafe {
+            let bytes = std::slice::from_raw_parts_mut(platz.as_mut_ptr().cast::<u8>(), platz.len() * 8);
+            if EnumPrintersW(art, PCWSTR::null(), 4, Some(bytes), &mut noetig, &mut zahl).is_ok() {
+                let alle = std::slice::from_raw_parts(platz.as_ptr().cast::<PRINTER_INFO_4W>(), zahl as usize);
+                namen = alle.iter().filter_map(|p| p.pPrinterName.to_string().ok()).collect();
+            }
+        }
+    }
+    namen.sort_by_key(|n| n.to_lowercase());
+    let mut puffer = [0u16; 512];
+    let mut lang = puffer.len() as u32;
+    // SAFETY: Der Puffer ist so lang wie angegeben.
+    let da = unsafe { GetDefaultPrinterW(Some(PWSTR(puffer.as_mut_ptr())), &mut lang) }.as_bool();
+    let standard = da.then(|| String::from_utf16_lossy(&puffer[..(lang as usize).saturating_sub(1)]));
+    (namen, standard)
+}
+
+/// Liest „1-3, 5“. Leer heißt alle, nichts heißt, dass es so nicht geht.
+pub fn seiten_lesen(text: &str, seiten: u32) -> Option<String> {
+    if text.trim().is_empty() {
+        return Some(String::new());
+    }
+    let teile = text.split([',', ';']).map(|teil| {
+        let (von, bis) = teil.split_once(['-', '–']).unwrap_or((teil, teil));
+        let (von, bis) = (von.trim().parse::<u32>().ok()?, bis.trim().parse::<u32>().ok()?);
+        (1 <= von && von <= bis && bis <= seiten).then(|| if von == bis { von.to_string() } else { format!("{von}-{bis}") })
+    });
+    Some(teile.collect::<Option<Vec<_>>>()?.join(","))
+}
 
 pub struct Heft {
     pdf: PdfDocument,
@@ -55,6 +114,24 @@ impl Heft {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn seiten_wie_getippt() {
+        let l = |t| seiten_lesen(t, 6);
+        assert_eq!(l("  ").as_deref(), Some(""));
+        assert_eq!(l("1-3, 5").as_deref(), Some("1-3,5"));
+        assert_eq!(l("2 – 4;6").as_deref(), Some("2-4,6"));
+        for falsch in ["0", "7", "3-1", "2-", "a", "1,,2", "1-2-3", "99999999999"] {
+            assert_eq!(l(falsch), None, "{falsch}");
+        }
+    }
+
+    #[test]
+    fn drucker_ohne_absturz() {
+        // Welche es gibt, hängt vom PC ab. Leere Namen gibt es nie.
+        let (alle, standard) = drucker();
+        assert!(alle.iter().all(|n| !n.is_empty()) && standard.is_none_or(|n| !n.is_empty()));
+    }
 
     #[test]
     fn seiten_werden_bilder() {

@@ -173,7 +173,7 @@ Der deutsche Text steht im Code und ist zugleich der Schlüssel: `t!("Senden")`,
 - Wichtigkeit: „Wichtig“ beim Schreiben, ein Ausrufezeichen in der Liste.
 - Entwürfe lassen sich mit Anhängen, Cc und Bcc weiterschreiben. Was die App selbst an Gestaltung kennt, bleibt, ebenso Lesebestätigung und Sendezeit.
 - Am App-Symbol in der Taskleiste steht, wie viele Mails ungelesen sind, ab 100 „99+“.
-- Drucken (Strg+P): zuerst die Vorschau mit allen Seiten, dunkel auf Weiß, mit Absender, Empfängern und Datum darüber. Blättern mit Bild auf und Bild ab. „Drucken“ oder noch einmal Strg+P öffnet das Druckfenster von Windows. Die Vorschau zeigt A4, die Mail kann den Kopf nicht überdecken.
+- Drucken (Strg+P): zuerst die Vorschau mit allen Seiten, dunkel auf Weiß, mit Absender, Empfängern und Datum darüber. Blättern mit Bild auf und Bild ab. Daneben stehen Drucker, Kopien, Seiten und Hoch- oder Querformat. „Drucken“ oder Eingabe druckt sofort, „Mehr Einstellungen …“ oder noch einmal Strg+P öffnet das Druckfenster von Windows. Mit `--neben` und `--nutzer` kommt nie Papier heraus. Die Vorschau zeigt A4, die Mail kann den Kopf nicht überdecken.
 - Ordner: Rechtsklick auf einen Ordner oder ein Postfach. Anlegen, umbenennen (F2), löschen (Entf), alle als gelesen markieren. „Gelöschte Elemente“ und „Junk“ lassen sich leeren, das fragt vorher nach und ist endgültig.
 - Ordnerbaum und Liste lassen sich am Rand breiter ziehen, ein Doppelklick setzt sie zurück.
 - Kalender von Kollegen: links die Mailadresse eintragen. Geteilte Postfächer stehen dort von allein. Ohne Freigabe zeigt Exchange nur, wann jemand beschäftigt ist. Ändern und Löschen gibt es dort nur, wenn der Server es erlaubt, und nie bei Terminen mit Gästen: Sonst ginge Post im Namen anderer hinaus.
@@ -195,7 +195,7 @@ Der deutsche Text steht im Code und ist zugleich der Schlüssel: `t!("Senden")`,
 | Entf, Rücktaste, Strg+Umschalt+V, Strg+Z | Löschen, Archivieren, Verschieben, Rückgängig |
 | Strg+Klick, Umschalt+Klick, Umschalt+Pfeil, Strg+A | mehrere Mails auswählen, Esc hebt es auf |
 | F7 | nächster Schreibfehler |
-| Strg+P | Druckvorschau, noch einmal: Drucken |
+| Strg+P | Druckvorschau, noch einmal: Druckfenster von Windows |
 | F2, Entf im Ordnerbaum | Ordner umbenennen, löschen |
 | Strg+Umschalt+I | Posteingang |
 | Umschalt+F10 | Rechtsklick-Menü |
@@ -344,7 +344,7 @@ Am echten Windows 11: Hell, Dunkel, schmal, breit. Alles mit der Tastatur, auch 
 
 - **Alles, was in einem echten Postfach etwas ändert:** Senden, Entwürfe, Fahnen, Gelesen, Verschieben, Löschen, Termine und Einladungen. Geprüft mit `--echt-probe`, Tests, am Testserver und am Exchange in der VM, in einem echten Postfach nie. Probier es zuerst mit einer Mail an dich selbst.
 - Geteilte Postfächer und Kalender, automatische Antwort, Sortieren, Filter, Kategorien, Ordner ändern und leeren, Wichtigkeit, Einladungen in der Mail, Mails als Anhang und die Absenderprüfung (`dmarc=fail`) in einem echten Postfach. Mails als Anhang und die Absenderprüfung liefen auch in der VM nicht.
-- Drucken auf Papier. Das Druckfenster ging auf, die Vorschau ist angesehen, auch mit einer Mail, die den Kopf fälschen will.
+- Drucken auf Papier, auch mit dem Knopf neben der Vorschau. Geprüft ist dort nur die Antwort, wenn es den Drucker nicht gibt. Das Druckfenster ging auf, die Vorschau ist angesehen, auch mit einer Mail, die den Kopf fälschen will.
 - Einen echten Anhang von Exchange öffnen, Speichern unter und Dateien hineinziehen.
 - Alter PC, virtuelle Maschine, Remotedesktop, Windows 10.
 - Bildschirme mit verschiedener Skalierung, hier hatten beide 100 %.

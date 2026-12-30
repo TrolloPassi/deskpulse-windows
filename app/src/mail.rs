@@ -6,7 +6,7 @@ use crate::{
     abwesend::AntwortSetzen,
     angefangen::{Angefangen, Sicherung},
     datei, draussen,
-    druck::Heft,
+    druck::{self, Heft, KOPIEN, Wie},
     echt::{Auftrag, Auskunft, Draht, Holen, MAIL_GROESSE, OrdnerTat, Post, RegelTat},
     feld,
     kalender::zusage_text,
@@ -77,6 +77,9 @@ const WEB_GEDULD: Duration = Duration::from_secs(25);
 /// Braucht es länger als das, steht so lange der Text da.
 const WEB_TEXT_NACH: Duration = Duration::from_millis(900);
 const GRUPPE: f32 = 34.;
+/// Die Spalte neben der Druckvorschau.
+const DRUCK_BREIT: f32 = 256.;
+const OHNE_VORSCHAU: &str = "Die Vorschau geht hier nicht. Drucken kannst du trotzdem.";
 
 /// Was man mit Mails tun kann, egal ob über Knopf, Taste oder Rechtsklick.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -145,6 +148,8 @@ pub enum Tun {
     /// Hängt die gewählten Mails ganz an eine neue.
     AlsAnhang,
     Drucken,
+    /// Der soundsovielte in der Liste neben der Vorschau.
+    Drucker(usize),
     /// Im Text der Mail, ohne WebView2.
     TextKopieren,
     TextMarkieren,
@@ -218,6 +223,7 @@ impl Tun {
             Self::Kategorie(..) | Self::KategorienWeg => "Knopf Kategorie",
             Self::AlsAnhang => "Als Anhang weiterleiten",
             Self::Drucken => t!("Drucken"),
+            Self::Drucker(_) => "Drucker wählen",
             Self::TextKopieren => "Text kopieren",
             Self::TextMarkieren => "Text markieren",
             Self::Zusagen(_) => "Knopf Einladung beantworten",
@@ -281,8 +287,23 @@ struct Druck {
     /// Aus dem Kalender. Danach geht es dorthin zurück.
     kalender: bool,
     browser: Browser,
+    melden: mpsc::UnboundedSender<Meldung>,
     _hoeren: Task<()>,
     betreff: String,
+    drucker: Vec<String>,
+    /// Was Windows ohne Zutun nimmt.
+    standard: Option<String>,
+    wahl: Option<String>,
+    kopien: i32,
+    /// Hier tippt man, welche Seiten es sein sollen.
+    welche: Entity<InputState>,
+    quer: bool,
+    /// Edge macht gerade das PDF, so herum.
+    macht: Option<bool>,
+    /// Die Seiten sind unterwegs zum Drucker. Ein zweiter Klick druckt nicht doppelt.
+    druckt: bool,
+    /// Was nach dem Drucken zu sagen ist, und ob es schiefging.
+    gesagt: Option<(SharedString, bool)>,
     /// Die Seite steht, das Druckfenster darf aufgehen.
     bereit: bool,
     hinweis: Option<&'static str>,
@@ -294,6 +315,20 @@ struct Druck {
     /// Liest gerade das PDF oder malt eine Seite.
     holt: Option<Task<()>>,
     rollen: ScrollHandle,
+}
+
+impl Druck {
+    /// Ist der zuletzt gewählte nicht mehr da, gilt wieder der Standard.
+    fn gewaehlter(&self) -> Option<&str> {
+        let da = |n: &Option<String>| n.clone().filter(|n| self.drucker.contains(n));
+        let name = da(&self.wahl).or_else(|| da(&self.standard))?;
+        self.drucker.iter().find(|n| **n == name).map(String::as_str)
+    }
+
+    /// Nichts, wenn sich das Getippte nicht drucken lässt.
+    fn seiten(&self, cx: &App) -> Option<String> {
+        druck::seiten_lesen(&self.welche.read(cx).value(), self.heft.as_ref().map_or(u32::MAX, |h| h.seiten))
+    }
 }
 
 /// Ein Bild aus einer Signatur. Es hängt nur an, solange sein Name im Text steht.
@@ -626,6 +661,8 @@ pub struct MailSeite {
     /// Mail, Termin und Antwort, solange sie unterwegs ist.
     antwortet: Option<(String, String, Zusage)>,
     druck: Option<Druck>,
+    /// Zuletzt gewählt, gilt auch für die nächste Mail.
+    drucker: Option<String>,
     /// Wann nach dem Senden eine wartende Mail an ihre Stelle kam.
     nachgerueckt: Option<Instant>,
     /// Breite von Ordnerbaum und Liste, wenn jemand sie verschoben hat.
@@ -825,6 +862,7 @@ impl MailSeite {
             gezogen: vec![],
             antwortet: None,
             druck: None,
+            drucker: None,
             nachgerueckt: None,
             spalten: [None; 2],
             postfaecher: vec![],
@@ -1451,18 +1489,37 @@ impl MailSeite {
     fn druck_auf(&mut self, betreff: String, seite: Seite, kalender: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(hwnd) = system::fenster(window) else { return };
         let (sender, mut empfang) = mpsc::unbounded();
-        let melden = sender.clone();
         let hoeren = cx.spawn_in(window, async move |this, cx| {
+            // Die Liste kommt von Windows und darf das Fenster nicht aufhalten.
+            let (drucker, standard) = cx.background_spawn(async { druck::drucker() }).await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(d) = &mut this.druck {
+                    (d.drucker, d.standard) = (drucker, standard);
+                    cx.notify();
+                }
+            });
             while let Some(meldung) = empfang.next().await {
-                let _ = this.update(cx, |this, cx| this.druck_gemeldet(meldung, &melden, cx));
+                let _ = this.update_in(cx, |this, window, cx| this.druck_gemeldet(meldung, window, cx));
             }
         });
         self.menue_zu(window, cx);
+        let welche = eingabe(t!("Seiten"), "", t!("Alle, oder 1-3, 5"), window, cx);
+        cx.observe(&welche, |_, _, cx| cx.notify()).detach();
         self.druck = Some(Druck {
             kalender,
-            browser: Browser::neu(hwnd, seite, sender),
+            browser: Browser::neu(hwnd, seite, sender.clone()),
+            melden: sender,
             _hoeren: hoeren,
             betreff,
+            drucker: vec![],
+            standard: None,
+            wahl: self.drucker.clone(),
+            kopien: 1,
+            welche,
+            quer: false,
+            macht: None,
+            druckt: false,
+            gesagt: None,
             bereit: false,
             hinweis: None,
             heft: None,
@@ -1475,17 +1532,18 @@ impl MailSeite {
         cx.notify();
     }
 
-    fn druck_gemeldet(&mut self, meldung: Meldung, melden: &mpsc::UnboundedSender<Meldung>, cx: &mut Context<Self>) {
+    fn druck_gemeldet(&mut self, meldung: Meldung, window: &mut Window, cx: &mut Context<Self>) {
         let Some(d) = &mut self.druck else { return };
-        const OHNE: &str = "Die Vorschau geht hier nicht. Drucken kannst du trotzdem.";
         match meldung {
             Meldung::Fertig => {
                 d.bereit = true;
-                if d.browser.als_pdf(melden.clone()).is_err() {
-                    d.hinweis = Some(t!(OHNE));
-                }
+                self.druck_pdf(cx);
             }
             Meldung::Pdf(pdf) => {
+                // Inzwischen steht das Blatt andersherum.
+                if d.macht.take() != Some(d.quer) {
+                    return self.druck_pdf(cx);
+                }
                 let lesen = cx.background_spawn(async move { Heft::neu(&pdf) });
                 d.holt = Some(cx.spawn(async move |this, cx| {
                     let heft = lesen.await;
@@ -1494,24 +1552,100 @@ impl MailSeite {
                         d.holt = None;
                         match heft {
                             Ok(h) => d.heft = Some(Arc::new(h)),
-                            Err(_) => d.hinweis = Some(t!(OHNE)),
+                            Err(_) => d.hinweis = Some(t!(OHNE_VORSCHAU)),
                         }
                         cx.notify();
                     });
                 }));
             }
+            Meldung::Gedruckt(gut) => {
+                d.druckt = false;
+                let an = d.gewaehlter().map_or(t!("den Drucker").to_string(), String::from);
+                if !gut {
+                    d.gesagt = Some((tf!("{an} nimmt gerade nichts an. Ist er eingeschaltet und verbunden?"; an).into(), true));
+                } else if d.kalender {
+                    // Im Kalender stünde der Satz nirgends, darum bleibt die Vorschau offen.
+                    d.gesagt = Some((tf!("An {an} geschickt."; an).into(), false));
+                } else {
+                    self.druck_zu(window, cx);
+                    self.melden(tf!("An {an} geschickt."; an), false, cx);
+                }
+            }
             Meldung::Fehler(_) | Meldung::Weg => {
+                // Fehlt der Drucker, sagt Edge das und beendet sich manchmal danach. Der genaue Satz ist der bessere.
+                let genau = d.gesagt.take().filter(|(_, schief)| *schief).map(|(t, _)| t);
                 self.druck_weg(cx);
-                self.melden(t!("Drucken geht auf diesem PC gerade nicht."), false, cx);
+                self.melden(genau.unwrap_or(t!("Drucken geht auf diesem PC gerade nicht.").into()), false, cx);
             }
             _ => return,
         }
         cx.notify();
     }
 
-    /// Das Druckfenster von Windows. Dort stehen Drucker, Seiten und Kopien.
+    /// Edge macht immer nur ein PDF auf einmal. Was dabei anders wurde, kommt danach.
+    fn druck_pdf(&mut self, cx: &mut Context<Self>) {
+        let Some(d) = self.druck.as_mut().filter(|d| d.bereit && d.macht.is_none()) else { return };
+        if d.browser.als_pdf(d.quer, d.melden.clone()).is_ok() {
+            d.macht = Some(d.quer);
+        } else {
+            d.hinweis = Some(t!(OHNE_VORSCHAU));
+        }
+        cx.notify();
+    }
+
+    fn druck_drehen(&mut self, quer: bool, cx: &mut Context<Self>) {
+        let Some(d) = self.druck.as_mut().filter(|d| d.quer != quer) else { return };
+        (d.quer, d.heft, d.holt, d.hinweis, d.gesagt, d.seite) = (quer, None, None, None, None, 0);
+        d.rollen.set_offset(Default::default());
+        if let Some((.., bild)) = d.bild.take() {
+            cx.drop_image(bild, None);
+        }
+        self.druck_pdf(cx);
+        cx.notify();
+    }
+
+    fn druck_kopien(&mut self, um: i32, cx: &mut Context<Self>) {
+        if let Some(d) = &mut self.druck {
+            d.kopien = (d.kopien + um).clamp(1, KOPIEN);
+            cx.notify();
+        }
+    }
+
+    fn drucker_nehmen(&mut self, i: usize, cx: &mut Context<Self>) {
+        let Some(d) = &mut self.druck else { return };
+        if let Some(n) = d.drucker.get(i) {
+            // Bis zum Beenden der App bleibt es dabei, auch für die nächste Mail.
+            self.drucker = Some(n.clone());
+            (d.wahl, d.gesagt) = (Some(n.clone()), None);
+            cx.notify();
+        }
+    }
+
+    /// Druckt mit dem, was neben der Vorschau steht.
+    fn druck_los(&mut self, cx: &mut Context<Self>) {
+        let Some(d) = self.druck.as_mut().filter(|d| d.bereit && d.macht.is_none() && !d.druckt) else { return };
+        if d.gewaehlter().is_none() {
+            return self.druck_ab(cx);
+        }
+        let Some(seiten) = d.seiten(cx) else { return };
+        let wie = Wie { drucker: d.gewaehlter().map(String::from), kopien: d.kopien, seiten, quer: d.quer };
+        (d.druckt, d.gesagt) = (true, None);
+        // Beim Üben kommt nie Papier heraus.
+        let ging = if draussen::gesperrt() {
+            d.melden.unbounded_send(Meldung::Gedruckt(true)).is_ok()
+        } else {
+            d.browser.gleich_drucken(&wie, d.melden.clone()).is_ok()
+        };
+        if !ging {
+            d.druckt = false;
+            d.gesagt = Some((t!("Drucken geht auf diesem PC gerade nicht.").into(), true));
+        }
+        cx.notify();
+    }
+
+    /// Das Druckfenster von Windows. Dort steht alles, was der Drucker sonst noch kann.
     fn druck_ab(&mut self, cx: &mut Context<Self>) {
-        let Some(d) = self.druck.as_ref().filter(|d| d.bereit) else { return };
+        let Some(d) = self.druck.as_ref().filter(|d| d.bereit && !d.druckt) else { return };
         if !draussen::gesperrt() && d.browser.drucken().is_err() {
             self.melden(t!("Drucken geht auf diesem PC gerade nicht."), false, cx);
         }
@@ -1564,7 +1698,7 @@ impl MailSeite {
             "down" => rolle(-60.),
             "up" => rolle(60.),
             // Auf einem Knopf gilt Eingabe dem Knopf.
-            "enter" if self.fokus.is_focused(window) => self.druck_ab(cx),
+            "enter" if self.fokus.is_focused(window) && !e.is_held => self.druck_los(cx),
             _ => return,
         }
         window.refresh();
@@ -1598,9 +1732,10 @@ impl MailSeite {
     }
 
     fn druck_flaeche(&self, d: &Druck, eng: bool, s: Stil, window: &Window, cx: &mut Context<Self>) -> Div {
-        let platz = masse(window.viewport_size().width) - 96. - 2. * ABSTAND_XL - 16.;
+        let neben = if eng { 0. } else { DRUCK_BREIT + ABSTAND_L };
+        let platz = masse(window.viewport_size().width) - 96. - 2. * ABSTAND_XL - 16. - neben;
         // So groß wie auf Papier, wenn es passt.
-        let breit = platz.clamp(200., 794.);
+        let breit = platz.clamp(200., if d.quer { 1123. } else { 794. });
         let punkte = ((breit * f32::from(window.rem_size()) / 16. * window.scale_factor()).ceil() as u32).min(2400);
         if d.holt.is_none() && d.heft.is_some() {
             cx.defer_in(window, move |this, window, cx| this.druck_malen(punkte, window, cx));
@@ -1662,25 +1797,131 @@ impl MailSeite {
                     .child(
                         knopf("druck-zu", t!("Schließen"), Art::Ruhig, cx)
                             .on_click(cx.listener(|this, _, window, cx| this.druck_zu(window, cx))),
-                    )
-                    .child(
-                        knopf("druck-ab", t!("Drucken"), Art::Voll, cx)
-                            .when(!d.bereit, |b| b.opacity(0.5))
-                            .on_click(cx.listener(|this, _, _, cx| this.druck_ab(cx))),
                     ),
             )
             .child(
                 div()
-                    .id("druck-seiten")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&d.rollen)
                     .flex()
-                    .flex_col()
-                    .items_center()
-                    .pb(px(ABSTAND_L))
-                    .child(papier),
+                    .when(eng, |x| x.flex_col())
+                    .gap(px(if eng { ABSTAND_M } else { ABSTAND_L }))
+                    .child(self.druck_wahl(d, eng, s, window, cx))
+                    .child(
+                        div()
+                            .id("druck-seiten")
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&d.rollen)
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .pb(px(ABSTAND_L))
+                            .child(papier),
+                    ),
+            )
+    }
+
+    /// Was in Outlook links neben der Vorschau steht: Drucker, Kopien, Seiten und wie herum.
+    fn druck_wahl(&self, d: &Druck, eng: bool, s: Stil, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let gewaehlt = d.gewaehlter().map(String::from);
+        let name = gewaehlt.clone().unwrap_or_else(|| t!("Kein Drucker eingerichtet").into());
+        let punkte: Vec<(String, bool)> = d.drucker.iter().map(|n| (n.clone(), gewaehlt.as_ref() == Some(n))).collect();
+        let kein_drucker = punkte.is_empty();
+        let titel = |t: &'static str| div().schrift(SCHRIFT_SMALL).text_color(s.soft).child(t);
+        let block = || div().flex().flex_col().flex_none().gap(px(ABSTAND_XS));
+        let drehen = |id, text, quer: bool, cx: &mut Context<Self>| {
+            knopf(id, text, if d.quer == quer { Art::Gewaehlt } else { Art::Ruhig }, cx)
+                .on_click(cx.listener(move |this, _, _, cx| this.druck_drehen(quer, cx)))
+        };
+        let kopien = |id, z: &'static str, text: &'static str, um: i32, geht: bool, cx: &mut Context<Self>| {
+            knopf(id, z, Art::Ruhig, cx)
+                .accessibility_label(text)
+                .when(!geht, |b| b.opacity(0.5))
+                .on_click(cx.listener(move |this, _, _, cx| this.druck_kopien(um, cx)))
+        };
+        let falsch = d.seiten(cx).is_none();
+        let geht = d.bereit && d.macht.is_none() && !d.druckt && !falsch;
+        div()
+            .id("druck-wahl")
+            .role(Role::Group)
+            .aria_label(t!("Drucken"))
+            .flex()
+            .flex_none()
+            .gap(px(ABSTAND_L))
+            .map(|x| if eng { x.flex_wrap().items_end() } else { x.flex_col().w(px(DRUCK_BREIT)).h_full().overflow_y_scroll() })
+            .p(px(4.))
+            .child(
+                knopf("druck-ab", if d.druckt { t!("Wird gedruckt.") } else { t!("Drucken") }, Art::Voll, cx)
+                    .when(!geht, |b| b.opacity(0.5))
+                    .on_click(cx.listener(|this, _, _, cx| this.druck_los(cx))),
+            )
+            .children(d.gesagt.clone().map(|(t, schief)| {
+                satz("druck-gesagt", t, SCHRIFT_SECONDARY, if schief { s.alert } else { s.ink }).role(Role::Status)
+            }))
+            .child(
+                block().when(eng, |x| x.w(px(220.))).child(titel(t!("Drucker"))).child(
+                    Button::new("druck-drucker")
+                        .accessibility_label(format!("{}: {name}", t!("Drucker")))
+                        .flex()
+                        .items_center()
+                        .justify_start()
+                        .gap(px(ABSTAND_S))
+                        .h(px(36.))
+                        .px(px(ABSTAND_M))
+                        .rounded(px(ECKE_FIELD))
+                        .bg(s.surface)
+                        .schrift(SCHRIFT_SECONDARY)
+                        .text_color(s.ink)
+                        .when(s.kontrast, |b| b.border_1().border_color(s.ink))
+                        .drueber(s, move |b| b.bg(s.hauch(0.16)))
+                        .focus_visible(move |b| ring(b, s.ground, s.accent))
+                        .child(div().flex_1().min_w_0().truncate().child(name))
+                        .when(!kein_drucker, |b| {
+                            b.child(kleinzeichen(zeichen::AUF, 11.)).on_click(cx.listener(
+                                move |this, e: &ClickEvent, window, cx| {
+                                    let zeile = |(i, (n, an)): (usize, &(String, bool))| {
+                                        Punkt::neu(if *an { zeichen::HAKEN } else { "" }, n.clone(), "", Tun::Drucker(i))
+                                    };
+                                    this.menue_auf(e.position(), punkte.iter().enumerate().map(zeile).collect(), window, cx);
+                                },
+                            ))
+                        }),
+                ),
+            )
+            .child(
+                block().child(titel(t!("Kopien"))).child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(ABSTAND_S))
+                        .child(kopien("druck-weniger", "−", t!("Eine Kopie weniger"), -1, d.kopien > 1, cx))
+                        .child(satz("druck-kopien", d.kopien.to_string(), SCHRIFT_HEADLINE, s.ink).w(px(28.)).text_center())
+                        .child(kopien("druck-mehr", "+", t!("Eine Kopie mehr"), 1, d.kopien < KOPIEN, cx)),
+                ),
+            )
+            .child(block().when(eng, |x| x.w(px(180.))).child(feld(t!("Seiten"), &d.welche, window, cx)).when(falsch, |x| {
+                let text = match d.heft.as_ref().map(|h| h.seiten) {
+                    Some(1) => t!("Es gibt nur eine Seite.").to_string(),
+                    Some(seiten) => tf!("Zum Beispiel 1-3, 5. Es gibt {seiten} Seiten."; seiten),
+                    None => t!("Zum Beispiel 1-3, 5.").to_string(),
+                };
+                x.child(satz("druck-falsch", text, SCHRIFT_SMALL, s.alert).role(Role::Status))
+            }))
+            .child(block().child(titel(t!("Ausrichtung"))).child(
+                div().flex().gap(px(ABSTAND_S)).child(drehen("druck-hoch", t!("Hochformat"), false, cx)).child(drehen(
+                    "druck-quer",
+                    t!("Querformat"),
+                    true,
+                    cx,
+                )),
+            ))
+            .child(
+                knopf("druck-windows", t!("Mehr Einstellungen …"), Art::Schlicht, cx)
+                    .when(!d.bereit, |b| b.opacity(0.5))
+                    .on_click(cx.listener(|this, _, _, cx| this.druck_ab(cx))),
             )
     }
 
@@ -2230,6 +2471,10 @@ impl MailSeite {
     }
 
     pub fn tun(&mut self, tun: Tun, window: &mut Window, cx: &mut Context<Self>) {
+        // Gehört zur Vorschau und braucht keine Verbindung.
+        if let Tun::Drucker(i) = tun {
+            return self.drucker_nehmen(i, cx);
+        }
         // Gestalten und Kopieren gehen auch ohne Verbindung.
         let nur_hier = matches!(tun, Tun::Gestalten(_) | Tun::Punkte | Tun::GestaltWahl | Tun::TextKopieren | Tun::TextMarkieren);
         if self.draht.is_some() && self.stand != Stand::Da && !nur_hier {
@@ -2479,6 +2724,7 @@ impl MailSeite {
             Tun::Adressbuch => self.adressbuch_oeffnen(window, cx),
             Tun::AlsAnhang => self.als_anhang(cx),
             Tun::Drucken => self.drucken(window, cx),
+            Tun::Drucker(_) => {}
             // Die Zwischenablage gehört dem Menschen am PC, nicht dem virtuellen Nutzer.
             Tun::TextKopieren if draussen::gesperrt() => {}
             Tun::TextKopieren => window.dispatch_action(Box::new(Copy), cx),
@@ -4019,7 +4265,7 @@ impl MailSeite {
                     self.web_fehler = Some(t!("Die Mail lässt sich nicht gestaltet zeigen.").into());
                 }
             }
-            Meldung::Pdf(_) => {}
+            Meldung::Pdf(_) | Meldung::Gedruckt(_) => {}
             Meldung::Hinaus { vor: true } => window.focus_next(cx),
             Meldung::Hinaus { vor: false } => window.focus_prev(cx),
             Meldung::Bereich(i) => window.dispatch_action(Box::new(Bereich(i)), cx),
@@ -4561,6 +4807,12 @@ impl MailSeite {
                     .child(
                         kopf_knopf("fahne", zeichen::FAHNE, t!("Fahne"), t!("Einfg"), lang, cx).on_click(tun(Tun::FahneWahl, cx)),
                     )
+                    .when(!mehrere, |d| {
+                        d.child(
+                            kopf_knopf("drucken", zeichen::DRUCKEN, t!("Drucken"), t!("Strg+P"), false, cx)
+                                .on_click(tun(Tun::Drucken, cx)),
+                        )
+                    })
             })
             .child(
                 kopf_knopf("adressbuch", zeichen::LEUTE, t!("Adressbuch"), t!("Strg+Umschalt+B"), !eng && (lang || !da), cx)

@@ -217,7 +217,7 @@ impl Mailfenster {
             }
             Meldung::Zurueck => self.zurueck(window, cx),
             Meldung::Link(ziel) => self.link_geklickt(ziel, cx),
-            Meldung::Bereich(_) | Meldung::Pdf(_) => {}
+            Meldung::Bereich(_) | Meldung::Pdf(_) | Meldung::Gedruckt(_) => {}
         }
         cx.notify();
     }
@@ -387,7 +387,8 @@ impl Mailfenster {
                         Tun::Antwort(Antwort::Alle),
                         cx,
                     ))
-                    .child(tu("weiter", zeichen::WEITER, t!("Weiterleiten"), t!("Strg+F"), Tun::Antwort(Antwort::Weiter), cx)),
+                    .child(tu("weiter", zeichen::WEITER, t!("Weiterleiten"), t!("Strg+F"), Tun::Antwort(Antwort::Weiter), cx))
+                    .child(tu("drucken", zeichen::DRUCKEN, t!("Drucken"), t!("Strg+P"), Tun::Drucken, cx)),
             )
             .when(gesperrt, |d| {
                 d.child(

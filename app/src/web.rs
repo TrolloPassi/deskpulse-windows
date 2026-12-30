@@ -3,7 +3,7 @@
 //! Skripte sind aus, jede Anfrage ins Netz wird abgelehnt, ein Klick auf einen Link meldet nur, wohin er ginge.
 //! Es startet mit der ersten gestalteten Mail und bleibt dann bereit, damit die nächste sofort da ist.
 
-use crate::system;
+use crate::{druck::Wie, system};
 use anyhow::{Context as _, Result};
 use deskpulse_kern::t;
 use deskpulse_kern::{farbe::Farbe, html};
@@ -44,6 +44,8 @@ pub enum Meldung {
     Link(String),
     /// Die Seite als PDF, für die Vorschau. Leer, wenn es nicht ging.
     Pdf(Vec<u8>),
+    /// Der Drucker hat die Seiten, oder er nimmt sie gerade nicht.
+    Gedruckt(bool),
 }
 
 /// Was die App auch dann kennt, wenn die Tastatur in der Mail ist. Kopieren und Alles markieren bleiben dort.
@@ -218,15 +220,47 @@ impl Browser {
         unsafe { s.CoreWebView2()?.cast::<ICoreWebView2_16>()?.ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM) }
     }
 
-    /// Macht aus der Seite ein PDF auf A4, mit denselben Einstellungen, die auch das Druckfenster vorgibt.
-    pub fn als_pdf(&self, melden: UnboundedSender<Meldung>) -> windows::core::Result<()> {
+    /// A4, so wie es auch das Druckfenster vorgibt.
+    fn papier(&self, quer: bool) -> windows::core::Result<(ICoreWebView2_16, ICoreWebView2PrintSettings)> {
         let s = self.0.steuerung.borrow().clone().ok_or_else(windows::core::Error::empty)?;
         unsafe {
             let web = s.CoreWebView2()?.cast::<ICoreWebView2_16>()?;
             let wie = web.Environment()?.cast::<ICoreWebView2Environment6>()?.CreatePrintSettings()?;
-            // In Zoll.
+            // In Zoll. Quer dreht Edge das Blatt selbst.
             wie.SetPageWidth(8.27)?;
             wie.SetPageHeight(11.69)?;
+            wie.SetOrientation(if quer {
+                COREWEBVIEW2_PRINT_ORIENTATION_LANDSCAPE
+            } else {
+                COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT
+            })?;
+            Ok((web, wie))
+        }
+    }
+
+    /// Druckt sofort, ohne Fenster dazwischen.
+    pub fn gleich_drucken(&self, was: &Wie, melden: UnboundedSender<Meldung>) -> windows::core::Result<()> {
+        let (web, wie) = self.papier(was.quer)?;
+        unsafe {
+            let mehr = wie.cast::<ICoreWebView2PrintSettings2>()?;
+            if let Some(d) = &was.drucker {
+                mehr.SetPrinterName(&HSTRING::from(d.as_str()))?;
+            }
+            mehr.SetCopies(was.kopien)?;
+            mehr.SetPageRanges(&HSTRING::from(was.seiten.as_str()))?;
+            let fertig = PrintCompletedHandler::create(Box::new(move |ergebnis, stand| {
+                let gut = ergebnis.is_ok() && stand == COREWEBVIEW2_PRINT_STATUS_SUCCEEDED;
+                let _ = melden.unbounded_send(Meldung::Gedruckt(gut));
+                Ok(())
+            }));
+            web.Print(&wie, &fertig)
+        }
+    }
+
+    /// Macht aus der Seite ein PDF, mit demselben Papier wie beim Drucken.
+    pub fn als_pdf(&self, quer: bool, melden: UnboundedSender<Meldung>) -> windows::core::Result<()> {
+        let (web, wie) = self.papier(quer)?;
+        unsafe {
             let fertig = PrintToPdfStreamCompletedHandler::create(Box::new(move |ergebnis, strom| {
                 let pdf = ergebnis.ok().and(strom).and_then(|s| lesen(&s)).unwrap_or_default();
                 let _ = melden.unbounded_send(Meldung::Pdf(pdf));

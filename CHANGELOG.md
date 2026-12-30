@@ -5,6 +5,7 @@
 - **Signatures like in Outlook.** Create several with a name: bold, italic, colors, links and your logo. Pick one for new messages and one for replies, separately for each mailbox, and switch while you write. If you change the sender, the signature changes with it
 - "Import from Outlook" brings over the signatures from this PC, with links and logo. Tables become plain text
 - Your current signature stays, in the same places as before
+- **Printing like in Outlook.** A print button above your mail opens the preview. Next to it you pick printer, copies, pages and portrait or landscape. Works for the calendar too
 - **HCL Domino, as an experiment.** Mail, search, address book, shared mailboxes, calendar and answering invitations, over the HCL Domino REST API. **Nobody has tried it with a real Domino server yet,** only with a mock one. Please start with a test mailbox, not your everyday one, and [tell us](https://github.com/TrolloPassi/deskpulse-windows/issues) what works and what doesn't. If you don't use Domino, nothing changes
 
 Known limits with Domino: no inviting others, no creating repeating or all-day events, no categories and no sending later.

@@ -464,6 +464,24 @@ Gesendet	Sent
 Anhänge	Attachments
 Die Vorschau geht hier nicht. Drucken kannst du trotzdem.	No preview available here. You can still print.
 Drucken geht auf diesem PC gerade nicht.	Printing isn't possible on this PC right now.
+den Drucker	the printer
+{an} nimmt gerade nichts an. Ist er eingeschaltet und verbunden?	{an} isn't accepting anything right now. Is it on and connected?
+An {an} geschickt.	Sent to {an}.
+Alle, oder 1-3, 5	All, or 1-3, 5
+Kein Drucker eingerichtet	No printer set up
+Wird gedruckt.	Printing.
+Drucker	Printer
+Kopien	Copies
+Eine Kopie weniger	One copy less
+Eine Kopie mehr	One more copy
+Es gibt nur eine Seite.	There is only one page.
+Zum Beispiel 1-3, 5. Es gibt {seiten} Seiten.	For example 1-3, 5. There are {seiten} pages.
+Zum Beispiel 1-3, 5.	For example 1-3, 5.
+Ausrichtung	Orientation
+Hochformat	Portrait
+Querformat	Landscape
+Mehr Einstellungen …	More settings …
+Seiten	Pages
 Diese Seite lässt sich nicht zeigen. Drucken kannst du trotzdem.	This page can't be shown. You can still print.
 Seite {} von {seiten}	Page {} of {seiten}
 Die Vorschau kommt gleich.	The preview is on its way.
