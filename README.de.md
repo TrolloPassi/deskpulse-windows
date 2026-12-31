@@ -23,6 +23,7 @@
 <p align="center">
   <a href="../../releases/latest"><b>Download</b></a> •
   <a href="https://deskpulse.passitech.de/de/"><b>Webseite</b></a> •
+  <a href="https://deskpulse.passitech.de/de/demo/"><b>Im Browser ausprobieren</b></a> •
   <a href="#funktionen">Funktionen</a> •
   <a href="#bilder">Bilder</a> •
   <a href="#welcher-server">Server</a> •
